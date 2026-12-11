@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>fusionbi-api-7c1f2b</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FusionBI.Infrastructure\FusionBI.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

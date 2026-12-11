@@ -1,0 +1,34 @@
+# FusionBI + Google MCP Toolbox（範例）
+# 啟動：docker compose up -d，然後開 http://localhost:8080
+# 在 FusionBI「設定 → 資料來源」新增 Google Toolbox，端點填 http://toolbox:5000/mcp
+services:
+  fusionbi:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - fusionbi-data:/app/data
+    restart: unless-stopped
+
+  toolbox:
+    image: us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:latest
+    command: ["--tools-file", "/config/tools.yaml", "--address", "0.0.0.0"]
+    volumes:
+      - ./toolbox:/config:ro   # 放你的 tools.yaml
+    profiles: ["toolbox"]       # docker compose --profile toolbox up -d
+
+  # Tableau MCP 以 HTTP 模式部署（多人共用時建議 OAuth；PAT 僅適合測試）
+  # tableau-mcp:
+  #   image: node:22-alpine
+  #   command: ["npx", "-y", "@tableau/mcp-server@latest"]
+  #   environment:
+  #     TRANSPORT: http
+  #     SERVER: https://your-site.online.tableau.com
+  #     SITE_NAME: your-site
+  #     PAT_NAME: fusionbi
+  #     PAT_VALUE: ${TABLEAU_PAT_VALUE}
+  #     DANGEROUSLY_DISABLE_OAUTH: "true"
+  #     HTTP_HOST: 0.0.0.0
+
+volumes:
+  fusionbi-data:

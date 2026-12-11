@@ -1,0 +1,87 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using FusionBI.Application.Abstractions;
+using FusionBI.Application.Common;
+using FusionBI.Domain.Sources;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+
+namespace FusionBI.Application.Sources;
+
+public sealed record DatasetLoadResult(string Name, string Source, string Tool, IReadOnlyList<JsonObject> Rows, bool FromCache, long ElapsedMs, string? Error);
+
+/// <summary>透過對應的 connector 取資料，並以（來源設定 + tool + 參數）為 key 快取。</summary>
+public sealed class DatasetLoader(
+    IConnectorRegistry connectors,
+    ISettingsStore settingsStore,
+    IMemoryCache cache,
+    ILogger<DatasetLoader> logger)
+{
+    public async Task<DatasetLoadResult> LoadAsync(string name, string sourceId, string tool, JsonObject args, bool refresh, CancellationToken ct)
+    {
+        var settings = await settingsStore.GetAsync(ct);
+        var connection = settings.Sources.FirstOrDefault(s => s.Id == sourceId);
+        if (connection is null)
+            return new(name, sourceId, tool, [], false, 0, $"找不到資料來源「{sourceId}」，請到設定頁確認。");
+        if (!connection.Enabled)
+            return new(name, sourceId, tool, [], false, 0, $"資料來源「{connection.Name}」已停用。");
+
+        var key = $"data|{sourceId}|{connection.Fingerprint().GetHashCode(StringComparison.Ordinal)}|{tool}|{FusionJson.Canonical(args)}";
+        if (!refresh && cache.TryGetValue(key, out IReadOnlyList<JsonObject>? cached) && cached is not null)
+            return new(name, sourceId, tool, cached, true, 0, null);
+
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var rows = await connectors.Get(connection.Kind).FetchAsync(connection, tool, args, ct);
+            if (rows.Count > settings.General.MaxRowsPerDataset)
+                throw new InvalidOperationException(
+                    $"回傳 {rows.Count:N0} 列，超過上限 {settings.General.MaxRowsPerDataset:N0}。請在 tool 參數加上篩選或彙總。");
+
+            cache.Set(key, rows, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(Math.Max(1, settings.General.DataCacheSeconds)),
+                Size = rows.Count + 1,
+            });
+            logger.LogInformation("已載入 {Dataset}（{Source}/{Tool}）{Rows} 列，耗時 {Ms} ms", name, connection.Name, tool, rows.Count, sw.ElapsedMilliseconds);
+            return new(name, sourceId, tool, rows, false, sw.ElapsedMilliseconds, null);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "載入 {Dataset}（{Source}/{Tool}）失敗", name, connection.Name, tool);
+            return new(name, sourceId, tool, [], false, sw.ElapsedMilliseconds, ex.Message);
+        }
+    }
+}
+
+/// <summary>資料來源的 CRUD 與連線測試。</summary>
+public sealed class DataSourceService(ISettingsStore settingsStore, IConnectorRegistry connectors)
+{
+    public async Task<IReadOnlyList<DataSourceConnection>> ListAsync(CancellationToken ct) =>
+        (await settingsStore.GetAsync(ct)).Sources;
+
+    public async Task<ConnectionTestResult> TestAsync(DataSourceConnection connection, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var tools = await connectors.Get(connection.Kind).ListToolsAsync(connection, ct);
+            return new(true, tools.Count, tools.Select(t => t.Name).ToList(), null, sw.ElapsedMilliseconds);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return new(false, 0, [], ex.Message, sw.ElapsedMilliseconds);
+        }
+    }
+
+    public async Task<IReadOnlyList<McpToolInfo>> ListToolsAsync(string sourceId, CancellationToken ct)
+    {
+        var connection = (await settingsStore.GetAsync(ct)).Sources.FirstOrDefault(s => s.Id == sourceId)
+                         ?? throw new KeyNotFoundException($"找不到資料來源「{sourceId}」");
+        return await connectors.Get(connection.Kind).ListToolsAsync(connection, ct);
+    }
+}

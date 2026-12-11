@@ -1,0 +1,152 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import Icon from '@/components/common/Icon.vue'
+import { useReportStore } from '@/stores/report'
+import { useAppStore } from '@/stores/app'
+import { datasetColumns, datasetFromCatalog, kindIcon } from '@/utils/catalog'
+import type { CatalogDataset, DatasetSpec } from '@/api/types'
+
+const report = useReportStore()
+const app = useAppStore()
+const open = ref<Record<string, boolean>>({})
+const openSources = ref<Record<string, boolean>>({})
+const argsText = ref<Record<string, string>>({})
+const argsError = ref<Record<string, string>>({})
+const search = ref('')
+const editable = computed(() => report.mode === 'edit')
+
+onMounted(() => { if (!app.catalog) void app.loadCatalog() })
+
+const filteredSources = computed(() => (app.catalog?.sources ?? []).map(s => ({
+  ...s,
+  datasets: s.datasets.filter(d => !search.value || (d.name + d.key + (d.description ?? '')).toLowerCase().includes(search.value.toLowerCase())),
+})))
+
+function add(d: CatalogDataset) {
+  if (!report.spec) return
+  const ds = datasetFromCatalog(d, report.spec.datasets.map(x => x.name))
+  report.spec.datasets.push(ds)
+  open.value[ds.name] = true
+  app.notify('success', `已加入資料表「${ds.name}」，可在視覺效果的 SQL 中使用。`)
+}
+
+function remove(ds: DatasetSpec) {
+  if (!report.spec) return
+  if (!confirm(`移除資料表「${ds.name}」？使用它的視覺效果會出錯。`)) return
+  report.spec.datasets = report.spec.datasets.filter(d => d !== ds)
+}
+
+function argsOf(ds: DatasetSpec) {
+  return argsText.value[ds.name] ?? JSON.stringify(ds.args, null, 2)
+}
+
+function applyArgs(ds: DatasetSpec, text: string) {
+  argsText.value[ds.name] = text
+  try {
+    ds.args = JSON.parse(text)
+    delete argsError.value[ds.name]
+  } catch (e) {
+    argsError.value[ds.name] = 'JSON 格式錯誤：' + (e as Error).message
+  }
+}
+
+function addParam() {
+  report.spec?.parameters.push({ name: `param${(report.spec?.parameters.length ?? 0) + 1}`, type: 'string', label: '' })
+}
+</script>
+
+<template>
+  <div class="pane">
+    <div class="pane-head">
+      <h2>資料</h2>
+      <button class="btn-icon" title="關閉" @click="report.pane = null"><Icon name="right" /></button>
+    </div>
+    <div class="pane-body">
+      <section class="section">
+        <h3>此報表的資料表</h3>
+        <div v-if="!report.spec?.datasets.length" class="muted small">尚未加入資料。從下方的資料來源加入，或請 Copilot 建立。</div>
+        <div v-for="ds in report.spec?.datasets ?? []" :key="ds.name" class="ds">
+          <div class="ds-head" @click="open[ds.name] = !open[ds.name]">
+            <Icon :name="open[ds.name] ? 'chevronDown' : 'chevronRight'" :size="12" />
+            <Icon name="table" :size="14" />
+            <b>{{ ds.name }}</b>
+            <span class="muted small src">{{ app.sourceName(ds.source) }}</span>
+            <button v-if="editable" class="btn-icon sm" title="移除" @click.stop="remove(ds)"><Icon name="trash" :size="12" /></button>
+          </div>
+          <div v-if="open[ds.name]" class="ds-body">
+            <ul class="fields">
+              <li v-for="c in datasetColumns(app.catalog, ds)" :key="c"><span class="sigma">Σ</span>{{ c }}</li>
+            </ul>
+            <div class="small muted">tool：<code>{{ ds.tool }}</code></div>
+            <label class="field">
+              <span>參數（JSON，可用 {{ '{' + '{' }}參數{{ '}' + '}' }}）</span>
+              <textarea class="code" rows="5" :value="argsOf(ds)" :disabled="!editable" spellcheck="false"
+                        @change="e => applyArgs(ds, (e.target as HTMLTextAreaElement).value)" />
+            </label>
+            <div v-if="argsError[ds.name]" class="error small">{{ argsError[ds.name] }}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h3>報表參數</h3>
+        <div v-for="(p, i) in report.spec?.parameters ?? []" :key="i" class="param">
+          <input v-model="p.name" :disabled="!editable" placeholder="名稱" />
+          <select v-model="p.type" :disabled="!editable">
+            <option value="string">文字</option><option value="number">數字</option><option value="date">日期</option>
+          </select>
+          <input v-model="p.label" :disabled="!editable" placeholder="顯示名稱" />
+          <input :value="p.default ?? ''" :disabled="!editable" placeholder="預設值" @change="e => (p.default = (e.target as HTMLInputElement).value)" />
+          <button v-if="editable" class="btn-icon sm" @click="report.spec?.parameters.splice(i, 1)"><Icon name="close" :size="12" /></button>
+        </div>
+        <button v-if="editable" class="btn sm" @click="addParam"><Icon name="plus" :size="12" /> 新增參數</button>
+      </section>
+
+      <section class="section">
+        <h3>
+          MCP 資料來源
+          <button class="btn-icon sm" title="重新整理目錄" :disabled="app.catalogLoading" @click="app.loadCatalog(true)"><Icon name="refresh" :size="12" /></button>
+        </h3>
+        <input v-model="search" placeholder="搜尋資料集" class="search" />
+        <div v-if="app.catalogLoading" class="muted small"><span class="spinner sm" /> 讀取目錄中…</div>
+        <div v-if="app.catalogError" class="error small">{{ app.catalogError }}</div>
+        <div v-for="s in filteredSources" :key="s.sourceId" class="src-group">
+          <div class="src-head" @click="openSources[s.sourceId] = !openSources[s.sourceId]">
+            <Icon :name="openSources[s.sourceId] === false ? 'chevronRight' : 'chevronDown'" :size="12" />
+            <Icon :name="kindIcon[s.kind]" :size="14" />
+            <b>{{ s.sourceName }}</b>
+          </div>
+          <template v-if="openSources[s.sourceId] !== false">
+            <div v-if="s.error" class="error small">{{ s.error }}</div>
+            <div v-for="d in s.datasets" :key="d.key" class="cat-ds" :title="d.description">
+              <Icon name="table" :size="13" />
+              <span class="name">{{ d.name }}</span>
+              <span v-if="d.error" class="warn" :title="d.error"><Icon name="warning" :size="12" /></span>
+              <button v-if="editable" class="btn-icon sm" title="加入報表" @click="add(d)"><Icon name="plus" :size="12" /></button>
+            </div>
+          </template>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.ds { border-bottom: 1px solid #F3F2F1; }
+.ds-head, .src-head { display: flex; align-items: center; gap: 6px; padding: 5px 2px; cursor: pointer; font-size: 12px; }
+.ds-head:hover, .src-head:hover { background: #F3F2F1; }
+.src { flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-body { padding: 4px 0 10px 20px; display: flex; flex-direction: column; gap: 6px; }
+.fields { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+.fields li { padding: 2px 0; display: flex; gap: 6px; align-items: center; }
+.sigma { color: var(--fg-3); width: 12px; font-size: 11px; }
+.param { display: grid; grid-template-columns: 1fr 64px 1fr 1fr 20px; gap: 4px; margin-bottom: 4px; }
+.param input, .param select { font-size: 11px; padding: 3px 4px; min-width: 0; }
+.search { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+.src-group { margin-bottom: 6px; }
+.cat-ds { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 22px; font-size: 12px; }
+.cat-ds:hover { background: #F3F2F1; }
+.cat-ds .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.warn { color: #C19C00; display: flex; }
+.error { color: var(--danger); }
+</style>

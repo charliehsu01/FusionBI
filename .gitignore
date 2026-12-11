@@ -1,0 +1,31 @@
+# ---------- 敏感資料（絕不提交）----------
+.env
+.env.*
+!.env.example
+# 設定檔含加密後的 API 金鑰、PAT；金鑰環可解密它們
+data/settings.json
+data/keys/
+# 發佈的快照含實際業務資料
+data/snapshots/
+src/FusionBI.Api/appsettings.*.local.json
+*.pfx
+*.pem
+
+# ---------- .NET ----------
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+src/FusionBI.Api/wwwroot/
+
+# ---------- Node ----------
+node_modules/
+web/dist/
+
+# ---------- 其他 ----------
+*.tmp
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

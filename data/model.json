@@ -1,0 +1,71 @@
+{
+  "relationships": [
+    {
+      "from": {
+        "source": "demo-toolbox",
+        "dataset": "get_orders",
+        "field": "customer_id"
+      },
+      "to": {
+        "source": "demo-tableau",
+        "dataset": "tableau_crm_customers",
+        "field": "customer_id"
+      },
+      "cardinality": "manyToOne",
+      "description": "訂單（Google Toolbox）對應 Tableau CRM 的客戶"
+    },
+    {
+      "from": {
+        "source": "demo-toolbox",
+        "dataset": "get_orders",
+        "field": "product_id"
+      },
+      "to": {
+        "source": "demo-toolbox",
+        "dataset": "list_products",
+        "field": "product_id"
+      },
+      "cardinality": "manyToOne",
+      "description": "訂單對應 ERP 產品主檔"
+    }
+  ],
+  "datasets": [
+    {
+      "source": "demo-toolbox",
+      "dataset": "get_orders",
+      "description": "訂單明細（Google Toolbox → SQLite），一列一筆訂單。必填 start_date / end_date。",
+      "fieldDescriptions": {
+        "amount": "成交金額（新台幣，已含折扣）",
+        "channel": "銷售通路：官網 / 業務 / 經銷商"
+      },
+      "sampleArgs": {
+        "start_date": "2026-01-01",
+        "end_date": "2026-12-31"
+      }
+    },
+    {
+      "source": "demo-toolbox",
+      "dataset": "list_products",
+      "description": "產品主檔（Google Toolbox → SQLite），含定價與單位成本"
+    },
+    {
+      "source": "demo-tableau",
+      "dataset": "tableau_crm_customers",
+      "description": "客戶主檔（Tableau 已發佈資料來源：CRM Customers）",
+      "fieldDescriptions": {
+        "segment": "客群：企業 / 中小企業 / 個人"
+      }
+    },
+    {
+      "source": "demo-toolbox",
+      "dataset": "sales_by_month",
+      "description": "每月營收與訂單數（在 SQLite 端已彙總）",
+      "sampleArgs": {
+        "year": "2026"
+      },
+      "fieldDescriptions": {},
+      "hidden": false
+    }
+  ],
+  "notes": "- 營收 = SUM(orders.amount)\n- 毛利 = SUM(orders.amount - orders.quantity * products.unit_cost)\n- 毛利率 = 毛利 / 營收\n- 客單價 = 營收 / COUNT(DISTINCT order_id)\n- 金額單位：新台幣（TWD）"
+}

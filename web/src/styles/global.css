@@ -1,0 +1,67 @@
+/* FusionBI 全域樣式：仿 Power BI Desktop 的配色與密度 */
+:root {
+  --brand: #F2C811;
+  --accent: #0F6CBD;
+  --fg-1: #252423;
+  --fg-2: #605E5C;
+  --fg-3: #A19F9D;
+  --line: #E1DFDD;
+  --pane-bg: #FAF9F8;
+  --danger: #C50F1F;
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif;
+  font-size: 14px;
+  color: var(--fg-1);
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; background: #fff; }
+#app { height: 100vh; }
+
+input, select, textarea, button { font-family: inherit; }
+input, select, textarea {
+  font-size: 13px; padding: 5px 8px; border: 1px solid #8A8886; border-radius: 2px; background: #fff; color: var(--fg-1); min-width: 0;
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
+input:disabled, select:disabled, textarea:disabled { background: #F3F2F1; color: var(--fg-2); border-color: #C8C6C4; }
+input[type='checkbox'] { accent-color: var(--fg-1); }
+input[type='range'] { padding: 0; border: none; accent-color: var(--fg-1); }
+textarea.code, .code { font-family: Consolas, 'Cascadia Code', Menlo, monospace; font-size: 12px; line-height: 1.5; resize: vertical; }
+code { font-family: Consolas, Menlo, monospace; font-size: 0.92em; background: #F3F2F1; padding: 1px 4px; border-radius: 2px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #8A8886; background: #fff;
+  color: var(--fg-1); padding: 5px 14px; font-size: 13px; font-weight: 600; border-radius: 2px; cursor: pointer; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: #F3F2F1; }
+.btn.primary { background: #252423; border-color: #252423; color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #3B3A39; }
+.btn.sm { padding: 3px 10px; font-size: 12px; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn-icon { border: none; background: none; padding: 4px; cursor: pointer; color: var(--fg-2); display: inline-flex; align-items: center; justify-content: center; border-radius: 2px; }
+.btn-icon:hover:not(:disabled) { background: #EDEBE9; color: var(--fg-1); }
+.btn-icon.sm { padding: 2px; }
+.btn-icon:disabled { opacity: 0.35; cursor: default; }
+
+.muted { color: var(--fg-2); }
+.small { font-size: 12px; }
+
+/* 右側窗格 */
+.pane { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.pane-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px; }
+.pane-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.pane-body { flex: 1; overflow-y: auto; padding: 0 12px 16px; }
+.section { padding: 8px 0 12px; border-bottom: 1px solid var(--line); }
+.section:last-child { border-bottom: none; }
+.section h3 { font-size: 12px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; text-transform: none; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 12px; }
+.field > span { color: var(--fg-1); font-weight: 600; font-size: 12px; }
+.field input, .field select, .field textarea { width: 100%; }
+
+.spinner { width: 18px; height: 18px; border: 2px solid #E1DFDD; border-top-color: #252423; border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; }
+.spinner.sm { width: 12px; height: 12px; border-width: 2px; }
+.spinner.light { border-color: rgba(255, 255, 255, 0.3); border-top-color: #fff; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #C8C6C4; border: 3px solid transparent; background-clip: content-box; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background-color: #A19F9D; }

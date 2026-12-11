@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 純領域模型：不依賴任何基礎設施 -->
+</Project>

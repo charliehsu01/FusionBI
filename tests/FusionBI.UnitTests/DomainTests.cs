@@ -1,0 +1,157 @@
+using System.Text.Json.Nodes;
+using FusionBI.Application.Common;
+using FusionBI.Application.Reports;
+using FusionBI.Domain.Reports;
+
+namespace FusionBI.UnitTests;
+
+public class SpecValidatorTests
+{
+    private static ReportSpec Valid() => new()
+    {
+        Id = "sales",
+        Title = "銷售",
+        Datasets = [new DatasetSpec { Name = "orders", Source = "wh", Tool = "get_orders" }],
+        Pages =
+        [
+            new ReportPage
+            {
+                Id = "p1", Name = "總覽",
+                Widgets =
+                [
+                    new WidgetSpec { Id = "v1", Type = WidgetType.Bar, Title = "x", Sql = "SELECT a, b FROM orders", X = "a", Y = ["b"] },
+                    new WidgetSpec { Id = "s1", Type = WidgetType.Slicer, Title = "區域", Field = "orders.region" },
+                ],
+            },
+        ],
+    };
+
+    [Fact]
+    public void Valid_spec_has_no_errors() => Assert.Empty(SpecValidator.Validate(Valid(), new HashSet<string> { "wh" }));
+
+    [Fact]
+    public void Unknown_source_is_reported()
+    {
+        var errors = SpecValidator.Validate(Valid(), new HashSet<string> { "other" });
+        Assert.Contains(errors, e => e.Contains("wh"));
+    }
+
+    [Fact]
+    public void Chart_without_x_is_reported()
+    {
+        var spec = Valid();
+        spec.Pages[0].Widgets[0].X = null;
+        Assert.Contains(SpecValidator.Validate(spec), e => e.Contains("x 欄位"));
+    }
+
+    [Fact]
+    public void Dataset_name_cannot_shadow_raw_tables()
+    {
+        var spec = Valid();
+        spec.Datasets[0].Name = "__raw_orders";
+        Assert.NotEmpty(SpecValidator.Validate(spec));
+    }
+
+    [Fact]
+    public void Slicer_field_must_reference_known_dataset()
+    {
+        var spec = Valid();
+        spec.Pages[0].Widgets[1].Field = "customers.region";
+        Assert.Contains(SpecValidator.Validate(spec), e => e.Contains("customers"));
+    }
+}
+
+public class SqlGuardTests
+{
+    [Theory]
+    [InlineData("SELECT 1", true)]
+    [InlineData("  with x as (select 1) select * from x;", true)]
+    [InlineData("SELECT ';' AS semi", true)]
+    [InlineData("SELECT 1; DROP TABLE orders", false)]
+    [InlineData("DELETE FROM orders", false)]
+    [InlineData("COPY orders TO 'x.csv'", false)]
+    [InlineData("SELECT 1 -- ; comment", true)]
+    public void Only_single_select_is_allowed(string sql, bool expected) => Assert.Equal(expected, SqlGuard.IsSingleSelect(sql));
+}
+
+public class ParameterResolverTests
+{
+    private static readonly DateOnly Today = new(2026, 12, 11);
+
+    [Theory]
+    [InlineData("today", "2026-12-11")]
+    [InlineData("today-30", "2026-11-11")]
+    [InlineData("month_start", "2026-12-01")]
+    [InlineData("quarter_start", "2026-10-01")]
+    [InlineData("year_start", "2026-01-01")]
+    [InlineData("2025-05-05", "2025-05-05")]
+    public void Relative_dates(string input, string expected) => Assert.Equal(expected, ParameterResolver.ResolveDate(input, Today));
+
+    [Fact]
+    public void Defaults_and_overrides()
+    {
+        var defs = new List<ReportParameter>
+        {
+            new() { Name = "start", Type = ParameterType.Date, Default = "year_start" },
+            new() { Name = "n", Type = ParameterType.Number, Default = 5 },
+        };
+        var resolved = ParameterResolver.Resolve(defs, new Dictionary<string, JsonNode?> { ["n"] = "12" }, Today);
+        Assert.Equal("2026-01-01", resolved["start"]!.GetValue<string>());
+        Assert.Equal(12d, resolved["n"]!.GetValue<double>());
+    }
+
+    [Fact]
+    public void Template_keeps_type_and_recurses_into_nested_objects()
+    {
+        var args = JsonNode.Parse("""{"limit":"{{n}}","query":{"filters":[{"minDate":"{{start}}","label":"from {{start}}"}]}}""")!.AsObject();
+        var p = new Dictionary<string, JsonNode?> { ["n"] = 10, ["start"] = "2026-01-01" };
+        var result = ParameterResolver.ApplyTemplate(args, p);
+        Assert.Equal(10, result["limit"]!.GetValue<int>());
+        Assert.Equal("2026-01-01", result["query"]!["filters"]![0]!["minDate"]!.GetValue<string>());
+        Assert.Equal("from 2026-01-01", result["query"]!["filters"]![0]!["label"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Sql_parameters_report_missing_names()
+    {
+        var values = ParameterResolver.SqlParameters("SELECT * FROM t WHERE d >= $start AND x = $nope",
+            new Dictionary<string, JsonNode?> { ["start"] = "2026-01-01" }, out var missing);
+        Assert.IsType<DateTime>(values["start"]);
+        Assert.Equal(new[] { "nope" }, missing.ToArray());
+    }
+}
+
+public class FusionJsonTests
+{
+    [Fact]
+    public void Enums_round_trip_as_camel_case_strings()
+    {
+        var json = FusionJson.Serialize(new WidgetSpec { Id = "a", Type = WidgetType.Hbar, Format = ValueFormat.Currency });
+        Assert.Contains("\"hbar\"", json);
+        Assert.Contains("\"currency\"", json);
+        var back = FusionJson.Deserialize<WidgetSpec>("""{"id":"a","type":"Donut","width":"4"}""")!;
+        Assert.Equal(WidgetType.Donut, back.Type);
+        Assert.Equal(4, back.Width);
+    }
+
+    [Fact]
+    public void Canonical_is_order_independent()
+    {
+        Assert.Equal(
+            FusionJson.Canonical(JsonNode.Parse("""{"b":1,"a":{"y":2,"x":[1,2]}}""")),
+            FusionJson.Canonical(JsonNode.Parse("""{"a":{"x":[1,2],"y":2},"b":1}""")));
+    }
+}
+
+public class DatasetMatchingTests
+{
+    [Fact]
+    public void Matches_toolbox_by_tool_and_tableau_by_luid()
+    {
+        var toolbox = new DatasetSpec { Name = "o", Source = "wh", Tool = "get_orders" };
+        var tableau = new DatasetSpec { Name = "c", Source = "tab", Tool = "query-datasource", Args = new JsonObject { ["datasourceLuid"] = "abc" } };
+        Assert.True(ReportExecutionService.Matches(toolbox, "wh", "get_orders"));
+        Assert.True(ReportExecutionService.Matches(tableau, "tab", "abc"));
+        Assert.False(ReportExecutionService.Matches(tableau, "wh", "abc"));
+    }
+}

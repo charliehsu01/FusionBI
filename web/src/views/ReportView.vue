@@ -1,0 +1,257 @@
+<script setup lang="ts">
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import Icon from '@/components/common/Icon.vue'
+import ReportCanvas from '@/components/report/ReportCanvas.vue'
+import PageTabs from '@/components/report/PageTabs.vue'
+import FiltersPane from '@/components/panes/FiltersPane.vue'
+import VisualizationsPane from '@/components/panes/VisualizationsPane.vue'
+import DataPane from '@/components/panes/DataPane.vue'
+import CopilotPane from '@/components/copilot/CopilotPane.vue'
+import Modal from '@/components/common/Modal.vue'
+import PublishDialog from '@/components/report/PublishDialog.vue'
+import { useReportStore, blankReport, type RightPane } from '@/stores/report'
+import { useAppStore } from '@/stores/app'
+import { errorMessage } from '@/api/client'
+import type { ReportSpec, WidgetType } from '@/api/types'
+
+const report = useReportStore()
+const app = useAppStore()
+const route = useRoute()
+const router = useRouter()
+const ribbon = ref<'home' | 'insert' | 'view'>('home')
+const showJson = ref(false)
+const jsonText = ref('')
+const jsonError = ref<string>()
+const saveAs = ref(false)
+const saveId = ref('')
+const loadError = ref<string>()
+const showPublish = ref(false)
+
+async function init(id: string) {
+  loadError.value = undefined
+  if (report.spec?.id === id && (report.isNew || route.query.draft)) return // AI 草稿已在 store 中
+  if (id === 'new') {
+    report.load(blankReport(), true)
+    report.pane = 'copilot'
+    return
+  }
+  try {
+    await report.open(id)
+  } catch (e) {
+    loadError.value = errorMessage(e)
+  }
+}
+
+watch(() => route.params.id as string, id => id && init(id), { immediate: true })
+if (!app.catalog) void app.loadCatalog()
+
+const confirmLeave = () => !report.dirty || confirm('報表有未儲存的變更，確定要離開？')
+onBeforeRouteLeave(confirmLeave)
+onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id || to.query.draft ? true : confirmLeave()))
+const beforeUnload = (e: BeforeUnloadEvent) => { if (report.dirty) e.preventDefault() }
+window.addEventListener('beforeunload', beforeUnload)
+onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
+
+function togglePane(p: RightPane) {
+  report.pane = report.pane === p ? null : p
+}
+
+async function save() {
+  if (!report.spec) return
+  if (report.isNew && (report.spec.id === 'new-report' || report.spec.id === 'new')) {
+    saveId.value = slug(report.spec.title)
+    saveAs.value = true
+    return
+  }
+  if (await report.save()) await router.replace({ name: 'report', params: { id: report.spec.id } })
+}
+
+async function confirmSaveAs() {
+  if (!report.spec) return
+  report.spec.id = saveId.value
+  saveAs.value = false
+  if (await report.save()) await router.replace({ name: 'report', params: { id: report.spec.id } })
+}
+
+function slug(s: string) {
+  const ascii = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return ascii.length >= 3 ? ascii.slice(0, 50) : 'report-' + Date.now().toString(36)
+}
+
+function openJson() {
+  jsonText.value = JSON.stringify(report.spec, null, 2)
+  jsonError.value = undefined
+  showJson.value = true
+}
+
+function applyJson() {
+  try {
+    const spec = JSON.parse(jsonText.value) as ReportSpec
+    if (!Array.isArray(spec.pages) || !Array.isArray(spec.datasets)) throw new Error('缺少 pages 或 datasets')
+    report.load(spec, report.isNew, true)
+    showJson.value = false
+  } catch (e) {
+    jsonError.value = (e as Error).message
+  }
+}
+
+const insertTypes: { type: WidgetType; label: string }[] = [
+  { type: 'bar', label: '直條圖' }, { type: 'stacked', label: '堆疊' }, { type: 'hbar', label: '橫條圖' },
+  { type: 'line', label: '折線圖' }, { type: 'area', label: '區域圖' }, { type: 'pie', label: '圓形圖' },
+  { type: 'donut', label: '環圈圖' }, { type: 'scatter', label: '散佈圖' }, { type: 'kpi', label: '卡片' },
+  { type: 'table', label: '資料表' }, { type: 'slicer', label: '交叉分析篩選器' },
+]
+</script>
+
+<template>
+  <div class="report-view">
+    <!-- 功能區（Ribbon） -->
+    <div class="ribbon">
+      <div class="ribbon-tabs">
+        <button :class="{ on: ribbon === 'home' }" @click="ribbon = 'home'">常用</button>
+        <button :class="{ on: ribbon === 'insert' }" @click="ribbon = 'insert'">插入</button>
+        <button :class="{ on: ribbon === 'view' }" @click="ribbon = 'view'">檢視</button>
+        <div class="spacer" />
+        <div v-if="report.spec" class="mode-switch">
+          <button :class="{ on: report.mode === 'read' }" @click="report.mode = 'read'"><Icon name="eye" :size="14" /> 閱讀</button>
+          <button :class="{ on: report.mode === 'edit' }" @click="report.mode = 'edit'"><Icon name="edit" :size="14" /> 編輯</button>
+        </div>
+      </div>
+
+      <div class="ribbon-body">
+        <template v-if="ribbon === 'home'">
+          <div class="group">
+            <button class="rb big" :disabled="!report.dirty || report.mode === 'read'" @click="save"><Icon name="save" :size="22" /><span>儲存</span></button>
+          </div>
+          <div class="group">
+            <button class="rb big" :disabled="report.running" @click="report.run(true)"><Icon name="refresh" :size="22" /><span>重新整理</span></button>
+            <span class="group-label">資料</span>
+          </div>
+          <div class="group">
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.addWidget('bar')"><Icon name="viz" :size="22" /><span>新增視覺效果</span></button>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.addPage()"><Icon name="page" :size="22" /><span>新增頁面</span></button>
+            <span class="group-label">插入</span>
+          </div>
+          <div class="group">
+            <button class="rb big" @click="togglePane('data')"><Icon name="database" :size="22" /><span>取得資料</span></button>
+            <button class="rb big" @click="router.push({ name: 'model' })"><Icon name="model" :size="22" /><span>管理關聯</span></button>
+            <span class="group-label">資料 / 模型</span>
+          </div>
+          <div class="group">
+            <button class="rb big copilot-btn" :class="{ on: report.pane === 'copilot' }" @click="togglePane('copilot')"><Icon name="sparkle" :size="22" /><span>Copilot</span></button>
+            <span class="group-label">AI</span>
+          </div>
+          <div class="group">
+            <button class="rb big" @click="openJson"><Icon name="sql" :size="22" /><span>報表規格</span></button>
+            <button class="rb big" :disabled="!report.spec" @click="showPublish = true"><Icon name="focus" :size="22" /><span>發佈 / 常駐</span></button>
+            <span class="group-label">分享</span>
+          </div>
+        </template>
+
+        <template v-else-if="ribbon === 'insert'">
+          <div class="group">
+            <button v-for="t in insertTypes" :key="t.type" class="rb big" :disabled="report.mode === 'read'" @click="report.addWidget(t.type)">
+              <Icon :name="t.type" :size="22" /><span>{{ t.label }}</span>
+            </button>
+            <span class="group-label">視覺效果</span>
+          </div>
+          <div class="group">
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.addPage()"><Icon name="page" :size="22" /><span>新頁面</span></button>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="group">
+            <button class="rb big" :class="{ on: report.showFilters }" @click="report.showFilters = !report.showFilters"><Icon name="filter" :size="22" /><span>篩選</span></button>
+            <button class="rb big" :class="{ on: report.pane === 'visualizations' }" @click="togglePane('visualizations')"><Icon name="viz" :size="22" /><span>視覺效果</span></button>
+            <button class="rb big" :class="{ on: report.pane === 'data' }" @click="togglePane('data')"><Icon name="data" :size="22" /><span>資料</span></button>
+            <button class="rb big" :class="{ on: report.pane === 'copilot' }" @click="togglePane('copilot')"><Icon name="sparkle" :size="22" /><span>Copilot</span></button>
+            <span class="group-label">顯示窗格</span>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <div v-if="loadError" class="load-error"><Icon name="warning" /> {{ loadError }}</div>
+
+    <div v-else-if="report.spec" class="workspace">
+      <div class="main">
+        <ReportCanvas />
+        <PageTabs />
+      </div>
+
+      <aside v-if="report.showFilters" class="side filters"><FiltersPane /></aside>
+      <aside v-else class="collapsed" title="展開篩選" @click="report.showFilters = true"><Icon name="filter" /><span>篩選</span></aside>
+
+      <aside v-if="report.pane" class="side" :class="{ wide: report.pane === 'copilot' }">
+        <VisualizationsPane v-if="report.pane === 'visualizations'" />
+        <DataPane v-else-if="report.pane === 'data'" />
+        <CopilotPane v-else-if="report.pane === 'copilot'" />
+        <FiltersPane v-else />
+      </aside>
+      <div class="rail-right">
+        <button :class="{ on: report.pane === 'visualizations' }" title="視覺效果" @click="togglePane('visualizations')"><Icon name="viz" /></button>
+        <button :class="{ on: report.pane === 'data' }" title="資料" @click="togglePane('data')"><Icon name="data" /></button>
+        <button :class="{ on: report.pane === 'copilot' }" title="Copilot" class="ai" @click="togglePane('copilot')"><Icon name="sparkle" /></button>
+      </div>
+    </div>
+
+    <Modal v-if="showJson" title="報表規格（JSON）" width="900px" @close="showJson = false">
+      <p class="muted small">這份規格就是報表的全部定義：datasets 從哪些 MCP 來源取資料、widgets 的 SQL 如何融合。存檔後每次執行都照它跑。</p>
+      <textarea v-model="jsonText" class="code json" spellcheck="false" :readonly="report.mode === 'read'" />
+      <div v-if="jsonError" class="error small">{{ jsonError }}</div>
+      <template #footer>
+        <button class="btn" @click="showJson = false">取消</button>
+        <button class="btn primary" :disabled="report.mode === 'read'" @click="applyJson">套用</button>
+      </template>
+    </Modal>
+
+    <PublishDialog v-if="showPublish && report.spec" :id="report.spec.id" :can-publish="!report.dirty && !report.isNew" @close="showPublish = false" />
+
+    <Modal v-if="saveAs" title="儲存報表" width="440px" @close="saveAs = false">
+      <label class="field"><span>報表名稱</span><input v-model="report.spec!.title" /></label>
+      <label class="field"><span>識別碼（網址用，小寫英數與 -）</span><input v-model="saveId" /></label>
+      <template #footer>
+        <button class="btn" @click="saveAs = false">取消</button>
+        <button class="btn primary" :disabled="!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(saveId)" @click="confirmSaveAs">儲存</button>
+      </template>
+    </Modal>
+  </div>
+</template>
+
+<style scoped>
+.report-view { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ribbon { background: #fff; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.ribbon-tabs { display: flex; align-items: center; height: 32px; padding: 0 8px; gap: 2px; }
+.ribbon-tabs > button { border: none; background: none; padding: 6px 12px; font-size: 13px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--fg-1); }
+.ribbon-tabs > button.on { border-bottom-color: var(--brand); font-weight: 600; }
+.spacer { flex: 1; }
+.mode-switch { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.mode-switch button { border: none; background: #fff; padding: 3px 10px; font-size: 12px; display: flex; gap: 4px; align-items: center; cursor: pointer; }
+.mode-switch button.on { background: #252423; color: #fff; }
+.ribbon-body { display: flex; align-items: stretch; height: 74px; padding: 4px 8px 0; overflow-x: auto; }
+.group { display: flex; align-items: flex-start; gap: 2px; padding: 0 8px; border-right: 1px solid #EDEBE9; position: relative; padding-bottom: 16px; }
+.group-label { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--fg-3); }
+.rb { border: 1px solid transparent; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 6px; font-size: 11px; color: var(--fg-1); min-width: 52px; border-radius: 2px; }
+.rb:hover:not(:disabled) { background: #F3F2F1; border-color: #E1DFDD; }
+.rb:disabled { color: #A19F9D; cursor: default; }
+.rb.on { background: #EDEBE9; }
+.rb span { white-space: nowrap; }
+.copilot-btn :deep(svg) { color: #744EC2; }
+.workspace { flex: 1; display: flex; min-height: 0; }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.side { width: 272px; flex-shrink: 0; border-left: 1px solid var(--line); background: var(--pane-bg); display: flex; flex-direction: column; min-height: 0; }
+.side.wide { width: 380px; }
+.side.filters { width: 232px; }
+.collapsed { width: 28px; border-left: 1px solid var(--line); background: var(--pane-bg); display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 10px; cursor: pointer; font-size: 12px; }
+.collapsed span { writing-mode: vertical-rl; }
+.rail-right { width: 36px; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; align-items: center; padding-top: 6px; gap: 2px; }
+.rail-right button { width: 30px; height: 30px; border: none; background: none; cursor: pointer; color: var(--fg-2); border-radius: 2px; display: flex; align-items: center; justify-content: center; }
+.rail-right button:hover { background: #F3F2F1; }
+.rail-right button.on { background: #EDEBE9; color: var(--fg-1); box-shadow: inset 2px 0 0 var(--brand); }
+.rail-right .ai { color: #744EC2; }
+.load-error { padding: 24px; color: var(--danger); display: flex; gap: 8px; }
+.json { width: 100%; height: 60vh; box-sizing: border-box; }
+.error { color: var(--danger); }
+</style>
