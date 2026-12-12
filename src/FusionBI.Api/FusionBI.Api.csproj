@@ -2,6 +2,17 @@
   <PropertyGroup>
     <UserSecretsId>fusionbi-api-7c1f2b</UserSecretsId>
   </PropertyGroup>
+  <!--
+    發佈（dotnet publish）時把範例資料一起帶上，放在 seed-data/；
+    第一次啟動若資料資料夾是空的，會自動複製過去。機密與使用者資料不會被帶上。
+  -->
+  <ItemGroup>
+    <None Include="..\..\data\**\*"
+          Exclude="..\..\data\settings.json;..\..\data\users.json;..\..\data\keys\**;..\..\data\snapshots\**;..\..\data\**\*.tmp"
+          LinkBase="seed-data"
+          CopyToOutputDirectory="Never"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\FusionBI.Infrastructure\FusionBI.Infrastructure.csproj" />
   </ItemGroup>

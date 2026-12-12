@@ -1,0 +1,29 @@
+namespace FusionBI.Domain.Users;
+
+/// <summary>
+/// 角色：Admin 管理資料來源連線、AI 模型與使用者；Member（一般員工）用既有連線建立與檢視報表。
+/// </summary>
+public enum UserRole
+{
+    Admin,
+    Member,
+}
+
+/// <summary>系統內建帳號。密碼只存 PBKDF2 雜湊，不存明文。</summary>
+public sealed class AppUser
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("n");
+    public string Username { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public UserRole Role { get; set; } = UserRole.Member;
+    public string PasswordHash { get; set; } = "";
+    public bool Disabled { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? LastLoginAt { get; set; }
+
+    /// <summary>預設帳號或管理員給的初始 / 重設密碼：登入後必須先改密碼。</summary>
+    public bool MustChangePassword { get; set; }
+
+    /// <summary>密碼或角色變更時更新，用來讓舊的登入 cookie 失效。</summary>
+    public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("n");
+}

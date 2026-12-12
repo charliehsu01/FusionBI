@@ -23,7 +23,11 @@ public sealed record RunResult(
     IReadOnlyList<VisualResult> Visuals,
     IReadOnlyList<string> Warnings);
 
-public sealed record AdHocQuery(IReadOnlyList<DatasetSpec> Datasets, string Sql, IReadOnlyDictionary<string, JsonNode?>? Parameters = null);
+public sealed record AdHocQuery(
+    IReadOnlyList<DatasetSpec> Datasets,
+    string Sql,
+    IReadOnlyDictionary<string, JsonNode?>? Parameters = null,
+    IReadOnlyList<DerivedTable>? Views = null);
 
 /// <summary>
 /// 執行報表（無 LLM）：
@@ -64,7 +68,8 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
         var fusion = await engine.ExecuteAsync(new FusionRequest(
             loads.Where(l => l.Error is null).Select(l => new LoadedDataset(l.Name, l.Rows)).ToList(),
             filters, queries, settings.General.MaxRowsPerVisual,
-            await RelationshipsAsync(spec, datasetSpecs, ct)), ct);
+            await RelationshipsAsync(spec, datasetSpecs, ct),
+            spec.Views.Select(v => new FusionView(v.Name, v.Sql)).ToList()), ct);
 
         var byId = fusion.Results.ToDictionary(r => r.Id, StringComparer.Ordinal);
         var visuals = widgets.Select(w =>
@@ -95,7 +100,8 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
 
         var fusion = await engine.ExecuteAsync(new FusionRequest(
             loads.Select(l => new LoadedDataset(l.Name, l.Rows)).ToList(), [],
-            [new FusionQuery("q", query.Sql, sqlParams)], maxRows), ct);
+            [new FusionQuery("q", query.Sql, sqlParams)], maxRows, null,
+            query.Views?.Select(v => new FusionView(v.Name, v.Sql)).ToList()), ct);
         return (fusion.Results[0], infos);
     }
 
@@ -140,11 +146,26 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in filters)
             if (FieldRef.TryParse(f.Field, out var fr)) used.Add(fr.Dataset);
+        // 衍生表引用的 dataset 也要載入（展開成完整 SQL 文字後再比對）
+        var viewSql = spec.Views.ToDictionary(v => v.Name, v => v.Sql, StringComparer.OrdinalIgnoreCase);
+        string Expand(string sql)
+        {
+            for (var i = 0; i < 5; i++)
+                foreach (var (name, body) in viewSql)
+                    if (sql.Contains(name, StringComparison.OrdinalIgnoreCase) && !sql.Contains(body, StringComparison.Ordinal))
+                        sql += "\n" + body;
+            return sql;
+        }
         foreach (var w in widgets)
         {
-            if (FieldRef.TryParse(w.Field, out var fr)) used.Add(fr.Dataset);
+            if (FieldRef.TryParse(w.Field, out var fr))
+            {
+                if (viewSql.TryGetValue(fr.Dataset, out var vs)) foreach (var d in spec.Datasets.Where(d => Expand(vs).Contains(d.Name, StringComparison.OrdinalIgnoreCase))) used.Add(d.Name);
+                else used.Add(fr.Dataset);
+            }
+            var sqlText = Expand(w.Sql);
             foreach (var d in spec.Datasets)
-                if (w.Sql.Contains(d.Name, StringComparison.OrdinalIgnoreCase)) used.Add(d.Name);
+                if (sqlText.Contains(d.Name, StringComparison.OrdinalIgnoreCase)) used.Add(d.Name);
         }
         return used.Count == 0 ? null : used;
     }

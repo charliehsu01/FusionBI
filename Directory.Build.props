@@ -7,6 +7,8 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <Deterministic>true</Deterministic>
+    <!-- 只裝了較新的 .NET（例如 11）也能執行 -->
+    <RollForward>Major</RollForward>
     <!-- 刻意不採用的分析規則：結構化記錄 delegate（CA1848/CA1873）、文化特定格式化（介面文字皆為固定格式）等 -->
     <NoWarn>$(NoWarn);CA1848;CA1873;CA1305;CA1716;CA1720;CA1725;CA1859;CA1001</NoWarn>
     <Company>FusionBI</Company>

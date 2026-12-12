@@ -75,7 +75,11 @@ public sealed record FusionRequest(
     IReadOnlyList<FilterSpec> Filters,
     IReadOnlyList<FusionQuery> Queries,
     int MaxRows,
-    IReadOnlyList<FusionRelationship>? Relationships = null);
+    IReadOnlyList<FusionRelationship>? Relationships = null,
+    IReadOnlyList<FusionView>? Views = null);
+
+/// <summary>衍生資料表：在篩選與關聯傳遞之後建立為 VIEW。</summary>
+public sealed record FusionView(string Name, string Sql);
 
 public sealed record ColumnInfo(string Name, string Type);
 

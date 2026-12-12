@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddSingleton<ReportExecutionService>();
         services.AddSingleton<SettingsService>();
         services.AddSingleton<PublishService>();
+        services.AddSingleton<Users.UserService>();
         services.AddScoped<ReportAuthoringService>();
         services.AddScoped<AskService>();
         return services;

@@ -1,0 +1,309 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import Modal from '@/components/common/Modal.vue'
+import Icon from '@/components/common/Icon.vue'
+import ErrorHint from '@/components/common/ErrorHint.vue'
+import TableVisual from '@/components/visuals/TableVisual.vue'
+import { useAppStore } from '@/stores/app'
+import { useReportStore } from '@/stores/report'
+import { useAuthStore } from '@/stores/auth'
+import { api, errorMessage } from '@/api/client'
+import { datasetFromCatalog, kindIcon, kindLabel } from '@/utils/catalog'
+import type { CatalogDataset, DatasetSpec, Json, ReportParameter, VisualResult, WidgetSpec } from '@/api/types'
+
+/**
+ * 建立報表的第一步：從既有的 MCP 資料來源挑選資料集。
+ * mode = 'create'：新報表（含報表名稱）；mode = 'add'：在既有報表中加入更多資料集。
+ */
+const props = withDefaults(defineProps<{ mode?: 'create' | 'add' }>(), { mode: 'create' })
+const emit = defineEmits<{ close: []; done: [] }>()
+const app = useAppStore()
+const report = useReportStore()
+const router = useRouter()
+const auth = useAuthStore()
+
+interface ParamField { name: string; description?: string; type: string; required: boolean; value: string; asParameter: boolean }
+interface Picked { d: CatalogDataset; name: string; params: ParamField[]; advanced: boolean; argsText: string }
+
+const title = ref(props.mode === 'create' ? '' : report.spec?.title ?? '')
+const search = ref('')
+const picked = ref<Record<string, Picked>>({})
+const previewKey = ref<string>()
+const preview = ref<VisualResult>()
+const previewError = ref<string>()
+const previewing = ref(false)
+const step = ref<1 | 2>(1)
+
+onMounted(() => { if (!app.catalog) void app.loadCatalog() })
+
+const keyOf = (d: CatalogDataset) => `${d.source}|${d.key}`
+
+const sources = computed(() => (app.catalog?.sources ?? []).map(s => ({
+  ...s,
+  datasets: s.datasets.filter(d => !search.value ||
+    (d.name + d.key + (d.description ?? '') + d.fields.map(f => f.name).join(' ')).toLowerCase().includes(search.value.toLowerCase())),
+})))
+
+const pickedList = computed(() => Object.values(picked.value))
+
+/** 依 inputSchema 產生參數表單；日期類參數預設轉成報表參數（使用者可在報表上調整區間） */
+function paramFields(d: CatalogDataset): ParamField[] {
+  const schema = (d.inputSchema ?? {}) as { properties?: Record<string, { type?: string; description?: string }>; required?: string[] }
+  const props = schema.properties ?? {}
+  const required = new Set(schema.required ?? [])
+  // 開始 / from 類參數排前面
+  const rank = (n: string) => (/start|from|begin|開始/i.test(n) ? 0 : /end|to|結束/i.test(n) ? 1 : 2)
+  return Object.entries(props).sort((a, b) => rank(a[0]) - rank(b[0])).map(([name, p]) => {
+    const def = d.defaultArgs?.[name]
+    const isDate = /date|日期/i.test(name) || /YYYY-MM-DD/.test(p.description ?? '')
+    return {
+      name, description: p.description, type: p.type ?? 'string', required: required.has(name),
+      value: def === undefined || def === null ? '' : typeof def === 'object' ? JSON.stringify(def) : String(def),
+      asParameter: isDate,
+    }
+  })
+}
+
+function toggle(d: CatalogDataset) {
+  const k = keyOf(d)
+  if (picked.value[k]) {
+    const { [k]: _, ...rest } = picked.value
+    picked.value = rest
+    return
+  }
+  const taken = [...(report.spec?.datasets.map(x => x.name) ?? []), ...pickedList.value.map(p => p.name)]
+  const ds = datasetFromCatalog(d, taken)
+  picked.value = {
+    ...picked.value,
+    [k]: { d, name: ds.name, params: paramFields(d), advanced: paramFields(d).length === 0 && Object.keys(d.defaultArgs ?? {}).length > 0, argsText: JSON.stringify(d.defaultArgs ?? {}, null, 2) },
+  }
+}
+
+async function showPreview(d: CatalogDataset) {
+  previewKey.value = keyOf(d)
+  preview.value = undefined
+  previewError.value = undefined
+  previewing.value = true
+  try {
+    const r = await api.preview(d.source, d.fetchTool, d.defaultArgs ?? {}, 'SELECT * FROM data LIMIT 50')
+    if (r.result.error) previewError.value = r.result.error
+    else preview.value = r.result
+  } catch (e) {
+    previewError.value = errorMessage(e)
+  } finally {
+    previewing.value = false
+  }
+}
+
+const missingRequired = computed(() => pickedList.value.flatMap(p =>
+  p.advanced ? [] : p.params.filter(f => f.required && !f.asParameter && !f.value.trim()).map(f => `${p.name}.${f.name}`)))
+
+const badNames = computed(() => {
+  const names = pickedList.value.map(p => p.name)
+  const existing = report.spec?.datasets.map(d => d.name) ?? []
+  return pickedList.value.filter(p => !/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(p.name) || p.name.startsWith('__') ||
+    names.filter(n => n === p.name).length > 1 || existing.includes(p.name)).map(p => p.name)
+})
+
+function parseValue(f: ParamField): Json {
+  const v = f.value.trim()
+  if (f.type === 'number' || f.type === 'integer') return v === '' ? null : Number(v)
+  if (f.type === 'boolean') return v === 'true'
+  if ((f.type === 'object' || f.type === 'array') && v) { try { return JSON.parse(v) } catch { return v } }
+  return v
+}
+
+function finish() {
+  if (!report.spec) return
+  const params: ReportParameter[] = [...report.spec.parameters]
+  const datasets: DatasetSpec[] = []
+
+  for (const p of pickedList.value) {
+    let args: Record<string, Json>
+    if (p.advanced) {
+      try { args = JSON.parse(p.argsText || '{}') } catch { app.notify('error', `「${p.name}」的參數 JSON 格式錯誤`); return }
+    } else {
+      args = { ...(p.d.defaultArgs ?? {}) }
+      for (const f of p.params) {
+        if (f.asParameter) {
+          // 同名參數只建立一次，多個資料集共用（例如 start_date / end_date）
+          if (!params.some(x => x.name === f.name)) {
+            params.push({ name: f.name, type: 'date', label: f.name === 'start_date' ? '開始日期' : f.name === 'end_date' ? '結束日期' : f.name, default: f.value || (f.name.includes('end') ? 'today' : 'year_start') })
+          }
+          args[f.name] = `{{${f.name}}}`
+        } else if (f.value.trim() !== '') {
+          args[f.name] = parseValue(f)
+        } else {
+          delete args[f.name]
+        }
+      }
+    }
+    datasets.push({ name: p.name, source: p.d.source, tool: p.d.fetchTool, args })
+  }
+
+  report.spec.parameters = params
+  report.spec.datasets.push(...datasets)
+  if (props.mode === 'create' && title.value.trim()) report.spec.title = title.value.trim()
+  report.columnsReset()
+  app.notify('success', `已加入 ${datasets.length} 個資料集：${datasets.map(d => d.name).join('、')}`)
+  report.pane = report.pendingPrompt ? 'copilot' : 'data'
+  void report.run()
+  emit('done')
+}
+
+function cancel() {
+  emit('close')
+  if (props.mode === 'create' && !report.spec?.datasets.length) {
+    report.pendingPrompt = undefined
+    void router.push({ name: 'home' })
+  }
+}
+
+const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: '', sql: '', width: 12, height: 6 }
+</script>
+
+<template>
+  <Modal :title="mode === 'create' ? '建立報表：選擇資料來源' : '加入資料集'" width="1080px" @close="cancel">
+    <div v-if="report.pendingPrompt && mode === 'create'" class="pending"><Icon name="sparkle" :size="14" /> 選完資料後，Copilot 會依這個需求建立報表：「{{ report.pendingPrompt }}」</div>
+    <div class="steps">
+      <span :class="{ on: step === 1 }">① 選擇資料集</span>
+      <Icon name="chevronRight" :size="12" />
+      <span :class="{ on: step === 2 }">② 設定參數</span>
+    </div>
+
+    <!-- 步驟一：挑資料集 -->
+    <div v-if="step === 1" class="pick">
+      <div class="left">
+        <label v-if="mode === 'create'" class="field"><span>報表名稱</span><input v-model="title" placeholder="例如：銷售與客戶分析" /></label>
+        <div class="search-row">
+          <input v-model="search" placeholder="搜尋資料集或欄位名稱" />
+          <button class="btn sm" :disabled="app.catalogLoading" title="重新讀取 MCP 目錄" @click="app.loadCatalog(true)"><Icon name="refresh" :size="12" /></button>
+        </div>
+        <div v-if="app.catalogLoading" class="muted small"><span class="spinner sm" /> 正在讀取各個 MCP 資料來源…</div>
+        <ErrorHint v-if="app.catalogError" :error="app.catalogError" compact />
+        <div v-if="app.catalog && !app.catalog.sources.length" class="empty">
+          尚未設定任何資料來源。
+          <a v-if="auth.isAdmin" href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'sources' } })">前往設定新增 MCP 連線</a>
+          <template v-else>資料來源由系統管理員設定，請聯絡管理員新增。</template>
+        </div>
+
+        <div class="list">
+          <div v-for="s in sources" :key="s.sourceId" class="src">
+            <div class="src-head"><Icon :name="kindIcon[s.kind]" :size="16" /><b>{{ s.sourceName }}</b><span class="tag">{{ kindLabel[s.kind] }}</span></div>
+            <ErrorHint v-if="s.error" :error="s.error" compact />
+            <div v-for="d in s.datasets" :key="d.key" class="ds" :class="{ on: !!picked[keyOf(d)], focus: previewKey === keyOf(d) }" @click="showPreview(d)">
+              <input type="checkbox" :checked="!!picked[keyOf(d)]" @click.stop="toggle(d)" />
+              <div class="info">
+                <div class="name">{{ d.name }}</div>
+                <div class="muted small desc">{{ d.description || d.fetchTool }}</div>
+                <div class="muted small">{{ d.fields.length ? `${d.fields.length} 個欄位` : '欄位未知' }}{{ d.error ? ' · ⚠ ' + d.error : '' }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="right">
+        <template v-if="previewKey">
+          <div class="muted small">預覽（使用預設參數，前 50 列）</div>
+          <div v-if="previewing" class="muted small"><span class="spinner sm" /> 取資料中…</div>
+          <ErrorHint v-else-if="previewError" :error="previewError" />
+          <div v-else-if="preview" class="grid-wrap"><TableVisual :widget="previewWidget" :result="preview" /></div>
+        </template>
+        <div v-else class="hint">
+          <Icon name="data" :size="40" />
+          <p>勾選要放進報表的資料集（可以跨多個 MCP 來源）。<br />點一下資料集名稱可以先預覽資料。</p>
+          <p v-if="!auth.isAdmin" class="small">清單中是系統管理員已設定好的資料來源連線。</p>
+        </div>
+        <div class="picked">
+          <b class="small">已選擇 {{ pickedList.length }} 個</b>
+          <span v-for="p in pickedList" :key="keyOf(p.d)" class="chip">{{ p.d.name }} <button @click="toggle(p.d)"><Icon name="close" :size="10" /></button></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 步驟二：設定名稱與參數 -->
+    <div v-else class="config">
+      <p class="muted small">每個資料集會成為報表中的一張資料表。日期類參數預設會變成報表參數（例如開始 / 結束日期），之後可以在「篩選」窗格調整。</p>
+      <div v-for="p in pickedList" :key="keyOf(p.d)" class="cfg">
+        <div class="cfg-head">
+          <Icon :name="kindIcon[app.catalog?.sources.find(s => s.sourceId === p.d.source)?.kind ?? 'mock']" :size="14" />
+          <b>{{ p.d.name }}</b>
+          <span class="muted small">{{ app.sourceName(p.d.source) }} · tool <code>{{ p.d.fetchTool }}</code></span>
+        </div>
+        <label class="field"><span>報表中的資料表名稱（英文、數字、底線）</span>
+          <input v-model="p.name" :class="{ bad: badNames.includes(p.name) }" />
+        </label>
+
+        <template v-if="!p.advanced">
+          <div v-if="!p.params.length" class="muted small">這個資料集不需要參數。</div>
+          <div v-for="f in p.params" :key="f.name" class="param">
+            <div class="pname"><code>{{ f.name }}</code><span v-if="f.required" class="req">必填</span></div>
+            <label class="as"><input v-model="f.asParameter" type="checkbox" /> 做成報表參數</label>
+            <input v-model="f.value" :placeholder="f.asParameter ? '預設值（例如 2026-01-01 或 year_start）' : f.description ?? '值'" :type="f.type === 'number' || f.type === 'integer' ? 'number' : 'text'" />
+            <div class="muted small desc">{{ f.description }}</div>
+          </div>
+        </template>
+        <label v-else class="field"><span>tool 參數（JSON）</span>
+          <textarea v-model="p.argsText" class="code" rows="6" spellcheck="false" />
+        </label>
+        <button class="link small" @click="p.advanced = !p.advanced">{{ p.advanced ? '改用表單' : '進階：直接編輯 JSON 參數' }}</button>
+        <div v-if="p.d.fetchHint && p.advanced" class="muted small hint2">{{ p.d.fetchHint }}</div>
+      </div>
+      <div v-if="missingRequired.length" class="err small">尚未填寫必填參數：{{ missingRequired.join('、') }}</div>
+      <div v-if="badNames.length" class="err small">資料表名稱不合法或重複：{{ badNames.join('、') }}</div>
+    </div>
+
+    <template #footer>
+      <button v-if="step === 2" class="btn" @click="step = 1"><Icon name="left" :size="12" /> 上一步</button>
+      <div class="spacer" />
+      <button class="btn" @click="cancel">取消</button>
+      <button v-if="step === 1" class="btn primary" :disabled="!pickedList.length" @click="step = 2">下一步 <Icon name="right" :size="12" /></button>
+      <button v-else class="btn primary" :disabled="!!missingRequired.length || !!badNames.length" @click="finish">
+        {{ mode === 'create' ? (report.pendingPrompt ? '建立並交給 Copilot' : '建立報表') : '加入' }}
+      </button>
+    </template>
+  </Modal>
+</template>
+
+<style scoped>
+.pending { background: #F3F0FF; color: #5B3FD6; font-size: 12px; padding: 8px 10px; margin-bottom: 10px; display: flex; gap: 6px; align-items: center; }
+.steps { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); margin-bottom: 12px; }
+.steps .on { color: var(--fg-1); font-weight: 600; }
+.pick { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; height: 60vh; }
+.left, .right { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.search-row { display: flex; gap: 6px; }
+.search-row input { flex: 1; }
+.list { flex: 1; overflow-y: auto; border: 1px solid var(--line); }
+.src-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #FAF9F8; border-bottom: 1px solid var(--line); font-size: 13px; position: sticky; top: 0; }
+.tag { font-size: 10px; background: #EDEBE9; padding: 1px 6px; border-radius: 8px; color: var(--fg-2); }
+.ds { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid #F3F2F1; cursor: pointer; }
+.ds:hover { background: #F3F2F1; }
+.ds.on { background: #EFF6FC; }
+.ds.focus { box-shadow: inset 3px 0 0 var(--brand); }
+.ds input { margin-top: 3px; }
+.info { min-width: 0; }
+.name { font-size: 13px; font-weight: 600; }
+.desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 440px; }
+.pad { padding: 6px 12px; }
+.grid-wrap { flex: 1; min-height: 0; display: flex; border: 1px solid var(--line); }
+.hint { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--fg-3); text-align: center; font-size: 13px; line-height: 1.7; }
+.picked { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; }
+.chip { background: #252423; color: #fff; font-size: 11px; padding: 2px 4px 2px 10px; border-radius: 12px; display: flex; align-items: center; gap: 4px; }
+.chip button { border: none; background: none; color: #fff; cursor: pointer; display: flex; padding: 2px; }
+.config { max-height: 62vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.cfg { border: 1px solid var(--line); padding: 12px; }
+.cfg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.param { display: grid; grid-template-columns: 180px 130px 1fr; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px dashed #EDEBE9; }
+.param .desc { grid-column: 1 / -1; white-space: normal; max-width: none; }
+.pname { display: flex; align-items: center; gap: 6px; }
+.req { font-size: 10px; background: #FDE7E9; color: #A4262C; padding: 0 6px; border-radius: 8px; }
+.as { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.link { border: none; background: none; color: var(--accent); cursor: pointer; padding: 0; margin-top: 6px; }
+.hint2 { margin-top: 6px; line-height: 1.6; }
+.bad { border-color: var(--danger) !important; }
+.err { color: var(--danger); white-space: pre-wrap; }
+.empty { padding: 16px; font-size: 13px; }
+.spacer { flex: 1; }
+</style>

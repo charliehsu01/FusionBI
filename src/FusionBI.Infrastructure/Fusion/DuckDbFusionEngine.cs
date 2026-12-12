@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DuckDB.NET.Data;
 using FusionBI.Application.Abstractions;
+using ColumnInfo = FusionBI.Application.Abstractions.ColumnInfo;
 using FusionBI.Domain.Reports;
 using Microsoft.Extensions.Logging;
 
@@ -56,6 +57,20 @@ public sealed class DuckDbFusionEngine(ILogger<DuckDbFusionEngine> logger) : IFu
 
             if (filtered.Count > 0 && request.Relationships is { Count: > 0 })
                 await PropagateAsync(conn, request.Relationships, filtered, columns, warnings, ct);
+
+            // 手動融合的衍生資料表（VIEW 會即時反映上面套用的篩選）
+            foreach (var view in request.Views ?? [])
+            {
+                if (!SqlGuard.IsSingleSelect(view.Sql)) { warnings.Add($"衍生資料表「{view.Name}」的 SQL 不合法，已略過。"); continue; }
+                try
+                {
+                    await ExecAsync(conn, $"CREATE OR REPLACE VIEW {Q(view.Name)} AS {SqlGuard.Normalize(view.Sql)}", ct);
+                }
+                catch (DbException ex)
+                {
+                    warnings.Add($"衍生資料表「{view.Name}」建立失敗：{ex.Message}");
+                }
+            }
 
             await ExecAsync(conn, "SET enable_external_access = false", ct);
             await ExecAsync(conn, "SET lock_configuration = true", ct);

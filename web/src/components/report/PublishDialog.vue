@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
 import { api, errorMessage } from '@/api/client'
+import { absoluteUrl, withBase } from '@/utils/base'
 import { useAppStore } from '@/stores/app'
 
 const props = defineProps<{ id: string; canPublish: boolean }>()
@@ -12,9 +13,8 @@ const busy = ref(false)
 const published = ref<string>()
 const minutes = ref(5)
 
-const origin = window.location.origin
-const liveUrl = computed(() => `${origin}/view/${props.id}?refresh=${minutes.value * 60}`)
-const snapUrl = computed(() => `${origin}/view/${props.id}?mode=snapshot`)
+const liveUrl = computed(() => absoluteUrl(`view/${props.id}?refresh=${minutes.value * 60}`))
+const snapUrl = computed(() => absoluteUrl(`view/${props.id}?mode=snapshot`))
 
 async function publish() {
   busy.value = true
@@ -63,7 +63,7 @@ async function copy(text: string) {
         <div class="url"><code>{{ snapUrl }}</code>
           <button class="btn sm" @click="copy(snapUrl)"><Icon name="copy" :size="12" /> 複製</button>
           <a class="btn sm" :href="snapUrl" target="_blank"><Icon name="right" :size="12" /> 開啟</a>
-          <a class="btn sm" :href="`/api/reports/${id}/snapshot`" target="_blank">JSON</a>
+          <a class="btn sm" :href="withBase(`api/reports/${id}/snapshot`)" target="_blank">JSON</a>
         </div>
       </section>
 

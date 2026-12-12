@@ -16,6 +16,7 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
         {
             LlmNotConfiguredException => (StatusCodes.Status409Conflict, "AI 模型尚未設定"),
             LlmProviderException => (StatusCodes.Status502BadGateway, "AI 模型呼叫失敗"),
+            FusionBI.Application.Users.UserRuleException => (StatusCodes.Status400BadRequest, "帳號設定不正確"),
             KeyNotFoundException => (StatusCodes.Status404NotFound, "找不到資源"),
             ArgumentException => (StatusCodes.Status400BadRequest, "請求內容不正確"),
             OperationCanceledException => (499, "請求已取消"),

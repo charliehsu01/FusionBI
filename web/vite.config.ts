@@ -20,6 +20,8 @@ function vendorEcharts(): Plugin {
 
 // 開發：/api 轉到 ASP.NET Core（:5080）。build：輸出到 API 的 wwwroot，由後端一起提供。
 export default defineConfig({
+  // 相對路徑：資源位置由 index.html 的 <base href> 決定，同一份建置可放在任何子路徑（IIS 虛擬目錄）
+  base: './',
   plugins: [vue(), vendorEcharts()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

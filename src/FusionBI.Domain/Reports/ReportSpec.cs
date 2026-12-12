@@ -31,6 +31,12 @@ public sealed class ReportSpec
     /// </summary>
     public List<ReportRelationship> Relationships { get; set; } = [];
 
+    /// <summary>
+    /// 手動融合的衍生資料表（Power BI「合併查詢」）：以其他 dataset / 衍生表為來源的 SELECT，
+    /// 在 DuckDB 中建成 VIEW，套用篩選後的資料、可被視覺效果直接使用。
+    /// </summary>
+    public List<DerivedTable> Views { get; set; } = [];
+
     public IEnumerable<WidgetSpec> AllWidgets => Pages.SelectMany(p => p.Widgets);
 }
 
@@ -40,6 +46,63 @@ public sealed class ReportRelationship
     public string From { get; set; } = "";
     /// <summary>「一」端欄位，例如 customers.customer_id</summary>
     public string To { get; set; } = "";
+}
+
+public sealed class DerivedTable
+{
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    /// <summary>單一 SELECT；可引用 datasets 與排在前面的衍生表。</summary>
+    public string Sql { get; set; } = "";
+    /// <summary>選填：由「合併」畫面建立時保存設定，方便再次編輯（SQL 由此產生）。</summary>
+    public MergeDefinition? Merge { get; set; }
+}
+
+public sealed class MergeDefinition
+{
+    public string Left { get; set; } = "";
+    public string Right { get; set; } = "";
+    /// <summary>inner | left | right | full</summary>
+    public string JoinType { get; set; } = "left";
+    public List<JoinKey> Keys { get; set; } = [];
+    /// <summary>輸出欄位：table.column → alias</summary>
+    public List<MergeColumn> Columns { get; set; } = [];
+}
+
+public sealed class JoinKey
+{
+    public string Left { get; set; } = "";
+    public string Right { get; set; } = "";
+}
+
+public sealed class MergeColumn
+{
+    /// <summary>left | right</summary>
+    public string Side { get; set; } = "left";
+    public string Column { get; set; } = "";
+    public string Alias { get; set; } = "";
+}
+
+/// <summary>不寫 SQL 的視覺效果設定（欄位模式），SQL 由前端依此產生。</summary>
+public sealed class VisualQuery
+{
+    public string Table { get; set; } = "";
+    public string? Dimension { get; set; }
+    /// <summary>維度是日期時的分組粒度：day | month | quarter | year</summary>
+    public string? DateGrain { get; set; }
+    public string? Series { get; set; }
+    public List<VisualMeasure> Measures { get; set; } = [];
+    public int? Limit { get; set; }
+    /// <summary>value_desc | value_asc | dimension</summary>
+    public string? Sort { get; set; }
+}
+
+public sealed class VisualMeasure
+{
+    public string Field { get; set; } = "";
+    /// <summary>sum | avg | count | countDistinct | min | max</summary>
+    public string Aggregate { get; set; } = "sum";
+    public string Alias { get; set; } = "";
 }
 
 public sealed class ReportPage
@@ -105,6 +168,9 @@ public sealed class WidgetSpec
 
     /// <summary>高度（列數，1 列約 80px）。</summary>
     public int Height { get; set; } = 4;
+
+    /// <summary>選填：欄位模式（不寫 SQL）的設定。</summary>
+    public VisualQuery? Query { get; set; }
 }
 
 public enum WidgetType { Kpi, Table, Bar, Hbar, Stacked, Line, Area, Pie, Donut, Scatter, Slicer }

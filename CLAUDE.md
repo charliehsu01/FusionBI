@@ -9,7 +9,8 @@ Power BI 風格的 BI 工具：多個 MCP 資料來源（Google MCP Toolbox、Ta
 3. **AI 的數字必須來自查詢**：問答 agent 只能透過 `run_query` / `show_visual` 工具取得數據。
 4. **SQL 安全邊界**：使用者 / AI 的 SQL 必須通過 `SqlGuard.IsSingleSelect`，且只在 `DuckDbFusionEngine` 中、`enable_external_access = false` 之後執行。
 5. **機密**：`SecretPair.Secret = true` 與 API 金鑰經 `FileSettingsStore` 加密；API 回應一律經 `SettingsService` 遮罩。
-6. **規格格式變動**要同步：`Domain/Reports/ReportSpec.cs`、`SpecValidator`、`Application/Ai/SpecSchema.cs`（給 LLM 的 schema 與規則）、`web/src/api/types.ts`、README。
+6. **權限**：所有 `/api` 預設需要登入（`Program.cs` 的 `RequireAuthorization()`）。新增會改動資料來源連線、AI 設定或使用者的端點，必須加 `.RequireAuthorization(Policies.Admin)`；前端隱藏只是體驗，後端才是防線。
+7. **規格格式變動**要同步：`Domain/Reports/ReportSpec.cs`、`SpecValidator`、`Application/Ai/SpecSchema.cs`（給 LLM 的 schema 與規則）、`web/src/api/types.ts`、README。
 
 ## 擴充點
 

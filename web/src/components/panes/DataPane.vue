@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
+import ErrorHint from '@/components/common/ErrorHint.vue'
+import MergeDialog from './MergeDialog.vue'
 import { useReportStore } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
 import { datasetColumns, datasetFromCatalog, kindIcon } from '@/utils/catalog'
-import type { CatalogDataset, DatasetSpec } from '@/api/types'
+import type { CatalogDataset, DatasetSpec, DerivedTable } from '@/api/types'
 
 const report = useReportStore()
 const app = useAppStore()
@@ -14,6 +16,12 @@ const argsText = ref<Record<string, string>>({})
 const argsError = ref<Record<string, string>>({})
 const search = ref('')
 const editable = computed(() => report.mode === 'edit')
+const merging = ref<DerivedTable | 'new'>()
+
+function removeView(v: DerivedTable) {
+  if (!report.spec || !confirm(`移除衍生資料表「${v.name}」？使用它的視覺效果會出錯。`)) return
+  report.spec.views = report.spec.views.filter(x => x !== v)
+}
 
 onMounted(() => { if (!app.catalog) void app.loadCatalog() })
 
@@ -63,8 +71,11 @@ function addParam() {
     </div>
     <div class="pane-body">
       <section class="section">
-        <h3>此報表的資料表</h3>
-        <div v-if="!report.spec?.datasets.length" class="muted small">尚未加入資料。從下方的資料來源加入，或請 Copilot 建立。</div>
+        <h3>
+          此報表的資料表
+          <button v-if="editable" class="btn sm" @click="report.showAddData = true"><Icon name="plus" :size="12" /> 加入資料集</button>
+        </h3>
+        <div v-if="!report.spec?.datasets.length" class="muted small">尚未加入資料。按「加入資料集」從既有的 MCP 資料來源挑選。</div>
         <div v-for="ds in report.spec?.datasets ?? []" :key="ds.name" class="ds">
           <div class="ds-head" @click="open[ds.name] = !open[ds.name]">
             <Icon :name="open[ds.name] ? 'chevronDown' : 'chevronRight'" :size="12" />
@@ -89,6 +100,21 @@ function addParam() {
       </section>
 
       <section class="section">
+        <h3>
+          合併資料表（手動融合）
+          <button v-if="editable" class="btn sm" :disabled="(report.spec?.datasets.length ?? 0) < 1" @click="merging = 'new'"><Icon name="plus" :size="12" /> 合併</button>
+        </h3>
+        <p class="muted small hint">像 Power BI 的「合併查詢」：選兩張資料表與對應鍵 JOIN（或上下附加），結果成為新的資料表，不需要 AI 也不需要寫 SQL。</p>
+        <div v-for="v in report.spec?.views ?? []" :key="v.name" class="ds-head view">
+          <Icon name="model" :size="14" />
+          <b>{{ v.name }}</b>
+          <span class="muted small src">{{ v.merge ? `${v.merge.left} ⋈ ${v.merge.right}` : 'SQL' }}</span>
+          <button v-if="editable && v.merge" class="btn-icon sm" title="編輯" @click="merging = v"><Icon name="edit" :size="12" /></button>
+          <button v-if="editable" class="btn-icon sm" title="移除" @click="removeView(v)"><Icon name="trash" :size="12" /></button>
+        </div>
+      </section>
+
+      <section class="section">
         <h3>報表參數</h3>
         <div v-for="(p, i) in report.spec?.parameters ?? []" :key="i" class="param">
           <input v-model="p.name" :disabled="!editable" placeholder="名稱" />
@@ -109,7 +135,7 @@ function addParam() {
         </h3>
         <input v-model="search" placeholder="搜尋資料集" class="search" />
         <div v-if="app.catalogLoading" class="muted small"><span class="spinner sm" /> 讀取目錄中…</div>
-        <div v-if="app.catalogError" class="error small">{{ app.catalogError }}</div>
+        <ErrorHint v-if="app.catalogError" :error="app.catalogError" compact />
         <div v-for="s in filteredSources" :key="s.sourceId" class="src-group">
           <div class="src-head" @click="openSources[s.sourceId] = !openSources[s.sourceId]">
             <Icon :name="openSources[s.sourceId] === false ? 'chevronRight' : 'chevronDown'" :size="12" />
@@ -117,7 +143,7 @@ function addParam() {
             <b>{{ s.sourceName }}</b>
           </div>
           <template v-if="openSources[s.sourceId] !== false">
-            <div v-if="s.error" class="error small">{{ s.error }}</div>
+            <ErrorHint v-if="s.error" :error="s.error" compact />
             <div v-for="d in s.datasets" :key="d.key" class="cat-ds" :title="d.description">
               <Icon name="table" :size="13" />
               <span class="name">{{ d.name }}</span>
@@ -128,6 +154,7 @@ function addParam() {
         </div>
       </section>
     </div>
+    <MergeDialog v-if="merging" :view="merging === 'new' ? undefined : merging" @close="merging = undefined" />
   </div>
 </template>
 
@@ -149,4 +176,6 @@ function addParam() {
 .cat-ds .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .warn { color: #C19C00; display: flex; }
 .error { color: var(--danger); }
+.hint { margin: 0 0 6px; line-height: 1.5; }
+.view { cursor: default; }
 </style>

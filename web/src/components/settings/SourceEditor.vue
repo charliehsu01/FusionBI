@@ -56,6 +56,16 @@ const presets: Preset[] = [
     make: () => ({ name: 'MCP Server', kind: 'genericMcp', transport: 'http', endpoint: 'http://127.0.0.1:8080/mcp' }),
   },
   {
+    key: 'opendata', title: '政府開放資料（本機 CSV）', icon: 'database',
+    desc: '把 data.gov.tw 下載的 CSV / JSON 放進 data/opendata，每個檔案就是一個資料集。',
+    make: () => ({ name: '政府開放資料', kind: 'mock', sampleDataPath: 'opendata' }),
+  },
+  {
+    key: 'us-public', title: '公開 MCP：美國政府公開資料', icon: 'mcp',
+    desc: '免金鑰的託管 MCP，涵蓋 FRED、BLS、Census 等聯邦資料 API，需網路。',
+    make: () => ({ name: '美國政府公開資料', kind: 'genericMcp', transport: 'http', endpoint: 'https://mcp.us-public-data.org/mcp', timeoutSeconds: 30 }),
+  },
+  {
     key: 'coingecko', title: '公開 MCP：CoinGecko', icon: 'mcp',
     desc: '免金鑰的公開 MCP（加密貨幣行情），需網路。適合測試遠端 HTTP MCP。',
     make: () => ({ name: 'CoinGecko（公開）', kind: 'genericMcp', transport: 'http', endpoint: 'https://mcp.api.coingecko.com/mcp', timeoutSeconds: 30 }),
@@ -84,7 +94,7 @@ const kinds: { value: DataSourceKind; label: string }[] = [
   { value: 'googleToolbox', label: 'Google MCP Toolbox' },
   { value: 'tableau', label: 'Tableau MCP' },
   { value: 'genericMcp', label: '其他 MCP Server' },
-  { value: 'mock', label: '範例資料' },
+  { value: 'mock', label: '本機檔案（CSV / JSON）' },
 ]
 
 const isMock = computed(() => form.value.kind === 'mock')

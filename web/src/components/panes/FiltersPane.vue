@@ -1,17 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import Icon from '@/components/common/Icon.vue'
+import FilterEditor from './FilterEditor.vue'
 import { useReportStore } from '@/stores/report'
-import { useAppStore } from '@/stores/app'
-import { datasetColumns } from '@/utils/catalog'
-import type { FilterOperator, FilterSpec, Scalar } from '@/api/types'
 
 const report = useReportStore()
-const app = useAppStore()
 const editable = computed(() => report.mode === 'edit')
 
-const fieldOptions = computed(() =>
-  (report.spec?.datasets ?? []).flatMap(ds => datasetColumns(app.catalog, ds).map(c => `${ds.name}.${c}`)))
+onMounted(() => void report.loadDatasetFields())
 
 const active = computed(() => {
   const list: { label: string; values: string; clear: () => void }[] = []
@@ -29,16 +25,8 @@ const active = computed(() => {
   return list
 })
 
-const opLabels: Record<FilterOperator, string> = {
-  in: '等於任一', notIn: '不等於', between: '介於', gte: '大於等於', lte: '小於等於', contains: '包含',
-}
-
 function addFilter() {
-  report.spec?.filters.push({ field: fieldOptions.value[0] ?? '', operator: 'in', values: [] })
-}
-
-function setValues(f: FilterSpec, text: string) {
-  f.values = text.split(',').map(s => s.trim()).filter(Boolean).map<Scalar>(s => (s !== '' && !isNaN(Number(s)) ? Number(s) : s))
+  report.spec?.filters.push({ field: '', operator: 'in', values: [] })
 }
 
 function removeFilter(i: number) {
@@ -77,20 +65,10 @@ function removeFilter(i: number) {
 
       <section class="section">
         <h3>此報表上的篩選</h3>
-        <div v-for="(f, i) in report.spec?.filters ?? []" :key="i" class="card">
-          <div class="card-head">
-            <input v-model="f.field" list="filter-fields" class="grow" :disabled="!editable" placeholder="dataset.欄位" />
-            <button v-if="editable" class="btn-icon sm" title="移除" @click="removeFilter(i)"><Icon name="close" :size="12" /></button>
-          </div>
-          <select v-model="f.operator" :disabled="!editable">
-            <option v-for="(label, op) in opLabels" :key="op" :value="op">{{ label }}</option>
-          </select>
-          <input :value="f.values.join(', ')" :disabled="!editable" placeholder="值，以逗號分隔" @change="e => setValues(f, (e.target as HTMLInputElement).value)" />
-        </div>
-        <datalist id="filter-fields"><option v-for="o in fieldOptions" :key="o" :value="o" /></datalist>
+        <FilterEditor v-for="(f, i) in report.spec?.filters ?? []" :key="i" :filter="f" :editable="editable" @remove="removeFilter(i)" />
         <div v-if="editable" class="row">
           <button class="btn sm" @click="addFilter"><Icon name="plus" :size="12" /> 新增篩選</button>
-          <button v-if="report.spec?.filters.length" class="btn sm" @click="report.run()">套用</button>
+          <button v-if="report.spec?.filters.length" class="btn sm primary" @click="report.run()">套用篩選</button>
         </div>
       </section>
     </div>

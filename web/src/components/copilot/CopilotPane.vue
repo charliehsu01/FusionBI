@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
+import { useAuthStore } from '@/stores/auth'
 import VisualHost from '@/components/visuals/VisualHost.vue'
 import { useReportStore } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
@@ -22,6 +23,7 @@ interface Message {
 const report = useReportStore()
 const app = useAppStore()
 const router = useRouter()
+const auth = useAuthStore()
 const mode = ref<'ask' | 'build'>('ask')
 const input = ref('')
 const busy = ref(false)
@@ -41,9 +43,30 @@ async function scrollDown() {
   list.value?.scrollTo({ top: list.value.scrollHeight, behavior: 'smooth' })
 }
 
+const hasData = computed(() => !!report.spec?.datasets.length)
+
+// 首頁帶來的需求：資料集選好後自動以「建立報表」模式送出
+function flushPending() {
+  const p = report.pendingPrompt
+  if (p && hasData.value && configured.value && !busy.value && !report.showAddData) {
+    report.pendingPrompt = undefined
+    mode.value = 'build'
+    void send(p)
+  }
+}
+onMounted(flushPending)
+watch(() => [hasData.value, report.showAddData], flushPending)
+
 async function send(text = input.value) {
   const q = text.trim()
   if (!q || busy.value) return
+  if (mode.value === 'build' && !hasData.value) {
+    // 報表一律先選資料來源
+    report.pendingPrompt = q
+    input.value = ''
+    report.showAddData = true
+    return
+  }
   input.value = ''
   const history: ChatTurn[] = messages.value.filter(m => !m.error).map(m => ({ role: m.role, content: m.text }))
   messages.value.push({ role: 'user', text: q })
@@ -66,7 +89,7 @@ async function send(text = input.value) {
       if (!isSame) await router.replace({ name: 'report', params: { id: r.spec.id }, query: { draft: '1' } })
       messages.value.push({
         role: 'assistant',
-        text: (base ? '已依需求修改報表' : '已建立報表') + `「${r.spec.title}」，共 ${r.spec.pages.length} 頁、${r.spec.pages.reduce((n, p) => n + p.widgets.length, 0)} 個視覺效果。` +
+        text: (base && base.pages.some(p => p.widgets.length) ? '已依需求修改報表' : '已建立報表') + `「${r.spec.title}」，共 ${r.spec.pages.length} 頁、${r.spec.pages.reduce((n, p) => n + p.widgets.length, 0)} 個視覺效果。` +
           (r.warnings.length ? '\n\n**仍有問題需要手動修正：**\n' + r.warnings.map(w => '- ' + w).join('\n') : '\n\n確認畫面無誤後，按上方「儲存」即可。之後每次開啟都會依這份規格固定產生，不再經過 AI。'),
         meta: `${r.model} · 嘗試 ${r.attempts} 次`,
         error: r.warnings.length > 0,
@@ -108,8 +131,11 @@ function pin(m: Message) {
     <div ref="list" class="messages">
       <div v-if="!configured" class="notice">
         <Icon name="key" /> 尚未設定 AI 模型。
-        <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'ai' } })">前往設定</a>
-        選擇 Azure OpenAI 或 Anthropic Claude。
+        <template v-if="auth.isAdmin">
+          <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'ai' } })">前往設定</a>
+          選擇 Azure OpenAI 或 Anthropic Claude。
+        </template>
+        <template v-else>請聯絡系統管理員設定 AI 模型。你仍然可以用「新增視覺效果」手動建立報表。</template>
       </div>
 
       <div v-if="!messages.length" class="welcome">
@@ -117,7 +143,11 @@ function pin(m: Message) {
         <p v-if="mode === 'ask'">
           用自然語言詢問資料。我會從 <b>{{ sourceNames.join('、') || '已設定的 MCP 資料來源' }}</b> 取資料，必要時跨來源融合後回答，並附上可釘選到報表的圖表。
         </p>
-        <p v-else>描述想要的報表或修改內容，我會產生報表規格並先試跑驗證。存檔後報表會固定產生。</p>
+        <template v-else>
+          <p v-if="!hasData">建立報表前請先選擇資料來源。我只會用你選的資料集組報表。</p>
+          <p v-else>描述想要的報表或修改內容，我只會使用這份報表已加入的 {{ report.spec?.datasets.length }} 個資料集（{{ report.spec?.datasets.map(d => d.name).join('、') }}），產生規格並先試跑驗證。</p>
+          <button v-if="!hasData" class="btn primary sm" @click="report.showAddData = true"><Icon name="plus" :size="12" /> 選擇資料集</button>
+        </template>
         <button v-for="s in suggestions" :key="s" class="suggestion" :disabled="!configured" @click="send(s)">{{ s }}</button>
       </div>
 

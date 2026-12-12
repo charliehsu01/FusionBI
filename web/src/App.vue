@@ -1,27 +1,57 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import { useAppStore } from '@/stores/app'
 import { useReportStore } from '@/stores/report'
+import { useAuthStore } from '@/stores/auth'
+import ChangePasswordDialog from '@/components/common/ChangePasswordDialog.vue'
 
 const app = useAppStore()
 const report = useReportStore()
 const route = useRoute()
 const router = useRouter()
 
-onMounted(() => {
+const auth = useAuthStore()
+const menuOpen = ref(false)
+const showPassword = ref(false)
+
+// 登入後才載入系統狀態與報表清單
+watch(() => [auth.user?.id, auth.user?.mustChangePassword] as const, ([id, must]) => {
+  if (!id || must) return
   void app.loadStatus()
   void app.loadReports()
-})
+}, { immediate: true })
+
+function onUnauthorized() {
+  if (!auth.user) return
+  auth.expire()
+  app.notify('info', '登入已過期或帳號權限已變更，請重新登入。')
+  void router.push({ name: 'login', query: { redirect: route.fullPath } })
+}
+onMounted(() => window.addEventListener('fusionbi:unauthorized', onUnauthorized))
+onBeforeUnmount(() => window.removeEventListener('fusionbi:unauthorized', onUnauthorized))
+
+async function logout() {
+  menuOpen.value = false
+  if (report.spec && report.dirty && !confirm('報表還有尚未儲存的變更，確定要登出嗎？')) return
+  await auth.logout()
+  report.close()
+  await router.push({ name: 'login' })
+}
+
+/** 只有管理員能進設定頁 */
+function toSettings(tab: string) {
+  if (auth.isAdmin) void router.push({ name: 'settings', query: { tab } })
+}
 
 const inReport = computed(() => route.name === 'report' && !!report.spec)
 
 const nav = [
   { name: 'home', icon: 'home', label: '首頁' },
   { name: 'report', icon: 'report', label: '報表' },
-  { name: 'data', icon: 'data', label: '資料' },
-  { name: 'model', icon: 'model', label: '模型' },
+  { name: 'data', icon: 'data', label: '探索' },
+  { name: 'model', icon: 'model', label: '資料模型' },
 ]
 
 function go(name: string) {
@@ -50,22 +80,42 @@ function go(name: string) {
         <span v-else class="crumb">{{ route.meta.title }}</span>
       </div>
       <div class="status">
-        <span class="chip" :class="app.status?.llm.configured ? 'ok' : 'warn'" :title="app.status?.llm.model ?? '尚未設定 AI 模型'" @click="router.push({ name: 'settings', query: { tab: 'ai' } })">
+        <span class="chip" :class="[app.status?.llm.configured ? 'ok' : 'warn', { static: !auth.isAdmin }]" :title="app.status?.llm.model ?? (auth.isAdmin ? '尚未設定 AI 模型' : '尚未設定 AI 模型，請聯絡系統管理員')" @click="toSettings('ai')">
           <Icon name="sparkle" :size="12" /> {{ app.status?.llm.configured ? app.status.llm.model : '未設定 AI' }}
         </span>
-        <span class="chip" @click="router.push({ name: 'settings', query: { tab: 'sources' } })">
+        <span class="chip" :class="{ static: !auth.isAdmin }" :title="auth.isAdmin ? '管理資料來源' : '資料來源由系統管理員設定'" @click="toSettings('sources')">
           <Icon name="plug" :size="12" /> {{ app.status?.sources.filter(s => s.enabled).length ?? 0 }} 個資料來源
         </span>
+        <div v-if="auth.user" class="user">
+          <button class="user-btn" @click="menuOpen = !menuOpen">
+            <span class="avatar">{{ (auth.user.displayName || auth.user.username).slice(0, 1).toUpperCase() }}</span>
+            {{ auth.user.displayName || auth.user.username }}
+            <span class="role" :class="auth.user.role">{{ auth.isAdmin ? '管理員' : '員工' }}</span>
+          </button>
+          <div v-if="menuOpen" class="menu" @mouseleave="menuOpen = false">
+            <div class="menu-head">
+              <b>{{ auth.user.displayName || auth.user.username }}</b>
+              <span class="muted small">{{ auth.user.username }} · {{ auth.isAdmin ? '系統管理員' : '一般員工' }}</span>
+            </div>
+            <button v-if="auth.isAdmin" @click="menuOpen = false; toSettings('users')"><Icon name="settings" :size="14" /> 管理使用者</button>
+            <button @click="menuOpen = false; showPassword = true"><Icon name="key" :size="14" /> 修改密碼</button>
+            <button @click="logout"><Icon name="left" :size="14" /> 登出</button>
+          </div>
+        </div>
       </div>
     </header>
 
+    <div v-if="app.backendDown" class="down">
+      無法連線到後端 API（http://localhost:5080）。資料來源、報表都需要後端才能使用。
+      請確認終端機中 <code>dotnet run</code> 沒有錯誤（需要 .NET 10 SDK：<code>dotnet --list-sdks</code>），然後重新整理此頁。
+    </div>
     <div class="body">
       <nav class="rail">
         <button v-for="n in nav" :key="n.name" :class="{ on: route.name === n.name }" :title="n.label" @click="go(n.name)">
           <Icon :name="n.icon" :size="20" /><span>{{ n.label }}</span>
         </button>
         <div class="grow" />
-        <button :class="{ on: route.name === 'settings' }" title="設定" @click="go('settings')">
+        <button v-if="auth.isAdmin" :class="{ on: route.name === 'settings' }" title="設定（管理員）" @click="go('settings')">
           <Icon name="settings" :size="20" /><span>設定</span>
         </button>
       </nav>
@@ -73,8 +123,23 @@ function go(name: string) {
     </div>
 
   </div>
+  <ChangePasswordDialog v-if="auth.user?.mustChangePassword && !route.meta.bare" forced />
+  <ChangePasswordDialog v-else-if="showPassword" @close="showPassword = false" />
   <div class="toasts">
-    <div v-for="t in app.toasts" :key="t.id" class="toast" :class="t.kind">{{ t.text }}</div>
+    <div v-for="t in app.toasts" :key="t.id" class="toast" :class="t.kind">
+      <template v-if="t.explained">
+        <div class="t-title">{{ t.prefix ? t.prefix + '：' : '' }}{{ t.explained.title }}</div>
+        <div class="t-sub">怎麼修：</div>
+        <ol class="t-fix"><li v-for="(f, i) in t.explained.fix" :key="i">{{ f }}</li></ol>
+        <div class="t-foot">
+          <button v-if="t.explained.action && (auth.isAdmin || t.explained.action.to.name !== 'settings')" class="t-btn" @click="router.push(t.explained.action.to); app.dismiss(t.id)">{{ t.explained.action.label }}</button>
+          <span v-else-if="t.explained.action" class="t-sub">這需要系統管理員處理，請把這則訊息轉給管理員。</span>
+          <details v-if="t.explained.raw && t.explained.raw !== t.explained.title"><summary>詳細訊息</summary><pre>{{ t.explained.raw }}</pre></details>
+        </div>
+      </template>
+      <template v-else>{{ t.text }}</template>
+      <button class="t-close" title="關閉" @click="app.dismiss(t.id)">×</button>
+    </div>
   </div>
 </template>
 
@@ -90,7 +155,18 @@ function go(name: string) {
 .status { display: flex; gap: 8px; }
 .chip { display: flex; align-items: center; gap: 5px; font-size: 11px; padding: 3px 10px; border-radius: 12px; background: #3B3A39; cursor: pointer; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .chip.ok :deep(svg) { color: #92C353; }
+.chip.static { cursor: default; }
+.user { position: relative; }
+.user-btn { display: flex; align-items: center; gap: 6px; background: none; border: none; color: #fff; font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.avatar { width: 22px; height: 22px; border-radius: 50%; background: #F2C811; color: #252423; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px; }
+.role { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #3B3A39; color: #C8C6C4; }
+.role.admin { background: #F2C811; color: #252423; }
+.menu { position: absolute; right: 0; top: 30px; z-index: 100; width: 220px; background: #fff; color: var(--fg-1); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); padding: 4px 0; }
+.menu-head { padding: 8px 12px; border-bottom: 1px solid #F3F2F1; display: flex; flex-direction: column; gap: 2px; }
+.menu button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: none; background: none; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.menu button:hover { background: #F3F2F1; }
 .chip.warn :deep(svg) { color: #F2C811; }
+.down { background: #FDE7E9; color: #A4262C; padding: 8px 16px; font-size: 13px; border-bottom: 1px solid #F1BBBC; }
 .body { flex: 1; display: flex; min-height: 0; }
 .rail { width: 64px; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: stretch; padding: 6px 0; flex-shrink: 0; }
 .rail button { border: none; background: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; font-size: 10px; color: var(--fg-2); cursor: pointer; position: relative; }
@@ -99,7 +175,15 @@ function go(name: string) {
 .rail button.on::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; background: var(--brand); }
 .grow { flex: 1; }
 .toasts { position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 200; }
-.toast { background: #252423; color: #fff; padding: 10px 16px; font-size: 13px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); white-space: pre-wrap; max-width: 560px; }
+.toast { position: relative; background: #252423; color: #fff; padding: 10px 34px 10px 16px; font-size: 13px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); white-space: pre-wrap; max-width: 600px; line-height: 1.55; }
+.t-title { font-weight: 600; white-space: normal; }
+.t-sub { margin-top: 6px; font-size: 12px; color: #C8C6C4; }
+.t-fix { margin: 2px 0 0; padding-left: 20px; font-size: 12px; white-space: normal; }
+.t-foot { display: flex; gap: 10px; align-items: flex-start; margin-top: 6px; }
+.t-btn { background: #fff; color: #252423; border: none; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.t-foot summary { cursor: pointer; font-size: 11px; color: #C8C6C4; }
+.t-foot pre { margin: 4px 0 0; font-size: 11px; max-height: 120px; overflow: auto; white-space: pre-wrap; color: #EDEBE9; }
+.t-close { position: absolute; top: 4px; right: 6px; background: none; border: none; color: #C8C6C4; font-size: 18px; cursor: pointer; line-height: 1; }
 .toast.success { border-left: 4px solid #92C353; }
 .toast.error { border-left: 4px solid #E81123; }
 .toast.info { border-left: 4px solid #118DFF; }

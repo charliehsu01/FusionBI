@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddSingleton<IModelStore, FileModelStore>();
         services.AddSingleton<IReportRepository, FileReportRepository>();
         services.AddSingleton<Application.Reports.ISnapshotStore, FileSnapshotStore>();
+        services.AddSingleton<Application.Users.IUserStore, FileUserStore>();
 
         // MCP 與資料來源 connectors（新增類型：實作 IDataSourceConnector 並在此註冊）
         services.AddSingleton<McpClientPool>();

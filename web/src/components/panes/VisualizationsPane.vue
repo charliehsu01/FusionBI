@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from '@/components/common/Icon.vue'
+import FieldBuilder from './FieldBuilder.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import { useReportStore } from '@/stores/report'
-import { useAppStore } from '@/stores/app'
-import { datasetColumns } from '@/utils/catalog'
 import type { WidgetType } from '@/api/types'
 
 const report = useReportStore()
-const app = useAppStore()
 const tab = ref<'build' | 'format'>('build')
+const editMode = ref<'fields' | 'sql'>('fields')
 
 const types: { type: WidgetType; label: string }[] = [
   { type: 'bar', label: '群組直條圖' },
@@ -25,9 +25,11 @@ const types: { type: WidgetType; label: string }[] = [
 ]
 
 const w = computed(() => report.selected)
+// 有欄位模式設定、或是新建立的視覺效果 → 欄位模式；手寫 / AI 產生的 SQL → SQL 模式
+watch(() => w.value?.id, () => {
+  editMode.value = w.value && !w.value.query && w.value.sql && !/^SELECT \* FROM \w+ LIMIT 100$/.test(w.value.sql) ? 'sql' : 'fields'
+}, { immediate: true })
 const columns = computed(() => (w.value ? report.results[w.value.id]?.columns.map(c => c.name) ?? [] : []))
-const fieldOptions = computed(() =>
-  (report.spec?.datasets ?? []).flatMap(ds => datasetColumns(app.catalog, ds).map(c => `${ds.name}.${c}`)))
 
 function pickType(t: WidgetType) {
   if (w.value) report.changeType(w.value, t)
@@ -75,16 +77,25 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
             <input v-model="w.title" />
           </label>
 
-          <label v-if="w.type !== 'slicer' || w.sql" class="field">
-            <span>查詢（DuckDB SQL，可 JOIN 任意資料集）</span>
-            <textarea v-model="w.sql" class="code" rows="7" spellcheck="false" />
-          </label>
-          <div class="row">
-            <button class="btn sm primary" :disabled="report.running" @click="report.run()"><Icon name="play" :size="12" /> 執行</button>
-            <span class="muted small">可用資料表：{{ report.spec?.datasets.map(d => d.name).join('、') || '（尚無，請到「資料」窗格新增）' }}</span>
+          <div v-if="w.type !== 'slicer'" class="modes">
+            <button :class="{ on: editMode === 'fields' }" @click="editMode = 'fields'">欄位模式</button>
+            <button :class="{ on: editMode === 'sql' }" @click="editMode = 'sql'">SQL 模式</button>
           </div>
 
-          <div v-if="needsX" class="well">
+          <FieldBuilder v-if="editMode === 'fields' && w.type !== 'slicer'" :key="w.id" :widget="w" />
+
+          <template v-else-if="w.type !== 'slicer' || w.sql">
+            <label class="field">
+              <span>查詢（DuckDB SQL，可 JOIN 任意資料表）</span>
+              <textarea v-model="w.sql" class="code" rows="7" spellcheck="false" @input="w.query = null" />
+            </label>
+            <div class="row">
+              <button class="btn sm primary" :disabled="report.running" @click="report.run()"><Icon name="play" :size="12" /> 執行</button>
+              <span class="muted small">可用資料表：{{ report.tableNames.join('、') || '（尚無，請到「資料」窗格新增）' }}</span>
+            </div>
+          </template>
+
+          <div v-if="needsX && editMode === 'sql'" class="well">
             <h4>X 軸 / 類別</h4>
             <select v-model="w.x">
               <option :value="undefined">（自動）</option>
@@ -92,7 +103,7 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
             </select>
           </div>
 
-          <div v-if="w.type !== 'table' && w.type !== 'slicer'" class="well">
+          <div v-if="w.type !== 'table' && w.type !== 'slicer' && editMode === 'sql'" class="well">
             <h4>{{ w.type === 'kpi' ? '欄位' : 'Y 軸 / 值' }}</h4>
             <div v-if="!columns.length" class="muted small">先執行查詢以取得欄位</div>
             <label v-for="c in columns.filter(c => c !== w!.x && c !== w!.series)" :key="c" class="check">
@@ -100,7 +111,7 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
             </label>
           </div>
 
-          <div v-if="needsX && !['pie', 'donut', 'scatter'].includes(w.type)" class="well">
+          <div v-if="needsX && editMode === 'sql' && !['pie', 'donut', 'scatter'].includes(w.type)" class="well">
             <h4>圖例（拆分系列）</h4>
             <select v-model="w.series">
               <option :value="undefined">（無）</option>
@@ -110,8 +121,7 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
 
           <div class="well">
             <h4>{{ w.type === 'slicer' ? '篩選欄位' : '交叉篩選欄位' }}</h4>
-            <input v-model="w.field" list="viz-fields" placeholder="dataset.欄位，例如 customers.region" />
-            <datalist id="viz-fields"><option v-for="o in fieldOptions" :key="o" :value="o" /></datalist>
+            <FieldSelect :model-value="w.field" :placeholder="w.type === 'slicer' ? '選擇要篩選的欄位…' : '（不啟用交叉篩選）'" @update:model-value="v => (w!.field = v)" />
             <p class="muted small">{{ w.type === 'slicer' ? '交叉分析篩選器會列出此欄位的值。' : '設定後，點選此視覺效果中的類別即可篩選整份報表（會依模型關聯傳遞）。' }}</p>
           </div>
         </template>
@@ -165,6 +175,9 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
 .type { aspect-ratio: 1; border: 1px solid transparent; background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #252423; border-radius: 2px; }
 .type:hover { background: #F3F2F1; border-color: #C8C6C4; }
 .type.on { background: #DEECF9; border-color: var(--accent); color: var(--accent); }
+.modes { display: flex; border: 1px solid var(--line); margin-bottom: 8px; }
+.modes button { flex: 1; border: none; background: #fff; padding: 4px; font-size: 12px; cursor: pointer; }
+.modes button.on { background: #252423; color: #fff; }
 .subtabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
 .subtabs button { flex: 1; border: none; background: none; padding: 6px 0; font-size: 12px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--fg-2); }
 .subtabs button.on { border-bottom-color: var(--brand); color: var(--fg-1); font-weight: 600; }

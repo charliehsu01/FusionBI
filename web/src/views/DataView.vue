@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
+import ErrorHint from '@/components/common/ErrorHint.vue'
 import TableVisual from '@/components/visuals/TableVisual.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
@@ -53,14 +54,14 @@ async function run() {
   <div class="data-view">
     <aside class="tree">
       <div class="tree-head">
-        <b>資料來源</b>
+        <b>探索資料來源</b>
         <button class="btn-icon sm" title="重新整理" :disabled="app.catalogLoading" @click="app.loadCatalog(true)"><Icon name="refresh" :size="13" /></button>
       </div>
       <input v-model="search" placeholder="搜尋" class="search" />
       <div v-if="app.catalogLoading" class="muted small pad"><span class="spinner sm" /> 讀取中…</div>
       <div v-for="s in sources" :key="s.sourceId" class="group">
         <div class="src"><Icon :name="kindIcon[s.kind]" :size="14" /> {{ s.sourceName }}</div>
-        <div v-if="s.error" class="error small pad">{{ s.error }}</div>
+        <ErrorHint v-if="s.error" :error="s.error" compact />
         <div v-for="d in s.datasets" :key="d.key" class="item" :class="{ on: current === d }" :title="d.description" @click="select(d)">
           <Icon name="table" :size="13" /> {{ d.name }}
         </div>

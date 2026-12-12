@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import VisualHost from '@/components/visuals/VisualHost.vue'
 import Icon from '@/components/common/Icon.vue'
+import ErrorHint from '@/components/common/ErrorHint.vue'
 import { useReportStore } from '@/stores/report'
 import type { Scalar, WidgetSpec } from '@/api/types'
 
@@ -17,6 +18,62 @@ function pick(w: WidgetSpec, v: Scalar) {
   if (w.field) report.toggleCrossFilter(w, v)
 }
 
+// ── 拖拉調整大小 / 拖曳移動（12 欄格線，列高 70px，間距 12px） ──
+const grid = ref<HTMLDivElement>()
+const GAP = 12
+const ROW = 70
+const MAX_H = 12
+const resizing = ref<{ id: string; w: number; h: number }>()
+const moving = ref<string>()
+
+function steps() {
+  const width = grid.value?.clientWidth ?? 1200
+  return { col: (width - GAP * 11) / 12 + GAP, row: ROW + GAP }
+}
+
+function track(move: (ev: PointerEvent) => void, done: () => void) {
+  const up = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    done()
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+}
+
+function startResize(e: PointerEvent, w: WidgetSpec, dir: 'x' | 'y' | 'xy') {
+  if (!editable.value) return
+  e.preventDefault()
+  e.stopPropagation()
+  select(w)
+  const { col, row } = steps()
+  const x0 = e.clientX, y0 = e.clientY, w0 = w.width, h0 = w.height
+  resizing.value = { id: w.id, w: w0, h: h0 }
+  track(ev => {
+    if (dir !== 'y') w.width = Math.min(12, Math.max(1, Math.round(w0 + (ev.clientX - x0) / col)))
+    if (dir !== 'x') w.height = Math.min(MAX_H, Math.max(1, Math.round(h0 + (ev.clientY - y0) / row)))
+    resizing.value = { id: w.id, w: w.width, h: w.height }
+  }, () => { resizing.value = undefined })
+}
+
+/** 按住視覺效果的標題列拖曳換位置：拖到另一個視覺效果上，就插到它的位置 */
+function startMove(e: PointerEvent, w: WidgetSpec) {
+  if (!editable.value || e.button !== 0) return
+  const t = e.target as HTMLElement
+  if (!t.closest('header') || t.closest('.tools')) return
+  const x0 = e.clientX, y0 = e.clientY
+  track(ev => {
+    if (!moving.value && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return
+    moving.value = w.id
+    const targetId = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('.cell')?.dataset.id
+    const list = report.page?.widgets
+    if (!list || !targetId || targetId === w.id) return
+    const from = list.findIndex(x => x.id === w.id)
+    const to = list.findIndex(x => x.id === targetId)
+    if (from >= 0 && to >= 0) list.splice(to, 0, ...list.splice(from, 1))
+  }, () => { moving.value = undefined })
+}
+
 function select(w: WidgetSpec) {
   if (!editable.value) return
   report.selectedId = w.id
@@ -27,32 +84,51 @@ function select(w: WidgetSpec) {
 <template>
   <div class="canvas" @mousedown.self="report.selectedId = undefined">
     <div class="page" @mousedown.self="report.selectedId = undefined">
-      <div v-if="report.runError" class="banner error">
-        <Icon name="warning" /> <pre>{{ report.runError }}</pre>
-      </div>
-      <div v-for="d in report.result?.datasets.filter(d => d.error) ?? []" :key="d.name" class="banner error">
-        <Icon name="warning" /> 資料集 <b>{{ d.name }}</b>（{{ d.source }} / {{ d.tool }}）取資料失敗：{{ d.error }}
-      </div>
+      <ErrorHint v-if="report.runError" :error="report.runError" />
+      <ErrorHint v-for="d in report.result?.datasets.filter(d => d.error) ?? []" :key="d.name"
+                 :error="`資料集「${d.name}」取資料失敗：${d.error}`" />
 
-      <div v-if="report.page && report.page.widgets.length" class="grid">
-        <VisualHost
+      <div v-if="report.page && report.page.widgets.length" ref="grid" class="grid" :class="{ busy: resizing || moving }">
+        <div
           v-for="w in report.page.widgets"
           :key="w.id"
-          :widget="w"
-          :result="report.results[w.id]"
-          :loading="report.running"
-          :selected="report.selectedId === w.id"
-          :editable="editable"
-          :highlight="highlightFor(w)"
+          class="cell"
+          :class="{ editable, moving: moving === w.id, resizing: resizing?.id === w.id }"
+          :data-id="w.id"
           :style="{ gridColumn: `span ${w.width}`, gridRow: `span ${w.height}` }"
-          @select="select(w)"
-          @pick="v => pick(w, v)"
-          @remove="report.removeWidget(w.id)"
-          @duplicate="report.duplicateWidget(w.id)"
-          @focus="focused = w"
-        />
+          @pointerdown="startMove($event, w)"
+        >
+          <VisualHost
+            class="fill"
+            :widget="w"
+            :result="report.results[w.id]"
+            :loading="report.running"
+            :selected="report.selectedId === w.id"
+            :editable="editable"
+            :highlight="highlightFor(w)"
+            @select="select(w)"
+            @pick="v => pick(w, v)"
+            @remove="report.removeWidget(w.id)"
+            @duplicate="report.duplicateWidget(w.id)"
+            @focus="focused = w"
+          />
+          <template v-if="editable">
+            <div class="rh rh-x" title="拖拉調整寬度" @pointerdown="startResize($event, w, 'x')" />
+            <div class="rh rh-y" title="拖拉調整高度" @pointerdown="startResize($event, w, 'y')" />
+            <div class="rh rh-xy" title="拖拉調整大小" @pointerdown="startResize($event, w, 'xy')" />
+            <div v-if="resizing?.id === w.id" class="size-badge">{{ resizing.w }} 欄 × {{ resizing.h }} 列</div>
+          </template>
+        </div>
       </div>
 
+      <div v-else-if="!report.spec?.datasets.length" class="empty">
+        <div class="empty-art"><Icon name="database" :size="48" /></div>
+        <h2>先加入資料</h2>
+        <p>從既有的 MCP 資料來源（Google Toolbox、Tableau、政府開放資料…）挑選要放進這份報表的資料集。</p>
+        <div class="row">
+          <button class="btn primary" :disabled="report.mode === 'read'" @click="report.showAddData = true"><Icon name="plus" /> 加入資料集</button>
+        </div>
+      </div>
       <div v-else class="empty">
         <div class="empty-art"><Icon name="viz" :size="48" /></div>
         <h2>建立視覺效果</h2>
@@ -81,6 +157,23 @@ function select(w: WidgetSpec) {
 .page { background: #fff; min-height: calc(100% - 4px); max-width: 1400px; margin: 0 auto; padding: 14px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 70px; gap: 12px; }
 @media (max-width: 1100px) { .grid > * { grid-column: span 12 !important; } }
+.cell { position: relative; min-width: 0; min-height: 0; display: flex; }
+.fill { flex: 1; min-width: 0; }
+.cell.editable :deep(header) { cursor: grab; }
+.cell.moving { opacity: 0.45; }
+.grid.busy { user-select: none; cursor: grabbing; }
+.grid.busy .cell :deep(.content) { pointer-events: none; }
+.cell.resizing { outline: 2px dashed #F2C811; outline-offset: 2px; }
+.rh { position: absolute; z-index: 3; }
+.rh-x { top: 8px; bottom: 8px; right: -7px; width: 10px; cursor: ew-resize; }
+.rh-y { left: 8px; right: 8px; bottom: -7px; height: 10px; cursor: ns-resize; }
+.rh-xy { right: -6px; bottom: -6px; width: 14px; height: 14px; cursor: nwse-resize; }
+.rh::after { content: ''; position: absolute; opacity: 0; transition: opacity .12s; }
+.rh-x::after { top: 50%; left: 3px; width: 4px; height: 28px; transform: translateY(-50%); background: #605E5C; border-radius: 2px; }
+.rh-y::after { left: 50%; top: 3px; height: 4px; width: 28px; transform: translateX(-50%); background: #605E5C; border-radius: 2px; }
+.rh-xy::after { right: 4px; bottom: 4px; width: 8px; height: 8px; border-right: 2px solid #605E5C; border-bottom: 2px solid #605E5C; }
+.cell:hover .rh::after, .cell.resizing .rh::after { opacity: 1; }
+.size-badge { position: absolute; right: 10px; bottom: 10px; z-index: 4; background: #252423; color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 3px; pointer-events: none; }
 .banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; font-size: 12px; }
 .banner pre { margin: 0; white-space: pre-wrap; font-family: inherit; }
 .banner.error { background: #FDE7E9; color: #A4262C; }

@@ -43,6 +43,14 @@ public static partial class SpecValidator
             if (string.IsNullOrWhiteSpace(d.Tool)) errors.Add($"dataset「{d.Name}」缺少 tool。");
         }
 
+        foreach (var v in spec.Views)
+        {
+            if (!Identifier().IsMatch(v.Name) || v.Name.StartsWith("__", StringComparison.Ordinal))
+                errors.Add($"衍生資料表名稱「{v.Name}」不合法。");
+            else if (!datasets.Add(v.Name)) errors.Add($"衍生資料表「{v.Name}」與其他資料表同名。");
+            if (!SqlGuard.IsSingleSelect(v.Sql)) errors.Add($"衍生資料表「{v.Name}」的 SQL 只能是單一 SELECT / WITH 查詢。");
+        }
+
         foreach (var f in spec.Filters)
             ValidateFieldRef(f.Field, "篩選", datasets, errors);
 

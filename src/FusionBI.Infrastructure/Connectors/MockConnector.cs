@@ -7,7 +7,10 @@ using Microsoft.Extensions.Options;
 
 namespace FusionBI.Infrastructure.Connectors;
 
-/// <summary>開發 / 展示用：資料夾中的 {tool}.json 就是 tool 的回傳結果。</summary>
+/// <summary>
+/// 本機檔案資料來源：資料夾中的每個 .json / .csv 檔就是一個資料集（tool 名稱 = 檔名）。
+/// 適合放政府開放資料平臺下載的 CSV、或展示用的範例資料。
+/// </summary>
 public sealed class MockConnector(IOptions<StorageOptions> storage) : IDataSourceConnector
 {
     public DataSourceKind Kind => DataSourceKind.Mock;
@@ -16,9 +19,10 @@ public sealed class MockConnector(IOptions<StorageOptions> storage) : IDataSourc
     {
         var dir = Folder(connection);
         if (!Directory.Exists(dir)) throw new DirectoryNotFoundException($"找不到範例資料夾：{dir}");
-        IReadOnlyList<McpToolInfo> tools = Directory.GetFiles(dir, "*.json")
+        IReadOnlyList<McpToolInfo> tools = Directory.GetFiles(dir)
+            .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.Ordinal)
-            .Select(f => new McpToolInfo(Path.GetFileNameWithoutExtension(f), "範例資料：" + Path.GetFileName(f),
+            .Select(f => new McpToolInfo(Path.GetFileNameWithoutExtension(f), "本機檔案：" + Path.GetFileName(f),
                 new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() }))
             .ToList();
         return Task.FromResult(tools);
@@ -43,9 +47,17 @@ public sealed class MockConnector(IOptions<StorageOptions> storage) : IDataSourc
 
     public async Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct)
     {
-        var path = Path.Combine(Folder(connection), tool + ".json");
-        if (!File.Exists(path)) throw new FileNotFoundException($"範例資料來源沒有「{tool}」。");
-        var rows = RowParser.ToRows(JsonNode.Parse(await File.ReadAllTextAsync(path, ct)));
+        var folder = Folder(connection);
+        var json = Path.Combine(folder, tool + ".json");
+        var csv = Path.Combine(folder, tool + ".csv");
+        List<JsonObject> rows;
+        if (File.Exists(json))
+            rows = RowParser.ToRows(JsonNode.Parse(await File.ReadAllTextAsync(json, ct)));
+        else if (File.Exists(csv))
+            rows = RowParser.TryParseCsv((await File.ReadAllTextAsync(csv, ct)).TrimStart('\uFEFF'))
+                   ?? throw new InvalidDataException($"無法解析 CSV「{tool}.csv」：請確認第一列是欄位名稱、每列欄位數一致。");
+        else
+            throw new FileNotFoundException($"資料夾中沒有「{tool}.json」或「{tool}.csv」。");
 
         var start = args["start_date"]?.ToString();
         var end = args["end_date"]?.ToString();

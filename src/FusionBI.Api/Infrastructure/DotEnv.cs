@@ -8,7 +8,7 @@ public static class DotEnv
 {
     public static void Load(params string[] paths)
     {
-        foreach (var path in paths.Select(Path.GetFullPath).Distinct())
+        foreach (var path in paths.Where(p => !string.IsNullOrWhiteSpace(p)).Select(Path.GetFullPath).Distinct())
         {
             if (!File.Exists(path)) continue;
             foreach (var raw in File.ReadAllLines(path))

@@ -4,6 +4,7 @@ using FusionBI.Api.Infrastructure;
 using FusionBI.Application.Abstractions;
 using FusionBI.Application.Ai;
 using FusionBI.Application.Catalog;
+using FusionBI.Application.Common;
 using FusionBI.Application.Reports;
 using FusionBI.Application.Settings;
 using FusionBI.Application.Sources;
@@ -24,7 +25,7 @@ public sealed record RunDraftRequest(ReportSpec Spec, Dictionary<string, JsonNod
 
 public sealed record PreviewRequest(string Source, string Tool, JsonObject? Args, string? Sql);
 
-public sealed record QueryRequest(List<DatasetSpec> Datasets, string Sql, Dictionary<string, JsonNode?>? Parameters);
+public sealed record QueryRequest(List<DatasetSpec> Datasets, string Sql, Dictionary<string, JsonNode?>? Parameters, List<DerivedTable>? Views = null);
 
 public static class SystemEndpoints
 {
@@ -49,7 +50,8 @@ public static class SettingsEndpoints
 {
     public static RouteGroupBuilder MapSettingsEndpoints(this RouteGroupBuilder api)
     {
-        var g = api.MapGroup("/settings").WithTags("Settings");
+        // 資料來源連線、AI 模型與金鑰：只有管理員能查看與修改
+        var g = api.MapGroup("/settings").WithTags("Settings").RequireAuthorization(Policies.Admin);
 
         g.MapGet("/", (SettingsService s, CancellationToken ct) => s.GetMaskedAsync(ct));
 
@@ -72,6 +74,17 @@ public static class SettingsEndpoints
             }
         });
 
+        // 金鑰狀態：只回傳來源與遮罩後的提示（前 7 碼 + 末 4 碼），完整金鑰永遠不會送到瀏覽器
+        g.MapGet("/llm/key-status", async (ISettingsStore store, CancellationToken ct) =>
+        {
+            var llm = (await store.GetAsync(ct)).Llm;
+            return Results.Ok(new
+            {
+                anthropic = KeyStatus.Of(llm.Anthropic.ApiKey, "ANTHROPIC_API_KEY"),
+                azureOpenAi = KeyStatus.Of(llm.AzureOpenAi.ApiKey, "AZURE_OPENAI_API_KEY"),
+            });
+        });
+
         g.MapPut("/general", (GeneralSettings body, SettingsService s, CancellationToken ct) => s.UpdateGeneralAsync(body, ct));
         return api;
     }
@@ -83,22 +96,28 @@ public static class SourceEndpoints
     {
         var g = api.MapGroup("/sources").WithTags("Data sources");
 
-        g.MapPost("/", (DataSourceConnection body, SettingsService s, CancellationToken ct) => s.UpsertSourceAsync(body, ct));
+        g.MapPost("/", (DataSourceConnection body, SettingsService s, CancellationToken ct) => s.UpsertSourceAsync(body, ct))
+            .RequireAuthorization(Policies.Admin);
 
         g.MapPut("/{id}", (string id, DataSourceConnection body, SettingsService s, CancellationToken ct) =>
         {
             body.Id = id;
             return s.UpsertSourceAsync(body, ct);
-        });
+        }).RequireAuthorization(Policies.Admin);
 
         g.MapDelete("/{id}", async (string id, SettingsService s, CancellationToken ct) =>
-            await s.DeleteSourceAsync(id, ct) ? Results.NoContent() : Results.NotFound());
+            await s.DeleteSourceAsync(id, ct) ? Results.NoContent() : Results.NotFound())
+            .RequireAuthorization(Policies.Admin);
 
         // 測試尚未儲存的設定（會合併已存的機密）
         g.MapPost("/test", async (DataSourceConnection body, SettingsService s, DataSourceService sources, CancellationToken ct) =>
-            await sources.TestAsync(await s.MergeSourceAsync(body, ct), ct));
+            await sources.TestAsync(await s.MergeSourceAsync(body, ct), ct))
+            .RequireAuthorization(Policies.Admin);
 
-        g.MapGet("/{id}/tools", (string id, DataSourceService sources, CancellationToken ct) => sources.ListToolsAsync(id, ct));
+        g.MapGet("/{id}/tools", (string id, DataSourceService sources, CancellationToken ct) => sources.ListToolsAsync(id, ct))
+            .RequireAuthorization(Policies.Admin);
+
+        // 一般員工也可以：用管理員定義好的連線預覽資料
 
         // 資料檢視：直接取一次資料（可選擇在結果上跑 SQL）
         g.MapPost("/preview", async (PreviewRequest body, ReportExecutionService exec, CancellationToken ct) =>
@@ -202,7 +221,7 @@ public static class ReportEndpoints
         {
             if (!SqlGuard.IsSingleSelect(body.Sql)) return Validation.Problem(["SQL 只能是單一 SELECT / WITH 查詢。"]);
             var max = (await settings.GetAsync(ct)).General.MaxRowsPerVisual;
-            var (result, datasets) = await exec.QueryAsync(new AdHocQuery(body.Datasets, body.Sql, body.Parameters), max, ct);
+            var (result, datasets) = await exec.QueryAsync(new AdHocQuery(body.Datasets, body.Sql, body.Parameters, body.Views), max, ct);
             return Results.Ok(new { result, datasets });
         });
 
@@ -229,5 +248,33 @@ public static class AiEndpoints
         });
 
         return api;
+    }
+}
+
+
+/// <summary>描述 LLM 金鑰從哪裡來（設定頁 / ${ENV} / 預設環境變數），以遮罩提示呈現。</summary>
+public sealed record KeyStatus(string Source, string? EnvVar, string? Hint, int Length)
+{
+    public static KeyStatus Of(string? stored, string fallbackEnv)
+    {
+        if (!string.IsNullOrWhiteSpace(stored))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(stored, @"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$");
+            if (m.Success)
+            {
+                var v = Environment.GetEnvironmentVariable(m.Groups[1].Value);
+                return string.IsNullOrWhiteSpace(v) ? new("missing", m.Groups[1].Value, null, 0) : new("env", m.Groups[1].Value, Mask(v), v.Length);
+            }
+            var expanded = EnvExpander.Expand(stored) ?? "";
+            return new("settings", null, Mask(expanded), expanded.Length);
+        }
+        var env = Environment.GetEnvironmentVariable(fallbackEnv);
+        return string.IsNullOrWhiteSpace(env) ? new("none", fallbackEnv, null, 0) : new("env", fallbackEnv, Mask(env), env.Length);
+    }
+
+    private static string Mask(string v)
+    {
+        v = v.Trim();
+        return v.Length <= 12 ? new string('•', v.Length) : $"{v[..7]}…{v[^4..]}";
     }
 }

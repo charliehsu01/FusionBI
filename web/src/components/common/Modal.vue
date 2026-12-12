@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
 
-withDefaults(defineProps<{ title: string; width?: string }>(), { width: '640px' })
+withDefaults(defineProps<{ title: string; width?: string; closable?: boolean }>(), { width: '640px', closable: true })
 const emit = defineEmits<{ close: [] }>()
 </script>
 
@@ -11,7 +11,7 @@ const emit = defineEmits<{ close: [] }>()
       <div class="modal" :style="{ width }" role="dialog" :aria-label="title">
         <header>
           <h2>{{ title }}</h2>
-          <button class="btn-icon" title="關閉" @click="emit('close')"><Icon name="close" /></button>
+          <button v-if="closable" class="btn-icon" title="關閉" @click="emit('close')"><Icon name="close" /></button>
         </header>
         <div class="body"><slot /></div>
         <footer v-if="$slots.footer"><slot name="footer" /></footer>

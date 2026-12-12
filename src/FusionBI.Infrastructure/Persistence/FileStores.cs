@@ -148,6 +148,17 @@ public sealed class FileSettingsStore : ISettingsStore
             },
             new DataSourceConnection
             {
+                Id = "opendata-files", Name = "政府開放資料（本機 CSV / JSON 資料夾）",
+                Kind = DataSourceKind.Mock, SampleDataPath = "opendata",
+            },
+            new DataSourceConnection
+            {
+                Id = "us-public-data", Name = "公開範例：美國政府公開資料 MCP（免金鑰，需網路，預設停用）",
+                Kind = DataSourceKind.GenericMcp, Transport = McpTransportKind.Http,
+                Endpoint = "https://mcp.us-public-data.org/mcp", TimeoutSeconds = 30, Enabled = false,
+            },
+            new DataSourceConnection
+            {
                 Id = "coingecko", Name = "公開範例：CoinGecko 加密貨幣行情（免金鑰，需網路）",
                 Kind = DataSourceKind.GenericMcp, Transport = McpTransportKind.Http,
                 Endpoint = "https://mcp.api.coingecko.com/mcp", TimeoutSeconds = 30,
@@ -231,4 +242,40 @@ public sealed class FileSnapshotStore(IOptions<StorageOptions> options) : ISnaps
     }
 
     private string? PathFor(string id) => SpecValidator.Slug().IsMatch(id) ? Path.Combine(_dir, id + ".json") : null;
+}
+
+/// <summary>帳號存在 data/users.json（只有密碼雜湊；此檔已列入 .gitignore）。</summary>
+public sealed class FileUserStore(IOptions<StorageOptions> options) : Application.Users.IUserStore
+{
+    private readonly string _path = Path.Combine(options.Value.DataDirectory, "users.json");
+    private readonly Lock _lock = new();
+    private List<Domain.Users.AppUser>? _cache;
+    private DateTime _cacheTime;
+
+    // 每個請求都會驗證登入狀態，所以快取起來；檔案被外部修改時（修改時間改變）會重新讀取
+    public async Task<IReadOnlyList<Domain.Users.AppUser>> ListAsync(CancellationToken ct)
+    {
+        var mtime = File.Exists(_path) ? File.GetLastWriteTimeUtc(_path) : DateTime.MinValue;
+        lock (_lock)
+        {
+            if (_cache is not null && mtime == _cacheTime) return JsonFile.Clone(_cache);
+        }
+        var users = await JsonFile.ReadAsync<List<Domain.Users.AppUser>>(_path, ct) ?? [];
+        lock (_lock)
+        {
+            _cache = users;
+            _cacheTime = mtime;
+        }
+        return JsonFile.Clone(users);
+    }
+
+    public async Task SaveAllAsync(IReadOnlyList<Domain.Users.AppUser> users, CancellationToken ct)
+    {
+        await JsonFile.WriteAsync(_path, users, ct);
+        lock (_lock)
+        {
+            _cache = JsonFile.Clone(users.ToList());
+            _cacheTime = File.GetLastWriteTimeUtc(_path);
+        }
+    }
 }

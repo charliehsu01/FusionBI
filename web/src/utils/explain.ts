@@ -1,0 +1,185 @@
+/**
+ * 把技術性的錯誤訊息翻成「發生了什麼 + 怎麼修」。
+ * 規則由上而下比對，第一個符合的生效；原始訊息永遠保留，可在「詳細訊息」展開。
+ */
+export interface Explained {
+  /** 一句話說明發生什麼事 */
+  title: string
+  /** 修正步驟 */
+  fix: string[]
+  /** 建議的下一步（按鈕） */
+  action?: { label: string; to: { name: string; query?: Record<string, string> } }
+  /** 原始訊息 */
+  raw: string
+}
+
+type Rule = { test: RegExp; make: (m: RegExpMatchArray, raw: string) => Omit<Explained, 'raw'> }
+
+const toAi = { label: '前往 AI 設定', to: { name: 'settings', query: { tab: 'ai' } } }
+const toSources = { label: '前往資料來源設定', to: { name: 'settings', query: { tab: 'sources' } } }
+
+/** DuckDB 會在錯誤裡附上相近欄位名稱 */
+function candidates(raw: string) {
+  const m = raw.match(/Candidate bindings:\s*([^\n]+)/i)
+  return m ? m[1]!.replace(/"/g, '').trim() : ''
+}
+
+const rules: Rule[] = [
+  // ── 視覺效果規格 ──
+  {
+    test: /視覺效果「(.+?)」\s*需要 x 欄位/,
+    make: m => ({
+      title: `「${m[1]}」這張圖還沒選 X 軸（類別）`,
+      fix: ['點一下這張圖選取它', '右側「視覺效果 → 建置視覺效果」', '在「X 軸」選一個類別欄位，例如月份、區域、產品', '或者用不到的話，按圖右上角的 🗑 刪除'],
+    }),
+  },
+  {
+    test: /視覺效果「(.+?)」\s*需要至少一個 y 欄位/,
+    make: m => ({
+      title: `「${m[1]}」這張圖還沒選 Y 軸（數值）`,
+      fix: ['點一下這張圖選取它', '右側「建置視覺效果」：欄位模式按「新增值」，選加總 / 平均和一個數值欄位', 'SQL 模式則在「Y 軸 / 值」勾一個數值欄位'],
+    }),
+  },
+  {
+    test: /視覺效果「(.+?)」\s*缺少 SQL/,
+    make: m => ({
+      title: `「${m[1]}」還沒有設定資料`,
+      fix: ['選取這張圖，在右側切到「欄位模式」，選資料表與 X / Y 軸', '或在「SQL 模式」寫一段 SELECT 查詢'],
+    }),
+  },
+  {
+    test: /只能是單一 SELECT/,
+    make: () => ({
+      title: 'SQL 只能是一段查詢（SELECT 或 WITH 開頭）',
+      fix: ['刪掉多餘的分號後面的語句', '不能使用 INSERT / UPDATE / DELETE / CREATE 等會修改資料的語法'],
+    }),
+  },
+
+  // ── DuckDB SQL 錯誤 ──
+  {
+    test: /Referenced column "?([^"\s]+)"? not found/i,
+    make: (m, raw) => ({
+      title: `找不到欄位「${m[1]}」`,
+      fix: [
+        '檢查欄位名稱的拼字與大小寫',
+        candidates(raw) ? `這張表有的欄位包括：${candidates(raw)}` : '到右側「資料」窗格展開資料表，看實際的欄位名稱',
+        '如果欄位來自另一張表，需要先 JOIN 那張表，或在「合併資料表」建立合併',
+      ],
+    }),
+  },
+  {
+    test: /Table with name "?([\w.]+)"? does not exist/i,
+    make: m => ({
+      title: `找不到資料表「${m[1]}」`,
+      fix: ['這份報表還沒加入這個資料集：按 Ribbon 的「取得資料」加入', '或是名稱打錯：到右側「資料」窗格看「此報表的資料表」的正確名稱'],
+    }),
+  },
+  {
+    test: /Parser Error|syntax error at or near/i,
+    make: () => ({
+      title: 'SQL 語法錯誤',
+      fix: ['檢查括號、逗號、引號是否成對', '中文欄位名稱或含特殊字元的名稱要用雙引號包起來，例如 "營收"', '不熟 SQL 的話，可以改用「欄位模式」，系統會自動產生 SQL'],
+    }),
+  },
+  {
+    test: /Conversion Error|Could not convert|Cannot compare values/i,
+    make: () => ({
+      title: '資料型別不符（例如把文字當數字計算）',
+      fix: ['確認 Y 軸選的是數值欄位', '需要時用 CAST(欄位 AS DOUBLE) 或 CAST(欄位 AS DATE) 轉型'],
+    }),
+  },
+  {
+    test: /Binder Error.*(aggregate|GROUP BY)/i,
+    make: () => ({
+      title: '分組設定不正確：沒有彙總的欄位必須放進 GROUP BY',
+      fix: ['在 SQL 最後加上 GROUP BY ALL', '或改用「欄位模式」，系統會自動處理分組'],
+    }),
+  },
+
+  // ── AI（Claude / Azure OpenAI） ──
+  {
+    test: /credit balance|insufficient_quota|billing|額度不足/i,
+    make: () => ({
+      title: 'AI 的 API 額度不足',
+      fix: ['Claude：到 platform.claude.com → Settings → Billing 儲值，或連結 Max / Team 方案的每月額度', 'Azure OpenAI：到 Azure Portal 檢查配額', '儲值後回到設定頁按「測試連線」確認'],
+      action: toAi,
+    }),
+  },
+  {
+    test: /invalid x-api-key|authentication_error|Incorrect API key|\b401\b|Unauthorized|Access denied due to invalid subscription key/i,
+    make: () => ({
+      title: 'AI 的 API 金鑰無效或沒有讀到',
+      fix: ['檢查 .env 的 ANTHROPIC_API_KEY（或 AZURE_OPENAI_API_KEY）是否完整、沒有多餘空格或引號', '改完 .env 後要執行 bash restart.sh', '到「設定 → AI 模型」看金鑰狀態的末 4 碼是否正確'],
+      action: toAi,
+    }),
+  },
+  {
+    test: /not_found_error|model.*(not found|does not exist)|DeploymentNotFound/i,
+    make: () => ({
+      title: '找不到指定的 AI 模型',
+      fix: ['到「設定 → AI 模型」把模型改回 claude-sonnet-5-5', 'Azure OpenAI 請確認「部署名稱」和 Azure 上建立的一致'],
+      action: toAi,
+    }),
+  },
+  {
+    test: /\b429\b|rate.?limit|overloaded|529/i,
+    make: () => ({ title: 'AI 服務暫時忙碌或達到速率上限', fix: ['等 30 秒到 1 分鐘再試一次', '經常發生的話，可以到 Console 查看帳號的速率限制'] }),
+  },
+  {
+    test: /尚未設定 AI|LlmNotConfigured|not configured|沒有設定.*模型/i,
+    make: () => ({ title: '還沒設定 AI 模型', fix: ['到「設定 → AI 模型」選 Anthropic Claude 或 Azure OpenAI', '填入金鑰（或放在 .env），按「測試連線」'], action: toAi }),
+  },
+  {
+    test: /沒有回傳報表規格|無法產生有效的報表規格/,
+    make: () => ({ title: 'AI 這次沒能產生可用的報表', fix: ['把需求描述得更具體，例如「X 軸用月份、Y 軸用營收加總」', '確認已加入需要的資料集', '或改用手動方式：新增視覺效果 → 欄位模式'] }),
+  },
+
+  // ── 連線 / MCP ──
+  {
+    test: /ECONNREFUSED|Failed to fetch|NetworkError|無法連線到後端|Load failed/i,
+    make: () => ({ title: '連不上 FusionBI 後端', fix: ['在專案資料夾執行 bash restart.sh', '終端機看到「Now listening on: http://localhost:5080」後再重新整理'] }),
+  },
+  {
+    test: /proxy tunnel|\b403\b|Forbidden/i,
+    make: () => ({
+      title: '連線被拒絕（403）',
+      fix: ['這個 MCP 服務拒絕了連線：可能需要 API 金鑰 / Token，或被公司網路 / 防火牆擋住', '到「設定 → 資料來源」確認網址與 headers', '只是範例來源的話，可以先停用它'],
+      action: toSources,
+    }),
+  },
+  {
+    test: /timed out|timeout|TaskCanceled|逾時/i,
+    make: () => ({ title: '連線逾時', fix: ['MCP 服務回應太慢或沒有啟動', '第一次用 npx 啟動 MCP 需要下載套件，等一下再試', '可以在資料來源設定把逾時秒數調高'], action: toSources }),
+  },
+  {
+    test: /ENOENT|No such file or directory|is not recognized|command not found|找不到.*(指令|檔案)/i,
+    make: () => ({ title: '找不到 MCP 的啟動程式或檔案', fix: ['stdio 類型的 MCP 需要先安裝 Node.js（npx）', '確認資料來源設定中的指令與檔案路徑正確'], action: toSources }),
+  },
+  {
+    test: /required|必填|missing.*(argument|parameter)|Invalid.*param/i,
+    make: () => ({ title: 'MCP 工具缺少必要參數', fix: ['到右側「資料」窗格展開該資料集，補上參數（例如 start_date / end_date）', '日期格式請用 YYYY-MM-DD'] }),
+  },
+  {
+    test: /JSON/i,
+    make: () => ({ title: 'JSON 格式錯誤', fix: ['檢查大括號、逗號、雙引號是否正確', '字串要用雙引號 "，不能用單引號'] }),
+  },
+]
+
+export function explain(raw: string): Explained {
+  const text = (raw ?? '').trim()
+  // 「資料集 X 取資料失敗：<原因>」→ 說明原因並標出資料集
+  const ds = text.match(/(?:dataset|資料集)「(.+?)」\s*取資料失敗[:：]\s*([^]*)/)
+  for (const r of rules) {
+    const m = (ds?.[2] ?? text).match(r.test)
+    if (m) {
+      const e = r.make(m, text)
+      return { ...e, title: ds ? `資料集「${ds[1]}」取不到資料：${e.title}` : e.title, raw: text }
+    }
+  }
+  const first = text.split(/\n|。/)[0] ?? text
+  return {
+    title: first.length > 80 ? first.slice(0, 80) + '…' : first || '發生錯誤',
+    fix: ['展開「詳細訊息」看完整內容', '可以把詳細訊息貼給開發人員或 Claude 協助判斷'],
+    raw: text,
+  }
+}

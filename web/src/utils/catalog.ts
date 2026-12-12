@@ -34,7 +34,7 @@ export const kindLabel: Record<string, string> = {
   googleToolbox: 'Google MCP Toolbox',
   tableau: 'Tableau MCP',
   genericMcp: 'MCP Server',
-  mock: '範例資料',
+  mock: '本機檔案',
 }
 
 export const kindIcon: Record<string, string> = {

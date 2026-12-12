@@ -1,7 +1,8 @@
+import { withBase } from '@/utils/base'
 import type {
-  AppSettings, AskResponse, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
+  AppSettings, AskResponse, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
-  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus,
+  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole,
 } from './types'
 
 /** 後端回傳的 RFC 7807 ProblemDetails。 */
@@ -17,7 +18,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(withBase(url), {
     method,
     signal,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -32,6 +33,9 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     data = { detail: text }
   }
   if (!res.ok) {
+    // 登入過期或帳號被停用：通知 App 回到登入頁（登入相關 API 自己處理）
+    if (res.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event('fusionbi:unauthorized'))
+    if (res.status === 403) throw new ApiError(403, data?.title === '請先修改密碼' ? data.detail : '這個功能只有系統管理員可以使用，請聯絡管理員。')
     const errors: string[] = data?.errors ?? []
     throw new ApiError(res.status, data?.detail ?? data?.title ?? `HTTP ${res.status}`, errors)
   }
@@ -52,11 +56,22 @@ export interface RunPayload {
 }
 
 export const api = {
+  me: () => get<{ needsSetup: boolean; user?: UserInfo | null }>('/api/auth/me'),
+  login: (username: string, password: string) => post<UserInfo>('/api/auth/login', { username, password }),
+  setup: (username: string, displayName: string, password: string) => post<UserInfo>('/api/auth/setup', { username, displayName, password }),
+  logout: () => post<void>('/api/auth/logout'),
+  changePassword: (currentPassword: string, newPassword: string) => post<void>('/api/auth/password', { currentPassword, newPassword }),
+  users: () => get<UserInfo[]>('/api/users/'),
+  createUser: (u: { username: string; displayName: string; password: string; role: UserRole }) => post<UserInfo>('/api/users/', u),
+  updateUser: (id: string, u: { displayName?: string; role?: UserRole; disabled?: boolean; newPassword?: string }) => put<UserInfo>(`/api/users/${enc(id)}`, u),
+  deleteUser: (id: string) => del(`/api/users/${enc(id)}`),
+
   status: () => get<SystemStatus>('/api/status'),
 
   // 設定
   settings: () => get<AppSettings>('/api/settings/'),
   saveLlm: (s: LlmSettings) => put<LlmSettings>('/api/settings/llm', s),
+  llmKeyStatus: () => get<{ anthropic: KeyStatus; azureOpenAi: KeyStatus }>('/api/settings/llm/key-status'),
   testLlm: (s: LlmSettings) => post<{ ok: boolean; model?: string; reply?: string; error?: string; elapsedMs: number }>('/api/settings/llm/test', s),
   saveGeneral: (s: GeneralSettings) => put<GeneralSettings>('/api/settings/general', s),
 
@@ -81,13 +96,13 @@ export const api = {
   deleteReport: (id: string) => del(`/api/reports/${enc(id)}`),
   runSaved: (id: string, p: RunPayload, signal?: AbortSignal) => post<RunResult>(`/api/reports/${enc(id)}/run`, p, signal),
   runDraft: (spec: ReportSpec, p: RunPayload, signal?: AbortSignal) => post<RunResult>('/api/reports/run-draft', { spec, ...p }, signal),
-  query: (datasets: DatasetSpec[], sql: string, parameters?: Record<string, Scalar>) =>
-    post<QueryResponse>('/api/reports/query', { datasets, sql, parameters }),
+  query: (datasets: DatasetSpec[], sql: string, parameters?: Record<string, Scalar>, views?: DerivedTable[]) =>
+    post<QueryResponse>('/api/reports/query', { datasets, sql, parameters, views }),
 
   // 發佈 / 常駐顯示
   publish: (id: string) => post<{ id: string; publishedAt: string; pages: number }>(`/api/reports/${enc(id)}/publish`),
   snapshot: (id: string) => get<ReportSnapshot>(`/api/reports/${enc(id)}/snapshot`),
-  exportHtmlUrl: (id: string, refresh = false) => `/api/reports/${enc(id)}/export.html${refresh ? '?refresh=true' : ''}`,
+  exportHtmlUrl: (id: string, refresh = false) => withBase(`/api/reports/${enc(id)}/export.html${refresh ? '?refresh=true' : ''}`),
 
   // AI
   ask: (question: string, history: ChatTurn[], report?: ReportSpec, signal?: AbortSignal) =>

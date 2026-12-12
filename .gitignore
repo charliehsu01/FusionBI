@@ -4,6 +4,7 @@
 !.env.example
 # 設定檔含加密後的 API 金鑰、PAT；金鑰環可解密它們
 data/settings.json
+data/users.json
 data/keys/
 # 發佈的快照含實際業務資料
 data/snapshots/
@@ -29,3 +30,6 @@ web/dist/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# IIS 部署包
+publish/

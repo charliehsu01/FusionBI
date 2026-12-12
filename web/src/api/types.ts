@@ -35,6 +35,43 @@ export interface WidgetSpec {
   format?: ValueFormat
   width: number
   height: number
+  /** 欄位模式（不寫 SQL）的設定；有值時 SQL 由它產生 */
+  query?: VisualQuery | null
+}
+
+export type Aggregate = 'sum' | 'avg' | 'count' | 'countDistinct' | 'min' | 'max'
+
+export interface VisualMeasure {
+  field: string
+  aggregate: Aggregate
+  alias: string
+}
+
+export interface VisualQuery {
+  table: string
+  dimension?: string | null
+  dateGrain?: 'day' | 'month' | 'quarter' | 'year' | null
+  series?: string | null
+  measures: VisualMeasure[]
+  limit?: number | null
+  sort?: 'value_desc' | 'value_asc' | 'dimension' | null
+}
+
+export type JoinType = 'inner' | 'left' | 'right' | 'full' | 'union'
+
+export interface MergeDefinition {
+  left: string
+  right: string
+  joinType: JoinType
+  keys: { left: string; right: string }[]
+  columns: { side: 'left' | 'right'; column: string; alias: string }[]
+}
+
+export interface DerivedTable {
+  name: string
+  description?: string
+  sql: string
+  merge?: MergeDefinition | null
 }
 
 export interface FilterSpec {
@@ -64,6 +101,7 @@ export interface ReportSpec {
   filters: FilterSpec[]
   pages: ReportPage[]
   relationships: ReportRelationship[]
+  views: DerivedTable[]
 }
 
 export interface ReportSummary {
@@ -290,4 +328,24 @@ export interface ReportSnapshot {
   spec: ReportSpec
   publishedAt: string
   pages: Record<string, RunResult>
+}
+
+/** LLM 金鑰來源：settings = 設定頁、env = 環境變數 / .env、missing = ${VAR} 但變數不存在、none = 未設定 */
+export interface KeyStatus { source: 'settings' | 'env' | 'missing' | 'none'; envVar?: string; hint?: string; length: number }
+
+// ---------- 帳號 ----------
+
+/** admin：管理資料來源連線、AI 模型與使用者；member：一般員工，用既有連線建立與檢視報表 */
+export type UserRole = 'admin' | 'member'
+
+export interface UserInfo {
+  id: string
+  username: string
+  displayName: string
+  role: UserRole
+  disabled: boolean
+  createdAt: string
+  lastLoginAt?: string | null
+  /** 預設帳號或管理員給的密碼：登入後必須先修改 */
+  mustChangePassword?: boolean
 }

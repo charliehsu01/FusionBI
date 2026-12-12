@@ -31,6 +31,9 @@ public sealed class ReportAuthoringService(
     {
         var llm = await llmFactory.CreateAsync(ct) ?? throw new LlmNotConfiguredException();
         var catalog = await catalogService.GetAsync(false, ct);
+        // 使用者已先選好資料集時：AI 只能用這些資料集組報表（目錄也只描述這些，省 token）
+        var chosen = request.BaseSpec?.Datasets.Count > 0 ? request.BaseSpec.Datasets : null;
+        if (chosen is not null) catalog = RestrictTo(catalog, chosen);
         var sources = (await settingsStore.GetAsync(ct)).Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
 
         var system = $$$"""
@@ -48,6 +51,7 @@ public sealed class ReportAuthoringService(
 - 一般 3–8 個視覺效果；需求明顯分主題時可拆成多個 pages。
 - 頁面與視覺效果標題、參數 label 使用繁體中文。
 
+{{{(chosen is null ? "" : "## 資料集限制\n使用者已經先選好這份報表要用的資料集（見下方目前規格的 datasets）。只能使用這些資料集，不可新增或改用其他 MCP tool；保留它們的 name、source、tool 與 args。若需求無法只用這些資料完成，在標題或說明中註明缺少的資料。\n")}}}
 # 可用資料（目錄）
 {{{CatalogService.Describe(catalog, includeSamples: true)}}}
 """;
@@ -80,6 +84,11 @@ public sealed class ReportAuthoringService(
             {
                 spec = Normalize(FusionJson.Deserialize<ReportSpec>(call.Arguments) ?? throw new JsonException("空的規格"), request.BaseSpec);
                 problems = await CheckAsync(spec, sources, ct);
+                if (chosen is not null)
+                {
+                    var extra = spec.Datasets.Where(d => !chosen.Any(c => c.Source == d.Source && c.Tool == d.Tool)).Select(d => d.Name).ToList();
+                    if (extra.Count > 0) problems = [.. problems, $"只能使用使用者選定的資料集，請移除：{string.Join("、", extra)}"];
+                }
             }
             catch (JsonException ex)
             {
@@ -112,6 +121,14 @@ public sealed class ReportAuthoringService(
         errors.AddRange(run.Datasets.Where(d => d.Error is null && d.RowCount == 0).Select(d => $"dataset「{d.Name}」沒有任何資料，請確認參數與篩選。"));
         return errors;
     }
+
+    private static Abstractions.Catalog RestrictTo(Abstractions.Catalog catalog, IReadOnlyList<DatasetSpec> chosen) => catalog with
+    {
+        Sources = catalog.Sources
+            .Select(s => s with { Datasets = s.Datasets.Where(d => chosen.Any(c => c.Source == d.Source && c.Tool == d.FetchTool)).ToList() })
+            .Where(s => s.Datasets.Count > 0)
+            .ToList(),
+    };
 
     private static ReportSpec Normalize(ReportSpec spec, ReportSpec? baseSpec)
     {

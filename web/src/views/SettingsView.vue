@@ -2,13 +2,15 @@
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
+import ErrorHint from '@/components/common/ErrorHint.vue'
 import SourceEditor from '@/components/settings/SourceEditor.vue'
+import UsersPanel from '@/components/settings/UsersPanel.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { kindIcon, kindLabel } from '@/utils/catalog'
-import type { AppSettings, ConnectionTestResult, DataSourceConnection, LlmProvider } from '@/api/types'
+import type { AppSettings, ConnectionTestResult, DataSourceConnection, KeyStatus, LlmProvider } from '@/api/types'
 
-type Tab = 'sources' | 'ai' | 'general' | 'about'
+type Tab = 'sources' | 'ai' | 'users' | 'general' | 'about'
 
 const app = useAppStore()
 const route = useRoute()
@@ -27,8 +29,21 @@ onMounted(async () => {
   health.value = await fetch('/healthz').then(r => r.text()).catch(() => '無法連線')
 })
 
+const keys = ref<{ anthropic: KeyStatus; azureOpenAi: KeyStatus }>()
+
 async function load() {
   settings.value = await api.settings()
+  keys.value = await api.llmKeyStatus().catch(() => undefined)
+}
+
+function keyText(k?: KeyStatus) {
+  if (!k) return ''
+  switch (k.source) {
+    case 'settings': return `目前使用：設定頁儲存的金鑰 ${k.hint}（${k.length} 字元）`
+    case 'env': return `目前使用：環境變數 ${k.envVar}（.env）→ ${k.hint}（${k.length} 字元）`
+    case 'missing': return `找不到環境變數 ${k.envVar}：請確認 .env 已填寫並執行 bash restart.sh`
+    default: return `尚未設定金鑰。可在上方貼上，或在 .env 設定 ${k.envVar} 後執行 bash restart.sh`
+  }
 }
 
 async function testSource(s: DataSourceConnection) {
@@ -64,6 +79,7 @@ async function saveLlm() {
   try {
     settings.value.llm = await api.saveLlm(settings.value.llm)
     await app.loadStatus()
+    keys.value = await api.llmKeyStatus().catch(() => undefined)
     app.notify('success', 'AI 模型設定已儲存')
   } catch (e) {
     app.notify('error', errorMessage(e))
@@ -96,6 +112,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
       <button :class="{ on: tab === 'sources' }" @click="tab = 'sources'"><Icon name="plug" /> 資料來源</button>
       <button :class="{ on: tab === 'ai' }" @click="tab = 'ai'"><Icon name="sparkle" /> AI 模型</button>
       <button :class="{ on: tab === 'general' }" @click="tab = 'general'"><Icon name="settings" /> 一般</button>
+      <button :class="{ on: tab === 'users' }" @click="tab = 'users'"><Icon name="key" /> 使用者</button>
       <button :class="{ on: tab === 'about' }" @click="tab = 'about'"><Icon name="info" /> 關於</button>
     </nav>
 
@@ -123,7 +140,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
             <div v-if="tests[s.id] === 'running'" class="small"><span class="spinner sm" /> 測試中…</div>
             <div v-else-if="tests[s.id]" class="small" :class="(tests[s.id] as ConnectionTestResult).ok ? 'ok' : 'bad'">
               <template v-if="(tests[s.id] as ConnectionTestResult).ok">✓ 連線成功，{{ (tests[s.id] as ConnectionTestResult).toolCount }} 個 tools（{{ (tests[s.id] as ConnectionTestResult).elapsedMs }} ms）</template>
-              <template v-else>✕ {{ (tests[s.id] as ConnectionTestResult).error }}</template>
+              <ErrorHint v-else :error="(tests[s.id] as ConnectionTestResult).error ?? '連線失敗'" compact />
             </div>
           </div>
           <div class="actions">
@@ -156,6 +173,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
         <div v-if="settings.llm.provider === 'azureOpenAi'" class="card">
           <label class="field"><span>端點</span><input v-model="settings.llm.azureOpenAi.endpoint" placeholder="https://你的資源.openai.azure.com" /></label>
           <label class="field"><span>API 金鑰</span><input v-model="settings.llm.azureOpenAi.apiKey" type="password" placeholder="輸入金鑰" autocomplete="off" /></label>
+          <div v-if="keys" class="keyst" :class="keys.azureOpenAi.source"><Icon name="key" :size="12" /> {{ keyText(keys.azureOpenAi) }}</div>
           <div class="grid2">
             <label class="field"><span>部署名稱</span><input v-model="settings.llm.azureOpenAi.deployment" placeholder="例如 gpt-4.1" /></label>
             <label class="field"><span>API 版本</span><input v-model="settings.llm.azureOpenAi.apiVersion" /></label>
@@ -163,7 +181,8 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
         </div>
 
         <div v-if="settings.llm.provider === 'anthropic'" class="card">
-          <label class="field"><span>API 金鑰</span><input v-model="settings.llm.anthropic.apiKey" type="password" placeholder="sk-ant-…" autocomplete="off" /></label>
+          <label class="field"><span>API 金鑰</span><input v-model="settings.llm.anthropic.apiKey" type="password" placeholder="留空 = 使用 .env 的 ANTHROPIC_API_KEY" autocomplete="off" /></label>
+          <div v-if="keys" class="keyst" :class="keys.anthropic.source"><Icon name="key" :size="12" /> {{ keyText(keys.anthropic) }}</div>
           <div class="grid2">
             <label class="field"><span>模型</span>
               <input v-model="settings.llm.anthropic.model" list="claude-models" />
@@ -192,12 +211,14 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
         </div>
         <div v-if="llmTest && llmTest !== 'running'" class="result" :class="llmTest.ok ? 'ok' : 'bad'">
           <template v-if="llmTest.ok">✓ {{ llmTest.model }} 回應：「{{ llmTest.reply }}」（{{ llmTest.elapsedMs }} ms）</template>
-          <template v-else>✕ {{ llmTest.error }}</template>
+          <ErrorHint v-else :error="llmTest.error ?? '連線失敗'" />
         </div>
         <p class="muted small"><Icon name="key" :size="12" /> 金鑰加密儲存於伺服器（data/settings.json），不會回傳到瀏覽器。</p>
       </section>
 
       <!-- 一般 -->
+      <UsersPanel v-else-if="tab === 'users'" />
+
       <section v-else-if="tab === 'general'" class="narrow">
         <h2>一般</h2>
         <div class="card">
@@ -253,6 +274,9 @@ h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .actions { display: flex; gap: 6px; align-items: center; }
 .ok { color: #107C10; }
 .bad { color: #A4262C; }
+.keyst { font-size: 12px; padding: 6px 10px; margin: -4px 0 10px; background: #F3F2F1; color: var(--fg-2); display: flex; gap: 6px; align-items: center; font-family: ui-monospace, Menlo, monospace; }
+.keyst.env, .keyst.settings { background: #DFF6DD; color: #0B5A08; }
+.keyst.missing { background: #FDE7E9; color: #A4262C; }
 .providers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
 .provider { border: 1px solid var(--line); background: #fff; padding: 14px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; }
 .provider span { font-size: 12px; color: var(--fg-2); }

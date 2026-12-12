@@ -149,8 +149,8 @@ const cardLabel = (c: string) => ({ manyToOne: '多對一 (*:1)', oneToOne: '一
 <template>
   <div class="model-view">
     <div class="toolbar">
-      <h1>模型</h1>
-      <span class="muted small">定義跨資料來源的關聯（例如 BigQuery 訂單 ↔ Tableau 客戶）。報表的篩選會沿關聯傳遞，AI 也會依關聯 JOIN。</span>
+      <h1>資料模型</h1>
+      <span class="muted small">語意層：定義跨資料來源的關聯、欄位說明與隱藏欄位。所有報表共用；篩選會沿關聯傳遞，Copilot 也依這裡的定義理解資料。</span>
       <div class="spacer" />
       <button class="btn" :disabled="app.catalogLoading" @click="app.loadCatalog(true).then(layout)"><Icon name="refresh" :size="12" /> 重新整理</button>
       <button class="btn primary" :disabled="!dirty" @click="save"><Icon name="save" :size="12" /> 儲存</button>

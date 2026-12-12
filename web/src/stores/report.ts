@@ -29,6 +29,7 @@ export function blankReport(id = 'new-report'): ReportSpec {
     datasets: [],
     filters: [],
     relationships: [],
+    views: [],
     pages: [{ id: 'p1', name: '第 1 頁', widgets: [] }],
   }
 }
@@ -59,6 +60,10 @@ export const useReportStore = defineStore('report', () => {
   const pane = ref<RightPane | null>('visualizations')
   const showFilters = ref(true)
   const selectedId = ref<string>()
+  /** 開啟「加入資料集」精靈 */
+  const showAddData = ref(false)
+  /** 從首頁帶來的 Copilot 需求：選完資料集後自動交給 Copilot 建立 */
+  const pendingPrompt = ref<string>()
 
   const params = ref<Record<string, Scalar>>({})
   const slicers = ref<Record<string, Scalar[]>>({}) // field → 選取值
@@ -101,6 +106,7 @@ export const useReportStore = defineStore('report', () => {
   function load(s: ReportSpec, asNew: boolean, keepSaved = false) {
     s.relationships ??= []
     s.filters ??= []
+    s.views ??= []
     spec.value = s
     if (!keepSaved) savedJson.value = asNew ? '' : JSON.stringify(s)
     isNew.value = asNew
@@ -126,6 +132,10 @@ export const useReportStore = defineStore('report', () => {
     }
     if (!spec.value.datasets.length || !page.value.widgets.length) {
       runError.value = undefined
+      // 還沒有視覺效果時不查詢，但先把參數預設值顯示出來
+      for (const p of spec.value.parameters)
+        if ((params.value[p.name] ?? '') === '' && typeof p.default === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.default))
+          params.value = { ...params.value, [p.name]: p.default }
       return
     }
     abort?.abort()
@@ -160,6 +170,61 @@ export const useReportStore = defineStore('report', () => {
     selectedId.value = undefined
     if (spec.value) void run()
   })
+
+  // ---------------- 欄位查詢（手動融合 / 欄位模式用） ----------------
+
+  const columnCache = ref<Record<string, string[]>>({})
+
+  /** 取得資料表（dataset 或衍生表）在 DuckDB 中的實際欄位。 */
+  async function columnsOf(table: string, views = spec.value?.views ?? []): Promise<string[]> {
+    if (!spec.value) return []
+    const key = table + '|' + JSON.stringify(views.find(v => v.name === table)?.sql ?? '')
+    if (columnCache.value[key]) return columnCache.value[key]
+    const r = await api.query(spec.value.datasets, `SELECT * FROM "${table.replace(/"/g, '""')}" LIMIT 0`, params.value, views)
+    if (r.result.error) throw new Error(r.result.error)
+    const cols = r.result.columns.map(c => c.name)
+    columnCache.value = { ...columnCache.value, [key]: cols }
+    return cols
+  }
+
+  /** 每個 dataset 的實際欄位（下拉選單用） */
+  const datasetFields = ref<Record<string, string[]>>({})
+  const fieldsLoading = ref(false)
+
+  async function loadDatasetFields(force = false) {
+    if (!spec.value) return
+    const names = spec.value.datasets.map(d => d.name).filter(n => force || !datasetFields.value[n])
+    if (!names.length) return
+    fieldsLoading.value = true
+    try {
+      const results = await Promise.allSettled(names.map(async n => [n, await columnsOf(n, [])] as const))
+      const next = { ...datasetFields.value }
+      for (const r of results) if (r.status === 'fulfilled') next[r.value[0]] = r.value[1]
+      datasetFields.value = next
+    } finally {
+      fieldsLoading.value = false
+    }
+  }
+
+  /** 欄位的相異值（篩選條件的下拉清單用），取自未篩選的原始資料 */
+  async function distinctValues(field: string, limit = 500): Promise<Scalar[]> {
+    if (!spec.value) return []
+    const dot = field.indexOf('.')
+    if (dot <= 0) return []
+    const table = field.slice(0, dot)
+    const col = '"' + field.slice(dot + 1).replace(/"/g, '""') + '"'
+    const r = await api.query(spec.value.datasets,
+      `SELECT DISTINCT ${col} AS v FROM "${table.replace(/"/g, '""')}" WHERE ${col} IS NOT NULL ORDER BY 1 LIMIT ${limit}`, params.value)
+    if (r.result.error) throw new Error(r.result.error)
+    return r.result.rows.map(row => row.v)
+  }
+
+  function columnsReset() {
+    columnCache.value = {}
+    datasetFields.value = {}
+  }
+
+  const tableNames = computed(() => [...(spec.value?.datasets.map(d => d.name) ?? []), ...(spec.value?.views.map(v => v.name) ?? [])])
 
   // ---------------- 篩選 ----------------
 
@@ -280,8 +345,64 @@ export const useReportStore = defineStore('report', () => {
     selectedId.value = w.id
   }
 
+  /**
+   * 存檔前補齊圖表的 X / Y：畫面上沒設定時圖表會自動挑欄位顯示，
+   * 存檔時把同樣的選擇寫進規格，讓報表之後固定以這個設定產生。
+   */
+  function fillAxes() {
+    for (const p of spec.value?.pages ?? []) {
+      for (const w of p.widgets) {
+        if (w.type === 'table' || w.type === 'slicer') continue
+        const cols = results.value[w.id]?.columns
+        if (!cols?.length) continue
+        const needsX = w.type !== 'kpi'
+        if (needsX && !w.x) w.x = cols.find(c => c.type !== 'number')?.name ?? cols[0]!.name
+        if (!w.y?.length) {
+          const nums = cols.filter(c => c.type === 'number' && c.name !== w.x).map(c => c.name)
+          const pick = nums.find(n => !/(^|_)id$/i.test(n)) ?? nums[0]
+          if (pick) w.y = [pick]
+        }
+      }
+    }
+  }
+
+  /** 找出還缺 X / Y 的視覺效果，選取它並打開設定窗格 */
+  function findIncomplete(): { title: string; fix: string[] } | undefined {
+    for (const p of spec.value?.pages ?? []) {
+      for (const w of p.widgets) {
+        if (w.type === 'table' || w.type === 'slicer') continue
+        const missing = [
+          !w.sql?.trim() && !w.query ? '資料欄位' : '',
+          w.type !== 'kpi' && !w.x ? 'X 軸（類別）' : '',
+          !w.y?.length ? 'Y 軸（數值）' : '',
+        ].filter(Boolean)
+        if (!missing.length) continue
+        pageId.value = p.id
+        selectedId.value = w.id
+        mode.value = 'edit'
+        pane.value = 'visualizations'
+        return {
+          title: `「${w.title || w.id}」這張圖還沒設定 ${missing.join('、')}，所以還不能儲存`,
+          fix: [
+            '已經幫你選取這張圖（黃色外框），右側打開了設定窗格',
+            '在「建置視覺效果」切到「欄位模式」：X 軸選類別欄位（例如月份、區域），Y 軸按「新增值」選數值欄位',
+            '用不到的話，按圖右上角的 🗑 刪除',
+            '設定好後再按一次「儲存」',
+          ],
+        }
+      }
+    }
+    return undefined
+  }
+
   async function save(): Promise<boolean> {
     if (!spec.value) return false
+    fillAxes()
+    const incomplete = findIncomplete()
+    if (incomplete) {
+      app.notify('error', '儲存失敗：' + incomplete.title, 20000, incomplete)
+      return false
+    }
     try {
       const saved = await api.saveReport(spec.value)
       savedJson.value = JSON.stringify(saved)
@@ -302,9 +423,9 @@ export const useReportStore = defineStore('report', () => {
   }
 
   return {
-    spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
+    showAddData, pendingPrompt, spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
     params, slicers, crossFilter, runtimeFilters, result, results, running, runError,
-    open, load, run, toggleCrossFilter, setSlicer, clearFilters,
+    columnsOf, columnsReset, tableNames, datasetFields, fieldsLoading, loadDatasetFields, distinctValues, open, load, run, toggleCrossFilter, setSlicer, clearFilters,
     addWidget, changeType, removeWidget, duplicateWidget, moveWidget, addPage, removePage, pin, save, close,
   }
 })

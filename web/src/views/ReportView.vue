@@ -4,12 +4,13 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import Icon from '@/components/common/Icon.vue'
 import ReportCanvas from '@/components/report/ReportCanvas.vue'
 import PageTabs from '@/components/report/PageTabs.vue'
-import FiltersPane from '@/components/panes/FiltersPane.vue'
+import FilterBar from '@/components/report/FilterBar.vue'
 import VisualizationsPane from '@/components/panes/VisualizationsPane.vue'
 import DataPane from '@/components/panes/DataPane.vue'
 import CopilotPane from '@/components/copilot/CopilotPane.vue'
 import Modal from '@/components/common/Modal.vue'
 import PublishDialog from '@/components/report/PublishDialog.vue'
+import DataSourceWizard from '@/components/report/DataSourceWizard.vue'
 import { useReportStore, blankReport, type RightPane } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/api/client'
@@ -27,13 +28,16 @@ const saveAs = ref(false)
 const saveId = ref('')
 const loadError = ref<string>()
 const showPublish = ref(false)
+const showWizard = ref(false)
 
 async function init(id: string) {
   loadError.value = undefined
   if (report.spec?.id === id && (report.isNew || route.query.draft)) return // AI 草稿已在 store 中
   if (id === 'new') {
+    // 建立報表第一步：先從既有的 MCP 資料來源選資料集
     report.load(blankReport(), true)
-    report.pane = 'copilot'
+    report.pane = 'data'
+    showWizard.value = true
     return
   }
   try {
@@ -134,7 +138,7 @@ const insertTypes: { type: WidgetType; label: string }[] = [
             <span class="group-label">插入</span>
           </div>
           <div class="group">
-            <button class="rb big" @click="togglePane('data')"><Icon name="database" :size="22" /><span>取得資料</span></button>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showAddData = true"><Icon name="database" :size="22" /><span>取得資料</span></button>
             <button class="rb big" @click="router.push({ name: 'model' })"><Icon name="model" :size="22" /><span>管理關聯</span></button>
             <span class="group-label">資料 / 模型</span>
           </div>
@@ -177,18 +181,16 @@ const insertTypes: { type: WidgetType; label: string }[] = [
 
     <div v-else-if="report.spec" class="workspace">
       <div class="main">
+        <FilterBar v-if="report.showFilters" />
         <ReportCanvas />
         <PageTabs />
       </div>
 
-      <aside v-if="report.showFilters" class="side filters"><FiltersPane /></aside>
-      <aside v-else class="collapsed" title="展開篩選" @click="report.showFilters = true"><Icon name="filter" /><span>篩選</span></aside>
 
       <aside v-if="report.pane" class="side" :class="{ wide: report.pane === 'copilot' }">
         <VisualizationsPane v-if="report.pane === 'visualizations'" />
         <DataPane v-else-if="report.pane === 'data'" />
-        <CopilotPane v-else-if="report.pane === 'copilot'" />
-        <FiltersPane v-else />
+        <CopilotPane v-else />
       </aside>
       <div class="rail-right">
         <button :class="{ on: report.pane === 'visualizations' }" title="視覺效果" @click="togglePane('visualizations')"><Icon name="viz" /></button>
@@ -206,6 +208,9 @@ const insertTypes: { type: WidgetType; label: string }[] = [
         <button class="btn primary" :disabled="report.mode === 'read'" @click="applyJson">套用</button>
       </template>
     </Modal>
+
+    <DataSourceWizard v-if="showWizard && report.spec" mode="create" @close="showWizard = false" @done="showWizard = false" />
+    <DataSourceWizard v-if="report.showAddData && report.spec" mode="add" @close="report.showAddData = false" @done="report.showAddData = false" />
 
     <PublishDialog v-if="showPublish && report.spec" :id="report.spec.id" :can-publish="!report.dirty && !report.isNew" @close="showPublish = false" />
 

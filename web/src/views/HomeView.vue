@@ -4,33 +4,24 @@ import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import { useAppStore } from '@/stores/app'
 import { useReportStore } from '@/stores/report'
-import { api, errorMessage } from '@/api/client'
+import { useAuthStore } from '@/stores/auth'
+import { api } from '@/api/client'
 import { kindIcon, kindLabel } from '@/utils/catalog'
 import { timeAgo } from '@/utils/format'
 
 const app = useAppStore()
 const report = useReportStore()
 const router = useRouter()
+const auth = useAuthStore()
 const prompt = ref('')
-const busy = ref(false)
-const error = ref<string>()
 
-onMounted(() => { void app.loadReports(); void app.loadStatus() })
+onMounted(() => { if (!auth.user?.mustChangePassword) { void app.loadReports(); void app.loadStatus() } })
 
-async function generate() {
+/** 先選資料來源：帶著需求進入「選擇資料集」精靈，選完後 Copilot 只用選定的資料集組報表 */
+function generate() {
   if (!prompt.value.trim()) return
-  busy.value = true
-  error.value = undefined
-  try {
-    const r = await api.generateReport(prompt.value)
-    report.load(r.spec, true)
-    if (r.warnings.length) app.notify('info', 'AI 產生的報表仍有問題需要修正：\n' + r.warnings.join('\n'), 10000)
-    await router.push({ name: 'report', params: { id: r.spec.id }, query: { draft: '1' } })
-  } catch (e) {
-    error.value = errorMessage(e)
-  } finally {
-    busy.value = false
-  }
+  report.pendingPrompt = prompt.value.trim()
+  void router.push({ name: 'report', params: { id: 'new' } })
 }
 
 async function remove(id: string, title: string) {
@@ -53,29 +44,35 @@ async function remove(id: string, title: string) {
     <section class="create">
       <div class="ai-card">
         <div class="ai-head"><Icon name="sparkle" :size="20" /> 用 Copilot 建立報表</div>
-        <textarea v-model="prompt" rows="3" :disabled="busy || !app.status?.llm.configured"
+        <div class="muted small">先描述需求，下一步挑選要用的 MCP 資料集，Copilot 只會用你選的資料組報表。</div>
+        <textarea v-model="prompt" rows="3" :disabled="!app.status?.llm.configured"
                   placeholder="例如：整合 BigQuery 訂單與 Tableau 的客戶資料，做一份各區域、各客群的營收與毛利分析，可以選日期區間"
                   @keydown.meta.enter="generate" @keydown.ctrl.enter="generate" />
         <div class="row">
-          <button class="btn primary" :disabled="busy || !prompt.trim() || !app.status?.llm.configured" @click="generate">
-            <span v-if="busy" class="spinner sm light" /> {{ busy ? '設計並試跑中…' : '產生報表' }}
+          <button class="btn primary" :disabled="!prompt.trim() || !app.status?.llm.configured" @click="generate">
+            下一步：選擇資料來源 <Icon name="right" :size="12" />
           </button>
           <span v-if="!app.status?.llm.configured" class="muted small">
-            需要先在 <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'ai' } })">設定</a> 選擇 AI 模型
+            <template v-if="auth.isAdmin">需要先在 <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'ai' } })">設定</a> 選擇 AI 模型</template>
+            <template v-else>AI 模型尚未設定，請聯絡系統管理員</template>
           </span>
         </div>
-        <div v-if="error" class="error small">{{ error }}</div>
       </div>
 
       <button class="tile" @click="router.push({ name: 'report', params: { id: 'new' } })">
         <Icon name="report" :size="28" />
-        <b>空白報表</b>
-        <span>從畫布開始，自己挑資料與視覺效果</span>
+        <b>建立報表</b>
+        <span>先從既有的 MCP 資料來源挑選資料集，再手動或用 Copilot 組合報表</span>
       </button>
-      <button class="tile" @click="router.push({ name: 'settings', query: { tab: 'sources' } })">
+      <button v-if="auth.isAdmin" class="tile" @click="router.push({ name: 'settings', query: { tab: 'sources' } })">
         <Icon name="plug" :size="28" />
         <b>連接資料來源</b>
-        <span>新增 Google Toolbox、Tableau 或其他 MCP server</span>
+        <span>新增 Google Toolbox、Tableau 或其他 MCP server（管理員）</span>
+      </button>
+      <button v-else class="tile" @click="router.push({ name: 'data' })">
+        <Icon name="data" :size="28" />
+        <b>探索資料</b>
+        <span>瀏覽系統管理員已設定好的 MCP 資料集，先預覽內容再做報表</span>
       </button>
     </section>
 
@@ -110,7 +107,8 @@ async function remove(id: string, title: string) {
           </div>
           <span class="pill" :class="s.enabled ? 'ok' : 'off'">{{ s.enabled ? '啟用' : '停用' }}</span>
         </div>
-        <button class="btn sm" @click="router.push({ name: 'settings', query: { tab: 'sources' } })"><Icon name="plus" :size="12" /> 新增資料來源</button>
+        <button v-if="auth.isAdmin" class="btn sm" @click="router.push({ name: 'settings', query: { tab: 'sources' } })"><Icon name="plus" :size="12" /> 新增資料來源</button>
+        <p v-else class="muted small">資料來源連線由系統管理員設定。需要新的資料請聯絡管理員。</p>
 
         <h2 class="mt">AI 模型</h2>
         <div class="source">

@@ -23,10 +23,30 @@ Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP 
 
 ```bash
 cp .env.example .env    # 填入 ANTHROPIC_API_KEY 或 Azure OpenAI（也可以之後在設定頁填）
-bash dev.sh             # macOS / Linux；Windows 用 ./dev.ps1
+bash dev.sh             # 啟動（macOS / Linux；Windows 用 ./dev.ps1）
+bash restart.sh         # 先停止舊的程序再啟動
+bash stop.sh            # 停止
 ```
 
-開啟 http://localhost:5173 ，範例報表「銷售總覽」會直接顯示。
+開啟 http://localhost:5173 ，用預設管理員帳號登入：
+
+| 帳號 | 預設密碼 |
+|---|---|
+| `admin` | `FusionBI@admin` |
+
+**第一次登入會要求立刻修改密碼**（改完之前其他功能都無法使用，後端也會擋）。預設帳密只在第一次啟動、還沒有任何帳號時建立；想換成別的預設值，可在 `.env` 設定 `FUSIONBI_ADMIN_USERNAME` / `FUSIONBI_ADMIN_PASSWORD`。
+
+### 帳號與角色
+
+| 角色 | 可以做什麼 |
+|---|---|
+| **系統管理員** | 設定 MCP 資料來源連線、AI 模型與金鑰、新增 / 停用員工帳號、重設密碼，以及一般員工能做的所有事 |
+| **一般員工** | 從管理員設定好的連線挑資料集、建立 / 編輯 / 發佈報表、使用 Copilot、編輯資料模型；看不到連線網址、參數與金鑰，也進不了設定頁 |
+
+- 管理員在「設定 → 使用者」新增員工帳號（可自動產生初始密碼），員工第一次登入時會被要求改成自己的密碼；之後也可以從右上角選單「修改密碼」。
+- 帳號存在 `data/users.json`（只存 PBKDF2 雜湊，已列入 .gitignore）。停用帳號、調整角色或重設密碼會立即讓對方的登入失效。
+- 連續登入失敗 5 次會鎖定 5 分鐘。系統至少會保留一位啟用中的管理員。
+- 忘記管理員密碼：停止服務後刪除 `data/users.json`，重新啟動會重新建立預設管理員 `admin` / `FusionBI@admin`（報表與設定不受影響）。
 
 ### 預設的範例資料來源（demo 用）
 
@@ -39,6 +59,22 @@ bash dev.sh             # macOS / Linux；Windows 用 ./dev.ps1
 | **CoinGecko 加密貨幣行情** | 公開遠端 MCP（HTTP，免金鑰） | `https://mcp.api.coingecko.com/mcp`，需網路，有共用速率限制 |
 
 範例報表把 Toolbox 的訂單、產品和模擬 Tableau 的客戶在 DuckDB 中 JOIN，點選圖表或交叉分析篩選器會連動篩選。
+
+另外兩個預設來源：
+
+| 資料來源 | 說明 |
+|---|---|
+| **政府開放資料（本機 CSV / JSON 資料夾）** | 把 [政府資料開放平臺](https://data.gov.tw/) 下載的 CSV 放進 `data/opendata/`，每個檔案就是一個資料集 |
+| **美國政府公開資料 MCP**（預設停用） | `https://mcp.us-public-data.org/mcp`，免金鑰的託管 MCP，到設定頁啟用即可 |
+
+### 手動融合（不需要 AI）
+
+AI 只是輔助，所有融合都能手動完成：
+
+- **模型關聯**：「模型」頁用下拉選單把不同來源的欄位連起來；篩選會沿關聯傳遞。
+- **合併資料表**：報表「資料」窗格 →「合併」：選左右兩張表、JOIN 方式（內部 / 左外部 / 右外部 / 完整外部 / 上下附加）、對應鍵與輸出欄位，產生一張新的資料表（DuckDB VIEW），可預覽。
+- **欄位模式視覺效果**：「視覺效果」窗格選「欄位模式」：選資料表、類別（可依日/月/季/年分組）、值與彙總方式（加總 / 平均 / 計數 / 相異計數 / 最小 / 最大）、排序與前 N 筆，自動產生 SQL。
+- 進階使用者可切到「SQL 模式」直接寫 DuckDB SQL。
 
 ### 練習 Tableau MCP
 
@@ -135,7 +171,8 @@ FusionBI.sln
 - **SQL 沙箱**：視覺效果 SQL 只允許單一 SELECT / WITH，並在關閉外部存取、鎖定設定的記憶體內 DuckDB 執行，碰不到檔案系統、網路或原始資料庫。
 - **最小權限**：真正存取資料庫的只有 tools.yaml 中預先定義的 tool（建議 Toolbox 用唯讀帳號）；Tableau 用 `INCLUDE_TOOLS` 只開放讀取 tool。
 - **資料量上限**：每次 tool 呼叫的列數上限、每個視覺效果的列數上限可在設定調整。
-- 目前沒有登入機制；部署到多人環境前請放在反向代理 / SSO 之後，或加上 ASP.NET Core Authentication。
+- **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。之後若要接公司 SSO（Microsoft Entra ID / Google），可在 `Program.cs` 加上 OpenID Connect。
+- 一般員工可以呼叫管理員設定好的連線上的任何 tool；若某個 MCP server 含有會寫入資料的 tool，請在 MCP 端（例如 tools.yaml、Tableau `INCLUDE_TOOLS`）只開放唯讀 tool。
 
 ## 開發
 
@@ -145,15 +182,26 @@ dotnet test FusionBI.sln
 cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwroot
 ```
 
-部署：`docker compose up -d --build`，開 http://localhost:8080 。資料保存在 `fusionbi-data` volume。
+## 部署
+
+前端與後端**同一個站台**部署：ASP.NET Core 同時提供 API 與前端畫面（同網域，登入 cookie 直接可用、不需要 CORS）。
+同一份部署包可以放在站台根目錄或 IIS 虛擬目錄（例如 `/FusionBI/`），不用重新建置。
+
+- **IIS（Windows Server）**：`bash publish-iis.sh`（Mac）或 `.\publish-iis.ps1`（Windows）產生 `publish/FusionBI-iis.zip`，完整步驟見 [docs/iis-deploy.md](docs/iis-deploy.md)。
+- **Docker**：`docker compose up -d --build`，開 http://localhost:8080 。資料保存在 `fusionbi-data` volume。
+
+正式環境的資料資料夾預設是 `C:\FusionBI\data`（`appsettings.Production.json`），放在站台資料夾以外，部署新版本不會覆蓋報表、設定與帳號。第一次啟動時資料夾若是空的，會自動放入範例資料。
 
 ## API
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| GET | `/healthz` | 健康檢查 |
+| GET | `/healthz` | 健康檢查（不需登入） |
+| GET / POST | `/api/auth/me`、`/api/auth/login`、`/api/auth/logout`、`/api/auth/setup` | 登入狀態、登入登出、第一次建立管理員 |
+| POST | `/api/auth/password` | 修改自己的密碼 |
+| GET / POST / PUT / DELETE | `/api/users/…` | 使用者管理（管理員） |
 | GET | `/api/status` | 版本、AI 模型、資料來源 |
-| GET | `/api/settings/` | 設定（機密已遮罩） |
+| GET | `/api/settings/` | 設定（機密已遮罩，管理員） |
 | PUT / POST | `/api/settings/llm`、`/api/settings/llm/test` | 儲存 / 測試 AI 模型 |
 | POST / PUT / DELETE | `/api/sources/…` | 資料來源 CRUD；`POST /api/sources/test` 測試連線；`POST /api/sources/preview` 預覽資料 |
 | GET | `/api/catalog?refresh=` | 所有資料來源的資料集與欄位 |
