@@ -28,6 +28,8 @@ bash restart.sh         # 先停止舊的程序再啟動
 bash stop.sh            # 停止
 ```
 
+Windows 可雙擊 `restart.bat`，停止本專案的舊程序並重新啟動前後端。若連接埠被其他程式佔用，請先手動處理。
+
 開啟 http://localhost:5173 ，用預設管理員帳號登入：
 
 | 帳號 | 預設密碼 |

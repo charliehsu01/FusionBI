@@ -6,8 +6,54 @@ using FusionBI.Domain.Sources;
 using FusionBI.Infrastructure.Connectors;
 using FusionBI.Infrastructure.Fusion;
 using FusionBI.Infrastructure.Llm;
+using FusionBI.Infrastructure.Mcp;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FusionBI.UnitTests;
+
+public class StdioTransportTests
+{
+    [Theory]
+    [InlineData("npx.cmd")]
+    [InlineData("npm.cmd")]
+    public async Task Windows_batch_commands_resolve_against_path_instead_of_working_directory(string command)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var root = Path.Combine(Path.GetTempPath(), $"FusionBI test {Guid.NewGuid():N}");
+        var bin = Path.Combine(root, "bin");
+        var work = Path.Combine(root, "work");
+        Directory.CreateDirectory(bin);
+        Directory.CreateDirectory(work);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(bin, "marker.txt"), "test");
+            await File.WriteAllTextAsync(Path.Combine(bin, command),
+                "@echo off\r\nif not exist \"%~dp0marker.txt\" exit /b 42\r\nset /p input=\r\necho {\"id\":1,\"result\":{\"ok\":true}}\r\n");
+            await using var transport = new StdioTransport(command, [], new Dictionary<string, string>
+            {
+                ["PATH"] = bin,
+            }, work, NullLogger.Instance);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var result = await transport.RequestAsync(new JsonObject { ["id"] = 1 }, timeout.Token);
+            Assert.True(result["result"]!["ok"]!.GetValue<bool>());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Windows_batch_command_reports_missing_path()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var error = Assert.Throws<McpException>(() => new StdioTransport("npx.cmd", [],
+            new Dictionary<string, string> { ["PATH"] = "" }, Path.GetTempPath(), NullLogger.Instance));
+        Assert.Contains("PATH", error.Message);
+    }
+}
 
 public class RowParserTests
 {

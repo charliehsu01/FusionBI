@@ -1,4 +1,4 @@
-# 產生 IIS 部署包（在 Windows 上執行）：前端建置 → 後端發佈 → 壓縮成 zip
+﻿# 產生 IIS 部署包（在 Windows 上執行）：前端建置 → 後端發佈 → 壓縮成 zip
 # 用法：powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1
 # 加上 -Deploy "D:\FusionBI" 會直接部署到站台資料夾（先停站台、複製、再啟動）
 param(

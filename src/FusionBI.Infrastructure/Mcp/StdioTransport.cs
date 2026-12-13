@@ -38,6 +38,15 @@ public sealed class StdioTransport : IMcpTransport
         foreach (var a in args) psi.ArgumentList.Add(a);
         foreach (var (k, v) in env) psi.Environment[k] = v;
 
+        if (OperatingSystem.IsWindows() && command is "npx.cmd" or "npm.cmd")
+        {
+            var path = psi.Environment["PATH"] ?? "";
+            psi.FileName = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .Select(directory => Path.GetFullPath(Path.Combine(directory.Trim().Trim('"'), command)))
+                .FirstOrDefault(File.Exists)
+                ?? throw new McpException($"無法啟動「{command}」：在 PATH 中找不到該檔案。請確認已安裝 Node.js 並設定 PATH。");
+        }
+
         try
         {
             _process = Process.Start(psi) ?? throw new McpException($"無法啟動「{command}」。");
