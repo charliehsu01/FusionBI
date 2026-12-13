@@ -23,8 +23,9 @@ FusionBI 用 **單一站台** 部署：ASP.NET Core 後端同時提供 API（`/a
 2. **ASP.NET Core Hosting Bundle**：到 https://dotnet.microsoft.com/download/dotnet/10.0 下載「Hosting Bundle」安裝（內含 .NET 執行階段與 IIS 的 ASP.NET Core Module）。安裝後執行 `iisreset`。
 3. **Node.js（LTS）**：只有在使用 stdio 類型的 MCP（例如範例的 Google Toolbox、Tableau MCP 用 `npx` 啟動）時需要。安裝時勾選加入 PATH。
    伺服器需要能連到 npm registry（第一次會下載 MCP 套件），或事先在伺服器上執行一次 `npx -y @toolbox-sdk/server@1.20.0 --version` 預先下載。
-4. **資料資料夾**：建立 `C:\FusionBI\data`（報表、設定、帳號都存在這裡，**放在站台資料夾以外**，部署新版本時才不會被覆蓋）。
-   要放別的位置：修改站台裡的 `appsettings.Production.json` 的 `Storage:DataDirectory`，或設定環境變數 `Storage__DataDirectory`。
+4. **資料位置**：報表、設定、帳號預設存在**站台資料夾裡的 `App_Data`**（例如 `D:\FusionBI\App_Data`），第一次啟動會自動建立。
+   IIS 預設禁止從網址存取 `App_Data`，所以不會被下載。
+   想改到別的位置（例如獨立的資料磁碟），修改 `appsettings.Production.json` 的 `Storage:DataDirectory`（可填絕對路徑），或設定環境變數 `Storage__DataDirectory`。
 
 ## 二、產生部署包
 
@@ -44,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1
 
 ## 三、建立 IIS 站台
 
-1. 把 zip 解壓到例如 `C:\inetpub\FusionBI`。
+1. 把 zip 解壓到例如 `D:\FusionBI`（`web.config` 和 `FusionBI.Api.dll` 要在這一層）。
 2. IIS 管理員 →「應用程式集區」→ 新增：
    - 名稱：`FusionBI`
    - **.NET CLR 版本：沒有受控碼（No Managed Code）**
@@ -52,19 +53,20 @@ powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1
      - 「載入使用者設定檔」：**True**（npx 需要使用者設定檔來快取套件）
      - 「啟動模式」：AlwaysRunning、「閒置逾時」：0（選用，避免第一次開啟很慢、常駐看板中斷）
 3. 二選一：
-   - **獨立站台**：「站台」→ 新增網站，實體路徑 `C:\inetpub\FusionBI`，應用程式集區選 `FusionBI`，設定繫結（建議 HTTPS）。
+   - **獨立站台**：「站台」→ 新增網站，實體路徑 `D:\FusionBI`，應用程式集區選 `FusionBI`，設定繫結（建議 HTTPS）。
    - **掛在既有站台底下**：在既有站台按右鍵 →「新增應用程式」，別名 `FusionBI`，實體路徑同上，應用程式集區選 `FusionBI`。網址就會是 `https://既有站台/FusionBI/`。
-4. **權限**：讓應用程式集區身分可以讀寫資料資料夾（以系統管理員開 PowerShell）：
+4. **權限**：讓應用程式集區身分可以讀寫 `App_Data`（以系統管理員開 PowerShell）：
 
    ```powershell
-   icacls "C:\FusionBI\data" /grant "IIS AppPool\FusionBI:(OI)(CI)M"
+   New-Item -ItemType Directory -Force "D:\FusionBI\App_Data" | Out-Null
+   icacls "D:\FusionBI\App_Data" /grant "IIS AppPool\FusionBI:(OI)(CI)M"
    ```
 
 ## 四、機密設定（API 金鑰）
 
 二選一：
 
-- **`.env` 檔（最簡單）**：在站台資料夾 `C:\inetpub\FusionBI\.env` 放金鑰，格式和開發時一樣：
+- **`.env` 檔（最簡單）**：在站台資料夾 `D:\FusionBI\.env` 放金鑰，格式和開發時一樣：
 
   ```
   ANTHROPIC_API_KEY=sk-ant-...
@@ -85,30 +87,33 @@ powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1
 
 1. 瀏覽 `https://你的站台/`（或 `/FusionBI/`）。
 2. 第一次啟動會自動：
-   - 把範例資料複製到 `C:\FusionBI\data`（資料夾是空的才會複製）
+   - 把範例資料複製到 `App_Data`（資料夾是空的才會複製）
    - 建立預設管理員 `admin` / `FusionBI@admin`，**第一次登入必須修改密碼**
 3. 用管理員登入 →「設定 → 資料來源」設定正式的 MCP 連線、「設定 → AI 模型」、「設定 → 使用者」新增員工帳號。
 
 ## 六、更新版本
 
-在 Windows 伺服器上直接部署（會先放 `app_offline.htm` 讓 IIS 釋放檔案，再覆蓋，保留 `.env` 與 logs）：
+在 Windows 伺服器上直接部署（會先放 `app_offline.htm` 讓 IIS 釋放檔案，再覆蓋，保留 `.env`、logs 與 `App_Data`）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1 -Deploy "C:\inetpub\FusionBI"
+powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1 -Deploy "D:\FusionBI"
 ```
 
-或手動：在站台資料夾放一個 `app_offline.htm` → 解壓新版 zip 覆蓋（不要刪 `.env`）→ 刪掉 `app_offline.htm`。
-資料在 `C:\FusionBI\data`，不受影響。
+或手動：在站台資料夾放一個 `app_offline.htm` → 解壓新版 zip **覆蓋**（不要先刪除站台資料夾，也不要刪 `.env`、`App_Data`）→ 刪掉 `app_offline.htm`。
+部署包裡沒有 `App_Data`，覆蓋時不會動到資料。
+
+> ⚠️ 資料和程式在同一個資料夾：**不要整個刪掉站台資料夾重裝**；用 Web Deploy 時不要勾「刪除目的地的其他檔案」。
+> 備份：定期複製 `D:\FusionBI\App_Data`（含 `keys`，少了它已儲存的金鑰會無法解密）。
 
 ## 七、疑難排解
 
 | 狀況 | 原因與處理 |
 |---|---|
 | HTTP 500.19 | 沒裝 Hosting Bundle，或裝完沒有 `iisreset` |
-| HTTP 500.30 / 500.31 | 程式啟動失敗：把 `web.config` 的 `stdoutLogEnabled` 改成 `true`，看 `logs\stdout_*.log`；常見是資料資料夾沒有寫入權限 |
+| HTTP 500.30 / 500.31 | 程式啟動失敗：把 `web.config` 的 `stdoutLogEnabled` 改成 `true`，看 `logs\stdout_*.log`；常見是 `App_Data` 沒有寫入權限 |
 | 存檔、刪除報表回 405 | WebDAV 攔截 PUT / DELETE；部署包的 `web.config` 已移除 WebDAV，若被改過請加回 `<remove name="WebDAVModule" />` |
 | stdio MCP 連不上（找不到 npx） | 伺服器沒裝 Node.js，或裝完沒有重啟 IIS（PATH 沒更新），或應用程式集區沒有「載入使用者設定檔」 |
-| 登入後馬上被登出 | 多台伺服器負載平衡時，各台的 `C:\FusionBI\data\keys` 必須共用（放在共用資料夾） |
+| 登入後馬上被登出 | 多台伺服器負載平衡時，資料資料夾（含 `keys`）必須共用：把 `Storage:DataDirectory` 指到共用位置 |
 | 掛在虛擬目錄時畫面空白 | 確認是用「新增應用程式」（不是「新增虛擬目錄」），而且應用程式集區是 `FusionBI` |
 
 ## 其他部署方式

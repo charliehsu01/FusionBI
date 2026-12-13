@@ -19,6 +19,18 @@ public sealed class GeneralSettings
     public int MaxRowsPerDataset { get; set; } = 500_000;
     /// <summary>Q&A agent 最多呼叫幾次工具。</summary>
     public int MaxAgentSteps { get; set; } = 10;
+
+    /// <summary>
+    /// 開放登入：輸入任何新帳號與密碼都能直接登入，第一次登入時自動建立「一般員工」帳號（之後要用同一組密碼）。
+    /// 已存在的帳號仍需正確密碼。管理員可在「設定 → 使用者」關閉。
+    /// </summary>
+    public bool OpenLogin { get; set; } = true;
+
+    /// <summary>
+    /// Demo 模式：登入頁顯示預設管理員帳號（只在預設密碼仍有效時顯示），且不強制修改預設 / 初始密碼。
+    /// 正式上線請關閉。
+    /// </summary>
+    public bool DemoMode { get; set; } = true;
 }
 
 public sealed class LlmSettings

@@ -5,13 +5,14 @@ import Modal from '@/components/common/Modal.vue'
 import { api, errorMessage } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
-import type { UserInfo, UserRole } from '@/api/types'
+import type { GeneralSettings, UserInfo, UserRole } from '@/api/types'
 
 /** 管理員：新增員工帳號、調整角色、停用、重設密碼。 */
 const app = useAppStore()
 const auth = useAuthStore()
 const users = ref<UserInfo[]>([])
 const loading = ref(false)
+const general = ref<GeneralSettings>()
 
 const creating = ref(false)
 const form = ref({ username: '', displayName: '', password: '', role: 'member' as UserRole })
@@ -24,13 +25,29 @@ onMounted(load)
 async function load() {
   loading.value = true
   try {
-    users.value = await api.users()
+    ;[users.value, general.value] = await Promise.all([api.users(), api.settings().then(s => s.general)])
   } catch (e) {
     app.notify('error', errorMessage(e))
   } finally {
     loading.value = false
   }
 }
+
+async function saveGeneral(change: Partial<GeneralSettings>, message: string) {
+  if (!general.value) return
+  try {
+    general.value = await api.saveGeneral({ ...general.value, ...change })
+    if (change.openLogin !== undefined) auth.openLogin = change.openLogin
+    app.notify('success', message, 6000)
+  } catch (e) {
+    app.notify('error', errorMessage(e))
+  }
+}
+
+const toggleOpenLogin = (on: boolean) => saveGeneral({ openLogin: on },
+  on ? '已開放登入：新帳號第一次登入會自動建立成一般員工。' : '已關閉開放登入：只有管理員建立的帳號可以登入。')
+const toggleDemo = (on: boolean) => saveGeneral({ demoMode: on },
+  on ? '已開啟 Demo 模式：登入頁會顯示預設管理員帳號。' : '已關閉 Demo 模式：登入頁不再顯示帳號，預設 / 初始密碼需要修改。')
 
 function openCreate() {
   form.value = { username: '', displayName: '', password: '', role: 'member' }
@@ -104,6 +121,24 @@ const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString('zh-TW', { da
       <button class="btn primary" @click="openCreate"><Icon name="plus" /> 新增使用者</button>
     </div>
 
+    <label v-if="general" class="open" :class="{ on: general.openLogin }">
+      <input type="checkbox" :checked="general.openLogin" @change="e => toggleOpenLogin((e.target as HTMLInputElement).checked)" />
+      <div>
+        <b>開放登入</b>
+        <span v-if="general.openLogin">目前開啟：任何人輸入新的帳號和密碼都能登入，第一次登入時自動建立成「一般員工」。適合試用與內部 demo；正式上線建議關閉，改由管理員建立帳號。</span>
+        <span v-else>目前關閉：只有管理員在下方建立的帳號可以登入。</span>
+      </div>
+    </label>
+
+    <label v-if="general" class="open" :class="{ on: general.demoMode }">
+      <input type="checkbox" :checked="general.demoMode" @change="e => toggleDemo((e.target as HTMLInputElement).checked)" />
+      <div>
+        <b>Demo 模式</b>
+        <span v-if="general.demoMode">目前開啟：登入頁會顯示預設管理員帳號（admin 的密碼還是預設值時才顯示），也不會強制修改預設 / 初始密碼。正式上線請關閉。</span>
+        <span v-else>目前關閉：登入頁不顯示帳號；使用預設或管理員給的初始密碼登入時，必須先修改密碼。</span>
+      </div>
+    </label>
+
     <div v-if="loading" class="muted small"><span class="spinner sm" /> 讀取中…</div>
     <table v-else class="list">
       <thead><tr><th>帳號</th><th>顯示名稱</th><th>角色</th><th>狀態</th><th>最後登入</th><th /></tr></thead>
@@ -169,6 +204,11 @@ const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString('zh-TW', { da
 <style scoped>
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
 .head p { max-width: 640px; line-height: 1.6; }
+.open { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--line); background: #fff; font-size: 13px; line-height: 1.6; cursor: pointer; }
+.open.on { border-color: #F2C811; background: #FFFBEA; }
+.open input { margin-top: 4px; }
+.open div { display: flex; flex-direction: column; }
+.open span { color: var(--fg-2); font-size: 12px; }
 .list { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); font-size: 13px; }
 .list th { text-align: left; font-weight: 600; font-size: 12px; color: var(--fg-2); padding: 8px 10px; border-bottom: 1px solid var(--line); background: #FAF9F8; }
 .list td { padding: 8px 10px; border-bottom: 1px solid #F3F2F1; vertical-align: middle; }

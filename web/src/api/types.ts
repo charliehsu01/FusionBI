@@ -272,6 +272,10 @@ export interface GeneralSettings {
   maxRowsPerVisual: number
   maxRowsPerDataset: number
   maxAgentSteps: number
+  /** 開放登入：新帳號第一次登入自動建立成一般員工 */
+  openLogin: boolean
+  /** Demo 模式：登入頁顯示預設管理員帳號、不強制修改初始密碼 */
+  demoMode: boolean
 }
 
 export interface AppSettings {

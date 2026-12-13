@@ -33,3 +33,6 @@ web/dist/
 
 # IIS 部署包
 publish/
+
+# 正式環境資料（本機若以 Production 模式執行會產生）
+App_Data/

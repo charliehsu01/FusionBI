@@ -7,6 +7,10 @@ import type { UserInfo } from '@/api/types'
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<UserInfo | null>(null)
   const needsSetup = ref(false)
+  /** 開放登入：新帳號第一次登入自動建立 */
+  const openLogin = ref(false)
+  /** Demo 模式：登入頁顯示的預設管理員帳號（預設密碼改過就不會有） */
+  const demoAccount = ref<{ username: string; password: string } | null>(null)
   const loaded = ref(false)
   /** 後端問題：down = 連不上；outdated = 舊版後端（沒有登入 API） */
   const backendIssue = ref<'down' | 'outdated'>()
@@ -30,6 +34,8 @@ export const useAuthStore = defineStore('auth', () => {
         backendIssue.value = undefined
         user.value = r.user ?? null
         needsSetup.value = r.needsSetup
+        openLogin.value = !!r.openLogin
+        demoAccount.value = r.demoAccount ?? null
       })
       .catch(() => {
         // 後端沒啟動：當作未登入，登入頁會顯示連線問題
@@ -56,6 +62,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function logout() {
     await api.logout().catch(() => undefined)
     user.value = null
+    loaded.value = false // 回到登入頁時重新讀取（開放登入 / Demo 帳號可能已被管理員調整）
   }
 
   /** 後端回 401（登入過期、帳號被停用） */
@@ -63,5 +70,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
-  return { user, needsSetup, loaded, backendIssue, isAdmin, ensureLoaded, reload, login, setup, logout, expire }
+  return { user, needsSetup, openLogin, demoAccount, loaded, backendIssue, isAdmin, ensureLoaded, reload, login, setup, logout, expire }
 })

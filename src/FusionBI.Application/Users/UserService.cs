@@ -17,6 +17,9 @@ public sealed record UserInfo(string Id, string Username, string DisplayName, Us
     public static UserInfo From(AppUser u) => new(u.Id, u.Username, u.DisplayName, u.Role, u.Disabled, u.CreatedAt, u.LastLoginAt, u.MustChangePassword);
 }
 
+/// <summary>預設管理員帳密（啟動時決定，可用 FUSIONBI_ADMIN_USERNAME / FUSIONBI_ADMIN_PASSWORD 覆寫）。</summary>
+public sealed record DefaultAdmin(string Username, string Password);
+
 public sealed record LoginRequest(string Username, string Password);
 public sealed record SetupRequest(string Username, string DisplayName, string Password);
 public sealed record CreateUserRequest(string Username, string DisplayName, string Password, UserRole Role);
@@ -78,6 +81,25 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
     [GeneratedRegex(@"^[A-Za-z0-9._@\-]{3,64}$")]
     private static partial Regex UsernamePattern();
 
+    private (string Hash, bool Valid)? _demoCheck;
+
+    /// <summary>
+    /// Demo 模式登入頁用：預設管理員帳號仍存在、啟用中、而且密碼還是預設值時回傳帳密，否則回傳 null
+    /// （密碼改過就不顯示，避免顯示錯的帳密）。結果依密碼雜湊快取，不會每次都做 PBKDF2。
+    /// </summary>
+    public async Task<DefaultAdmin?> DemoAccountAsync(DefaultAdmin admin, CancellationToken ct)
+    {
+        var user = (await store.ListAsync(ct)).FirstOrDefault(u => string.Equals(u.Username, admin.Username, StringComparison.OrdinalIgnoreCase));
+        if (user is null || user.Disabled || user.Role != UserRole.Admin) return null;
+        var cached = _demoCheck;
+        if (cached is null || cached.Value.Hash != user.PasswordHash)
+        {
+            cached = (user.PasswordHash, PasswordHasher.Verify(admin.Password, user.PasswordHash));
+            _demoCheck = cached;
+        }
+        return cached.Value.Valid ? admin with { Username = user.Username } : null;
+    }
+
     public async Task<bool> NeedsSetupAsync(CancellationToken ct) => (await store.ListAsync(ct)).Count == 0;
 
     public async Task<IReadOnlyList<UserInfo>> ListAsync(CancellationToken ct) =>
@@ -86,8 +108,11 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
     public async Task<AppUser?> FindAsync(string id, CancellationToken ct) =>
         (await store.ListAsync(ct)).FirstOrDefault(u => u.Id == id);
 
-    /// <summary>驗證帳密；成功回傳使用者，失敗回傳 null 與原因。</summary>
-    public async Task<(AppUser? User, string? Error)> LoginAsync(LoginRequest req, CancellationToken ct)
+    /// <summary>
+    /// 驗證帳密；成功回傳使用者，失敗回傳 null 與原因。
+    /// openLogin = true 時，不存在的帳號會自動建立成一般員工（密碼就是這次輸入的密碼）。
+    /// </summary>
+    public async Task<(AppUser? User, string? Error)> LoginAsync(LoginRequest req, CancellationToken ct, bool openLogin = false)
     {
         var name = (req.Username ?? "").Trim();
         var now = clock.GetUtcNow();
@@ -99,6 +124,25 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
         {
             var users = (await store.ListAsync(ct)).ToList();
             var user = users.FirstOrDefault(u => string.Equals(u.Username, name, StringComparison.OrdinalIgnoreCase));
+
+            if (user is null && openLogin)
+            {
+                // 開放登入：第一次用這個帳號登入，直接建立一般員工帳號
+                AppUser created;
+                try
+                {
+                    created = NewUser(users, name, name, req.Password ?? "", UserRole.Member);
+                }
+                catch (UserRuleException e)
+                {
+                    return (null, e.Message);
+                }
+                created.LastLoginAt = now;
+                users.Add(created);
+                await store.SaveAllAsync(users, ct);
+                return (created, null);
+            }
+
             var ok = PasswordHasher.Verify(req.Password ?? "", user?.PasswordHash ?? DummyHash) && user is not null;
 
             if (!ok)

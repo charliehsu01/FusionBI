@@ -24,6 +24,10 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddHealthChecks().AddCheck<StorageHealthCheck>("storage");
 
+builder.Services.AddSingleton(new FusionBI.Application.Users.DefaultAdmin(
+    Environment.GetEnvironmentVariable("FUSIONBI_ADMIN_USERNAME") is { Length: > 0 } envUser ? envUser : "admin",
+    Environment.GetEnvironmentVariable("FUSIONBI_ADMIN_PASSWORD") is { Length: > 0 } envPass ? envPass : "FusionBI@admin"));
+
 // 登入：系統內建帳號 + Cookie。API 未登入回 401、權限不足回 403（不轉址）。
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
@@ -53,13 +57,12 @@ SpaHost.SeedDataDirectory(app.Environment.ContentRootPath,
     app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FusionBI.Infrastructure.Persistence.StorageOptions>>().Value.DataDirectory,
     app.Logger);
 
-// 第一次啟動：建立預設管理員（帳密可在 .env 用 FUSIONBI_ADMIN_USERNAME / FUSIONBI_ADMIN_PASSWORD 覆寫），
-// 第一次登入會強制修改密碼。
+// 第一次啟動：建立預設管理員（帳密可在 .env 用 FUSIONBI_ADMIN_USERNAME / FUSIONBI_ADMIN_PASSWORD 覆寫）。
+// Demo 模式關閉時，第一次登入會強制修改密碼。
 {
-    var adminUser = Environment.GetEnvironmentVariable("FUSIONBI_ADMIN_USERNAME") is { Length: > 0 } envUser ? envUser : "admin";
-    var adminPass = Environment.GetEnvironmentVariable("FUSIONBI_ADMIN_PASSWORD") is { Length: > 0 } envPass ? envPass : "FusionBI@admin";
-    if (await app.Services.GetRequiredService<FusionBI.Application.Users.UserService>().EnsureDefaultAdminAsync(adminUser, adminPass, CancellationToken.None))
-        app.Logger.LogWarning("已建立預設管理員帳號「{User}」，第一次登入時必須修改密碼。", adminUser);
+    var admin = app.Services.GetRequiredService<FusionBI.Application.Users.DefaultAdmin>();
+    if (await app.Services.GetRequiredService<FusionBI.Application.Users.UserService>().EnsureDefaultAdminAsync(admin.Username, admin.Password, CancellationToken.None))
+        app.Logger.LogWarning("已建立預設管理員帳號「{User}」。", admin.Username);
 }
 
 // 反向代理（非 IIS）掛在子路徑時可設定 PathBase，例如 "/FusionBI"；IIS 虛擬目錄會自動帶入，不需要設定

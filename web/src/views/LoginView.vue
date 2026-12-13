@@ -64,8 +64,21 @@ async function submit() {
       </template>
       <template v-else>
         <h1>登入</h1>
-        <p class="muted">使用系統管理員給你的帳號登入。</p>
+        <p v-if="auth.openLogin" class="muted">
+          輸入帳號和密碼就能登入。<b>第一次使用</b>的帳號會自動建立（之後請用同一組密碼）。
+          系統管理員請用管理員帳號登入。
+        </p>
+        <p v-else class="muted">使用系統管理員給你的帳號登入。</p>
       </template>
+
+      <div v-if="!setupMode && auth.demoAccount" class="demo">
+        <div class="demo-head"><span class="tag">DEMO</span> 系統管理員帳號</div>
+        <div class="cred">
+          <span>帳號 <code>{{ auth.demoAccount.username }}</code></span>
+          <span>密碼 <code>{{ auth.demoAccount.password }}</code></span>
+          <button type="button" class="btn sm" @click="username = auth.demoAccount!.username; password = auth.demoAccount!.password">帶入</button>
+        </div>
+      </div>
 
       <label class="field"><span>帳號</span>
         <input v-model="username" autocomplete="username" autofocus required placeholder="例如 admin 或 amy.chen" />
@@ -86,7 +99,9 @@ async function submit() {
       <button class="btn primary" type="submit" :disabled="busy || !username || !password">
         <span v-if="busy" class="spinner sm light" /> {{ setupMode ? '建立管理員並登入' : '登入' }}
       </button>
-      <p v-if="!setupMode" class="muted small foot">忘記密碼？請聯絡系統管理員重設。</p>
+      <p v-if="!setupMode" class="muted small foot">
+        {{ auth.openLogin ? '帳號：英文、數字或 . _ @ -，密碼至少 8 個字元。' : '' }}忘記密碼？請聯絡系統管理員重設。
+      </p>
     </form>
   </div>
 </template>
@@ -98,6 +113,12 @@ async function submit() {
 h1 { margin: 10px 0 0; font-size: 20px; font-weight: 600; }
 p { margin: 0 0 6px; font-size: 13px; line-height: 1.6; }
 .field input { width: 100%; box-sizing: border-box; }
+.demo { border: 1px dashed #C8A600; background: #FFFBEA; padding: 8px 12px; font-size: 13px; }
+.demo-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 4px; }
+.tag { font-size: 10px; background: #F2C811; color: #252423; padding: 1px 6px; border-radius: 3px; letter-spacing: 0.5px; }
+.cred { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cred code { background: #fff; border: 1px solid #EDEBE9; padding: 1px 6px; font-size: 12px; }
+.cred .btn { margin: 0 0 0 auto; height: auto; }
 .issue { background: #FFF4CE; color: #5C4A00; padding: 10px 12px; font-size: 13px; line-height: 1.6; }
 .issue ol { margin: 4px 0 8px; padding-left: 18px; }
 .issue code { background: rgba(0, 0, 0, 0.06); padding: 0 4px; }

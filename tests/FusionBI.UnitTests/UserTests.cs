@@ -129,6 +129,30 @@ public class UserTests
     }
 
     [Fact]
+    public async Task Open_login_creates_member_on_first_login_but_checks_existing_passwords()
+    {
+        var (svc, store) = Create();
+        await svc.EnsureDefaultAdminAsync("admin", "FusionBI@admin", default);
+
+        // 關閉時：不存在的帳號無法登入
+        Assert.Null((await svc.LoginAsync(new LoginRequest("bob", "bob-pass-1"), default, openLogin: false)).User);
+
+        // 開放時：第一次登入自動建立一般員工
+        var first = await svc.LoginAsync(new LoginRequest("bob", "bob-pass-1"), default, openLogin: true);
+        Assert.Equal(UserRole.Member, first.User!.Role);
+        Assert.False(first.User.MustChangePassword);
+        Assert.Equal(2, store.Users.Count);
+
+        // 之後要用同一組密碼；管理員帳號也不能被亂猜的密碼登入
+        Assert.Null((await svc.LoginAsync(new LoginRequest("bob", "other-pass"), default, openLogin: true)).User);
+        Assert.Null((await svc.LoginAsync(new LoginRequest("admin", "whatever1"), default, openLogin: true)).User);
+        Assert.NotNull((await svc.LoginAsync(new LoginRequest("BOB", "bob-pass-1"), default, openLogin: true)).User);
+
+        // 不合規則的帳號 / 太短的密碼仍會被擋
+        Assert.Contains("密碼", (await svc.LoginAsync(new LoginRequest("carol", "123"), default, openLogin: true)).Error);
+    }
+
+    [Fact]
     public async Task Rejects_bad_usernames_duplicates_and_short_passwords()
     {
         var (svc, _) = Create();

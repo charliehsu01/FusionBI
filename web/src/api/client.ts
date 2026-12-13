@@ -56,7 +56,7 @@ export interface RunPayload {
 }
 
 export const api = {
-  me: () => get<{ needsSetup: boolean; user?: UserInfo | null }>('/api/auth/me'),
+  me: () => get<{ needsSetup: boolean; openLogin?: boolean; demoMode?: boolean; demoAccount?: { username: string; password: string } | null; user?: UserInfo | null }>('/api/auth/me'),
   login: (username: string, password: string) => post<UserInfo>('/api/auth/login', { username, password }),
   setup: (username: string, displayName: string, password: string) => post<UserInfo>('/api/auth/setup', { username, displayName, password }),
   logout: () => post<void>('/api/auth/logout'),
