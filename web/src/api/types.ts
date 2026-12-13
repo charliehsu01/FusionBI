@@ -164,6 +164,8 @@ export interface SecretPair {
 export interface DataSourceConnection {
   id: string
   name: string
+  /** 內建範例資料來源（唯讀）：只能啟用 / 停用，不能編輯或刪除 */
+  readonly builtIn?: boolean
   kind: DataSourceKind
   transport: McpTransportKind
   enabled: boolean

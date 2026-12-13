@@ -73,7 +73,7 @@ public sealed class FileSettingsStore : ISettingsStore
             if (_cache is null)
             {
                 var stored = await JsonFile.ReadAsync<AppSettings>(_path, ct) ?? DefaultSettings();
-                _cache = Transform(stored, Unprotect);
+                _cache = Transform(Migrate(stored), Unprotect);
             }
             return JsonFile.Clone(_cache);
         }
@@ -124,18 +124,44 @@ public sealed class FileSettingsStore : ISettingsStore
     }
 
     /// <summary>
-    /// 第一次啟動的預設資料來源（方便 demo）：
-    ///   1. 真正的 Google MCP Toolbox（SQLite 範例資料庫，以 npx 用 stdio 啟動）
-    ///   2. 模擬的 Tableau CRM 客戶資料（可換成真正的 Tableau MCP 練習）
-    ///   3. 公開免金鑰的 CoinGecko MCP（需網路）
+    /// 舊版設定檔升級：移除已淘汰的線上範例來源（只移除仍是原始端點的，管理員改過的保留），
+    /// 並確保三個內建範例來源存在且維持原始設定（只保留啟用 / 停用狀態）。
     /// </summary>
-    private static AppSettings DefaultSettings() => new()
+    private static AppSettings Migrate(AppSettings settings)
     {
-        Sources =
+        settings.Sources.RemoveAll(s => BuiltInSources.Retired.TryGetValue(s.Id, out var endpoint) && s.Endpoint == endpoint);
+        var defaults = BuiltInDefaults();
+        for (var i = 0; i < defaults.Count; i++)
+        {
+            var d = defaults[i];
+            var idx = settings.Sources.FindIndex(s => s.Id == d.Id);
+            if (idx >= 0)
+            {
+                d.Enabled = settings.Sources[idx].Enabled;
+                settings.Sources[idx] = d;
+            }
+            else
+            {
+                settings.Sources.Insert(Math.Min(i, settings.Sources.Count), d);
+            }
+        }
+        return settings;
+    }
+
+    /// <summary>
+    /// 第一次啟動的預設資料來源：三個內建範例，全部在本機執行（不需網路與帳號），不能修改或刪除。
+    ///   1. 真正的 Google MCP Toolbox server（以 npx 在本機啟動，查詢本機 SQLite 範例資料庫）
+    ///   2. 模擬的 Tableau CRM 客戶資料（本機 JSON 檔）
+    ///   3. 政府開放資料（本機 CSV / JSON 資料夾）
+    /// 正式的 MCP 資料來源由管理員在「設定 → 資料來源」新增。
+    /// </summary>
+    private static AppSettings DefaultSettings() => new() { Sources = BuiltInDefaults() };
+
+    private static List<DataSourceConnection> BuiltInDefaults() =>
         [
             new DataSourceConnection
             {
-                Id = "demo-toolbox", Name = "範例：Google MCP Toolbox（SQLite 銷售資料庫）",
+                Id = BuiltInSources.Toolbox, Name = "範例：Google MCP Toolbox（本機 SQLite 銷售資料庫）",
                 Kind = DataSourceKind.GoogleToolbox, Transport = McpTransportKind.Stdio,
                 Command = "npx",
                 Args = ["-y", "@toolbox-sdk/server@1.20.0", "--stdio", "--disable-version-check", "--config", "{dataDir}/samples/toolbox/tools.yaml"],
@@ -143,28 +169,15 @@ public sealed class FileSettingsStore : ISettingsStore
             },
             new DataSourceConnection
             {
-                Id = "demo-tableau", Name = "範例：Tableau CRM 客戶（模擬資料）",
+                Id = BuiltInSources.Tableau, Name = "範例：Tableau CRM 客戶（本機模擬資料）",
                 Kind = DataSourceKind.Mock, SampleDataPath = "samples/tableau",
             },
             new DataSourceConnection
             {
-                Id = "opendata-files", Name = "政府開放資料（本機 CSV / JSON 資料夾）",
+                Id = BuiltInSources.OpenData, Name = "政府開放資料（本機 CSV / JSON 資料夾）",
                 Kind = DataSourceKind.Mock, SampleDataPath = "opendata",
             },
-            new DataSourceConnection
-            {
-                Id = "us-public-data", Name = "公開範例：美國政府公開資料 MCP（免金鑰，需網路，預設停用）",
-                Kind = DataSourceKind.GenericMcp, Transport = McpTransportKind.Http,
-                Endpoint = "https://mcp.us-public-data.org/mcp", TimeoutSeconds = 30, Enabled = false,
-            },
-            new DataSourceConnection
-            {
-                Id = "coingecko", Name = "公開範例：CoinGecko 加密貨幣行情（免金鑰，需網路）",
-                Kind = DataSourceKind.GenericMcp, Transport = McpTransportKind.Http,
-                Endpoint = "https://mcp.api.coingecko.com/mcp", TimeoutSeconds = 30,
-            },
-        ],
-    };
+        ];
 }
 
 public sealed class FileModelStore(IOptions<StorageOptions> options) : IModelStore

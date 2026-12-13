@@ -48,24 +48,19 @@ bash stop.sh            # 停止
 - 連續登入失敗 5 次會鎖定 5 分鐘。系統至少會保留一位啟用中的管理員。
 - 忘記管理員密碼：停止服務後刪除 `data/users.json`，重新啟動會重新建立預設管理員 `admin` / `FusionBI@admin`（報表與設定不受影響）。
 
-### 預設的範例資料來源（demo 用）
+### 內建的範例資料來源（demo 用）
 
-第一次啟動會自動建立三個資料來源，不需任何帳號即可練習：
+系統內建三個範例資料來源，**全部在伺服器本機執行，不需要網路與任何帳號**，標示「🔒 內建範例」：不能修改或刪除，不需要時可以停用。
 
-| 資料來源 | 類型 | 說明 |
+| 資料來源 | 怎麼運作 | 說明 |
 |---|---|---|
-| **Google MCP Toolbox（SQLite 銷售資料庫）** | 真正的 MCP（stdio） | 由 FusionBI 以 `npx @toolbox-sdk/server --stdio` 啟動，設定檔 `data/samples/toolbox/tools.yaml`、資料庫 `sales.db`。tools：`get_orders`、`list_products`、`sales_by_month` |
-| **Tableau CRM 客戶（模擬資料）** | 範例 JSON | 模擬 Tableau 的客戶主檔，用來示範跨來源融合。可換成真正的 Tableau MCP（見下方） |
-| **CoinGecko 加密貨幣行情** | 公開遠端 MCP（HTTP，免金鑰） | `https://mcp.api.coingecko.com/mcp`，需網路，有共用速率限制 |
+| **Google MCP Toolbox（本機 SQLite 銷售資料庫）** | 真正的 MCP server，FusionBI 以 `npx @toolbox-sdk/server --stdio` 在本機啟動 | 查詢本機的 `data/samples/toolbox/sales.db`（設定檔 `tools.yaml`）。tools：`get_orders`、`list_products`、`sales_by_month`。第一次啟動時 npx 需要下載套件 |
+| **Tableau CRM 客戶（本機模擬資料）** | 讀取本機 JSON 檔，模擬 Tableau 的資料 | `data/samples/tableau/`，用來示範跨來源融合；要接真正的 Tableau 見下方「練習 Tableau MCP」 |
+| **政府開放資料（本機 CSV / JSON 資料夾）** | 讀取本機資料夾，每個檔案就是一個資料集 | 把 [政府資料開放平臺](https://data.gov.tw/) 下載的 CSV 放進 `data/opendata/` |
 
 範例報表把 Toolbox 的訂單、產品和模擬 Tableau 的客戶在 DuckDB 中 JOIN，點選圖表或交叉分析篩選器會連動篩選。
 
-另外兩個預設來源：
-
-| 資料來源 | 說明 |
-|---|---|
-| **政府開放資料（本機 CSV / JSON 資料夾）** | 把 [政府資料開放平臺](https://data.gov.tw/) 下載的 CSV 放進 `data/opendata/`，每個檔案就是一個資料集 |
-| **美國政府公開資料 MCP**（預設停用） | `https://mcp.us-public-data.org/mcp`，免金鑰的託管 MCP，到設定頁啟用即可 |
+正式的資料來源（公司資料庫的 MCP Toolbox、Tableau Cloud / Server、其他 MCP server）由**系統管理員**在「設定 → 資料來源 → 新增資料來源」設定；一般員工只能使用，看不到連線網址與金鑰。
 
 ### 手動融合（不需要 AI）
 

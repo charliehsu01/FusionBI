@@ -53,6 +53,14 @@ public sealed class SettingsService(ISettingsStore store)
             throw new ArgumentException("資料來源 id 只能用小寫英數、- 與 _。");
 
         var existing = current.Sources.FirstOrDefault(s => s.Id == incoming.Id);
+        if (incoming.BuiltIn)
+        {
+            // 內建範例：只能啟用 / 停用，其他設定鎖定
+            if (existing is null) throw new ArgumentException("這個 id 保留給內建範例資料來源，請換一個 id。");
+            existing.Enabled = incoming.Enabled;
+            await store.SaveAsync(current, ct);
+            return existing;
+        }
         if (existing is not null)
         {
             MergeSecrets(incoming.Env, existing.Env);
@@ -74,6 +82,14 @@ public sealed class SettingsService(ISettingsStore store)
     {
         var current = await store.GetAsync(ct);
         var existing = current.Sources.FirstOrDefault(s => s.Id == incoming.Id);
+        if (incoming.BuiltIn)
+        {
+            // 內建範例：只能啟用 / 停用，其他設定鎖定
+            if (existing is null) throw new ArgumentException("這個 id 保留給內建範例資料來源，請換一個 id。");
+            existing.Enabled = incoming.Enabled;
+            await store.SaveAsync(current, ct);
+            return existing;
+        }
         if (existing is not null)
         {
             MergeSecrets(incoming.Env, existing.Env);
@@ -84,6 +100,8 @@ public sealed class SettingsService(ISettingsStore store)
 
     public async Task<bool> DeleteSourceAsync(string id, CancellationToken ct)
     {
+        if (Domain.Sources.BuiltInSources.Ids.Contains(id))
+            throw new ArgumentException("內建範例資料來源不能刪除，不需要時可以停用。");
         var current = await store.GetAsync(ct);
         var removed = current.Sources.RemoveAll(s => s.Id == id) > 0;
         if (removed) await store.SaveAsync(current, ct);

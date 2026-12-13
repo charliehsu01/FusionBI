@@ -173,6 +173,31 @@ public class SettingsServiceTests
     }
 
     [Fact]
+    public async Task Built_in_sources_are_locked_except_enable_toggle()
+    {
+        var builtIn = new DataSourceConnection { Id = BuiltInSources.Tableau, Name = "範例", Kind = DataSourceKind.Mock, SampleDataPath = "samples/tableau" };
+        var store = new MemoryStore { Value = new AppSettings { Sources = [builtIn] } };
+        var service = new SettingsService(store);
+        Assert.True(builtIn.BuiltIn);
+
+        // 想改名稱 / 路徑會被忽略，只套用啟用狀態
+        await service.UpsertSourceAsync(new DataSourceConnection
+        {
+            Id = BuiltInSources.Tableau, Name = "被改掉", Kind = DataSourceKind.GenericMcp, Endpoint = "https://evil", Enabled = false,
+        }, CancellationToken.None);
+        var saved = Assert.Single(store.Value.Sources);
+        Assert.Equal("範例", saved.Name);
+        Assert.Equal(DataSourceKind.Mock, saved.Kind);
+        Assert.False(saved.Enabled);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.DeleteSourceAsync(BuiltInSources.Tableau, CancellationToken.None));
+        // 刪掉之後不能用保留的 id 建立別的來源
+        store.Value.Sources.Clear();
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpsertSourceAsync(
+            new DataSourceConnection { Id = BuiltInSources.Toolbox, Name = "x", Endpoint = "https://x" }, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Llm_key_is_masked_and_preserved()
     {
         var store = new MemoryStore();

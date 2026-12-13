@@ -14,8 +14,9 @@ public static class SpaHost
 
     public static IEndpointConventionBuilder MapSpaFallback(this WebApplication app)
     {
-        var file = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
+        var provider = app.Environment.WebRootFileProvider;
         string? template = null;
+        DateTimeOffset cachedAt = default;
 
         return app.MapFallback(async (HttpContext http) =>
         {
@@ -23,11 +24,17 @@ public static class SpaHost
             if (http.Request.Path.StartsWithSegments("/api"))
                 return Results.NotFound();
 
+            var file = provider.GetFileInfo("index.html");
             if (!file.Exists)
                 return Results.Text("前端尚未建置：請在 web 資料夾執行 npm run build（開發時請改開 http://localhost:5173）。",
                     "text/plain; charset=utf-8", statusCode: StatusCodes.Status404NotFound);
 
-            template ??= await ReadAsync(file);
+            // 前端重新建置（index.html 改變）時重新讀取，不必重啟後端
+            if (template is null || file.LastModified != cachedAt)
+            {
+                template = await ReadAsync(file);
+                cachedAt = file.LastModified;
+            }
             var basePath = WebUtility.HtmlEncode(http.Request.PathBase.Value?.TrimEnd('/') + "/");
             http.Response.Headers.CacheControl = "no-cache"; // index.html 不快取，更新版本後使用者會拿到新的資源檔名
             return Results.Content(template.Replace(BaseTag, $"<base href=\"{basePath}\" />", StringComparison.Ordinal),

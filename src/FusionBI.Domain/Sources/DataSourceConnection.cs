@@ -1,5 +1,21 @@
 namespace FusionBI.Domain.Sources;
 
+/// <summary>內建的範例資料來源（全部在本機執行，不需網路與帳號）。</summary>
+public static class BuiltInSources
+{
+    public const string Toolbox = "demo-toolbox";
+    public const string Tableau = "demo-tableau";
+    public const string OpenData = "opendata-files";
+    public static readonly IReadOnlySet<string> Ids = new HashSet<string>([Toolbox, Tableau, OpenData]);
+
+    /// <summary>舊版預設、已移除的線上範例（id → 端點）。設定檔中若仍是原始設定，啟動時自動移除。</summary>
+    public static readonly IReadOnlyDictionary<string, string> Retired = new Dictionary<string, string>
+    {
+        ["us-public-data"] = "https://mcp.us-public-data.org/mcp",
+        ["coingecko"] = "https://mcp.api.coingecko.com/mcp",
+    };
+}
+
 /// <summary>一個 MCP 資料來源連線（在設定頁管理）。</summary>
 public sealed class DataSourceConnection
 {
@@ -27,6 +43,9 @@ public sealed class DataSourceConnection
     public string? SampleDataPath { get; set; }
 
     public int TimeoutSeconds { get; set; } = 120;
+
+    /// <summary>內建範例資料來源：不能修改或刪除（只能啟用 / 停用）。由 Id 決定，不存檔。</summary>
+    public bool BuiltIn => BuiltInSources.Ids.Contains(Id);
 
     /// <summary>設定指紋：設定改變時，連線池會重建 MCP client。</summary>
     public string Fingerprint() => string.Join("|",

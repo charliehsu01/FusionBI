@@ -122,7 +122,8 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
         <div class="head">
           <div>
             <h2>資料來源（MCP 連線）</h2>
-            <p class="muted">每個連線都是一個 MCP server。Google MCP Toolbox 的每個 tool、Tableau 的每個已發佈資料來源都會成為可用的資料集，並可在報表中跨來源融合。</p>
+            <p class="muted">每個連線都是一個 MCP server。Google MCP Toolbox 的每個 tool、Tableau 的每個已發佈資料來源都會成為可用的資料集，並可在報表中跨來源融合。只有系統管理員能新增與修改連線；一般員工只能使用。</p>
+            <p class="muted small">🔒 標示「內建範例」的三個來源都在這台伺服器本機執行（不需網路與帳號），用來 demo 與練習，不能修改或刪除，不需要時可以停用。</p>
           </div>
           <button class="btn primary" @click="editing = 'new'"><Icon name="plus" /> 新增資料來源</button>
         </div>
@@ -130,7 +131,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
         <div v-for="s in settings.sources" :key="s.id" class="source" :class="{ off: !s.enabled }">
           <div class="src-icon"><Icon :name="kindIcon[s.kind]" :size="22" /></div>
           <div class="info">
-            <div class="name"><b>{{ s.name }}</b> <span class="tag">{{ kindLabel[s.kind] }}</span> <span v-if="!s.enabled" class="tag">已停用</span></div>
+            <div class="name"><b>{{ s.name }}</b> <span class="tag">{{ kindLabel[s.kind] }}</span> <span v-if="s.builtIn" class="tag lock" title="內建範例：不能修改或刪除，只能啟用 / 停用">🔒 內建範例</span> <span v-if="!s.enabled" class="tag">已停用</span></div>
             <div class="muted small mono">
               {{ s.id }} ·
               <template v-if="s.kind === 'mock'">data/{{ s.sampleDataPath }}</template>
@@ -146,8 +147,10 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
           <div class="actions">
             <button class="btn sm" @click="testSource(s)">測試</button>
             <button class="btn sm" @click="toggle(s)">{{ s.enabled ? '停用' : '啟用' }}</button>
-            <button class="btn sm" @click="editing = s"><Icon name="edit" :size="12" /> 編輯</button>
-            <button class="btn-icon" title="刪除" @click="remove(s)"><Icon name="trash" /></button>
+            <template v-if="!s.builtIn">
+              <button class="btn sm" @click="editing = s"><Icon name="edit" :size="12" /> 編輯</button>
+              <button class="btn-icon" title="刪除" @click="remove(s)"><Icon name="trash" /></button>
+            </template>
           </div>
         </div>
         <p v-if="!settings.sources.length" class="muted">尚未設定任何資料來源。</p>
@@ -253,17 +256,18 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
 </template>
 
 <style scoped>
-.settings { flex: 1; display: flex; min-height: 0; background: #FAF9F8; }
+.settings { flex: 1; display: flex; min-height: 0; min-width: 0; background: #FAF9F8; }
 .nav { width: 220px; background: #fff; border-right: 1px solid var(--line); padding: 20px 8px; display: flex; flex-direction: column; gap: 2px; }
 .nav h1 { font-size: 20px; font-weight: 600; margin: 0 12px 16px; }
 .nav button { display: flex; gap: 10px; align-items: center; border: none; background: none; padding: 9px 12px; font-size: 14px; cursor: pointer; text-align: left; border-radius: 4px; }
 .nav button:hover { background: #F3F2F1; }
 .nav button.on { background: #EDEBE9; font-weight: 600; box-shadow: inset 3px 0 0 var(--brand); }
-.content { flex: 1; overflow-y: auto; padding: 24px 32px; }
+.content { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 32px; }
 .narrow { max-width: 760px; }
 h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 16px; }
 .head p { margin: 4px 0 0; max-width: 720px; line-height: 1.6; }
+.tag.lock { background: #FFF4CE; color: #5C4A00; }
 .source { display: flex; gap: 14px; align-items: center; background: #fff; border: 1px solid var(--line); padding: 14px 16px; margin-bottom: 8px; }
 .source.off { opacity: 0.6; }
 .src-icon { width: 40px; height: 40px; background: #F3F2F1; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--accent); }

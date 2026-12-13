@@ -61,16 +61,6 @@ const presets: Preset[] = [
     make: () => ({ name: '政府開放資料', kind: 'mock', sampleDataPath: 'opendata' }),
   },
   {
-    key: 'us-public', title: '公開 MCP：美國政府公開資料', icon: 'mcp',
-    desc: '免金鑰的託管 MCP，涵蓋 FRED、BLS、Census 等聯邦資料 API，需網路。',
-    make: () => ({ name: '美國政府公開資料', kind: 'genericMcp', transport: 'http', endpoint: 'https://mcp.us-public-data.org/mcp', timeoutSeconds: 30 }),
-  },
-  {
-    key: 'coingecko', title: '公開 MCP：CoinGecko', icon: 'mcp',
-    desc: '免金鑰的公開 MCP（加密貨幣行情），需網路。適合測試遠端 HTTP MCP。',
-    make: () => ({ name: 'CoinGecko（公開）', kind: 'genericMcp', transport: 'http', endpoint: 'https://mcp.api.coingecko.com/mcp', timeoutSeconds: 30 }),
-  },
-  {
     key: 'mock', title: '範例資料', icon: 'database',
     desc: '讀取 data/samples 下的 JSON 檔，用於展示與開發。',
     make: () => ({ name: '範例資料', kind: 'mock', sampleDataPath: 'samples/tableau' }),
