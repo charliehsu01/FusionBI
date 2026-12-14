@@ -21,6 +21,14 @@ public sealed class AppUser
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastLoginAt { get; set; }
 
+    /// <summary>外部登入（目前只有 "entra"）；null 表示一般帳號密碼。</summary>
+    public string? ExternalProvider { get; set; }
+
+    /// <summary>外部帳號的穩定識別碼：Entra ID 為「租用戶 id:物件 id」。</summary>
+    public string? ExternalId { get; set; }
+
+    public string? Email { get; set; }
+
     /// <summary>預設帳號或管理員給的初始 / 重設密碼：登入後必須先改密碼。</summary>
     public bool MustChangePassword { get; set; }
 

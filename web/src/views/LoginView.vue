@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/api/client'
 import { explain } from '@/utils/explain'
+import { withBase } from '@/utils/base'
+import { startSpaLogin } from '@/utils/entraSpa'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -17,6 +19,25 @@ const busy = ref(false)
 const error = ref<string>()
 
 const setupMode = computed(() => auth.needsSetup)
+
+// Entra ID 登入失敗時，後端會帶著 entraError 轉回登入頁
+if (typeof route.query.entraError === 'string') error.value = route.query.entraError
+
+async function entraLogin() {
+  const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
+  error.value = undefined
+  if (auth.entra.mode === 'web') {
+    window.location.href = withBase(`api/auth/entra/login?returnUrl=${encodeURIComponent(redirect)}`)
+    return
+  }
+  try {
+    busy.value = true
+    await startSpaLogin(redirect) // SPA 模式：瀏覽器自己帶 PKCE 去 Microsoft 登入
+  } catch (e) {
+    busy.value = false
+    error.value = errorMessage(e)
+  }
+}
 
 async function submit() {
   error.value = undefined
@@ -71,6 +92,14 @@ async function submit() {
         <p v-else class="muted">使用系統管理員給你的帳號登入。</p>
       </template>
 
+      <template v-if="!setupMode && auth.entra.enabled">
+        <button type="button" class="ms" :disabled="busy" @click="entraLogin">
+          <span class="ms-logo" aria-hidden="true"><i /><i /><i /><i /></span>
+          {{ auth.entra.buttonText || '使用 Microsoft 帳號登入' }}
+        </button>
+        <div class="or"><span>或使用帳號密碼</span></div>
+      </template>
+
       <div v-if="!setupMode && auth.demoAccount" class="demo">
         <div class="demo-head"><span class="tag">DEMO</span> 系統管理員帳號</div>
         <div class="cred">
@@ -113,6 +142,16 @@ async function submit() {
 h1 { margin: 10px 0 0; font-size: 20px; font-weight: 600; }
 p { margin: 0 0 6px; font-size: 13px; line-height: 1.6; }
 .field input { width: 100%; box-sizing: border-box; }
+.ms { display: flex; align-items: center; justify-content: center; gap: 10px; height: 38px; border: 1px solid #8C8C8C; background: #fff; color: #5E5E5E; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ms:hover { background: #F3F2F1; }
+.ms-logo { display: grid; grid-template-columns: 9px 9px; gap: 2px; }
+.ms-logo i { width: 9px; height: 9px; display: block; }
+.ms-logo i:nth-child(1) { background: #F25022; }
+.ms-logo i:nth-child(2) { background: #7FBA00; }
+.ms-logo i:nth-child(3) { background: #00A4EF; }
+.ms-logo i:nth-child(4) { background: #FFB900; }
+.or { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font-size: 12px; margin: 2px 0; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .demo { border: 1px dashed #C8A600; background: #FFFBEA; padding: 8px 12px; font-size: 13px; }
 .demo-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 4px; }
 .tag { font-size: 10px; background: #F2C811; color: #252423; padding: 1px 6px; border-radius: 3px; letter-spacing: 0.5px; }

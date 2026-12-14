@@ -128,9 +128,66 @@ public sealed class SettingsService(ISettingsStore store)
         return id;
     }
 
+    /// <summary>單一登入設定（client secret 送回遮罩代表沿用原值）。</summary>
+    public async Task<EntraIdSettings> UpdateEntraIdAsync(EntraIdSettings incoming, CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        incoming = await MergeEntraIdAsync(incoming, ct);
+        if (incoming.Enabled && !incoming.IsConfigured)
+            throw new ArgumentException(incoming.Mode == EntraLoginMode.Spa
+                ? "要啟用 Entra ID 登入，請先填寫租用戶識別碼與應用程式（用戶端）識別碼。"
+                : "要啟用 Entra ID 登入（Web 模式），請先填寫租用戶識別碼、應用程式（用戶端）識別碼與用戶端密碼。");
+        current.EntraId = incoming;
+        await store.SaveAsync(current, ct);
+        return MaskAll(current).EntraId;
+    }
+
+    /// <summary>合併前端送來的設定與已存的 client secret（用於「測試設定」而不存檔）。</summary>
+    public async Task<EntraIdSettings> MergeEntraIdAsync(EntraIdSettings incoming, CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        incoming.TenantId = incoming.TenantId.Trim();
+        incoming.ClientId = incoming.ClientId.Trim();
+        incoming.AllowedDomains = incoming.AllowedDomains.Trim();
+        incoming.RedirectUri = incoming.RedirectUri.Trim();
+        incoming.Authority = string.IsNullOrWhiteSpace(incoming.Authority) ? "https://login.microsoftonline.com" : incoming.Authority.Trim().TrimEnd('/');
+        if (!incoming.Authority.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !incoming.Authority.StartsWith("http://127.0.0.1", StringComparison.Ordinal) && !incoming.Authority.StartsWith("http://localhost", StringComparison.Ordinal))
+            throw new ArgumentException("登入服務位址必須是 https://。");
+        if (incoming.RedirectUri.Length > 0)
+        {
+            // 回傳網址必須指到 FusionBI 的回呼端點，否則 Microsoft 登入完會回到錯的地方
+            if (!Uri.TryCreate(incoming.RedirectUri, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+                throw new ArgumentException("回傳網址必須是完整網址，例如 https://bi.contoso.com/api/auth/entra/callback。");
+            var path = uri.AbsolutePath.TrimEnd('/');
+            var expected = incoming.CallbackPath;
+            var ok = path.EndsWith(expected, StringComparison.OrdinalIgnoreCase)
+                     && (incoming.Mode == EntraLoginMode.Web || !path.EndsWith("/api/auth/entra/callback", StringComparison.OrdinalIgnoreCase));
+            if (!ok)
+                throw new ArgumentException($"回傳網址結尾必須是 {expected}（{(incoming.Mode == EntraLoginMode.Spa ? "SPA 模式由 FusionBI 前端頁面" : "Web 模式由 FusionBI 後端")}接收登入結果）。");
+            if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
+                throw new ArgumentException("回傳網址必須是 https://（Azure 只允許 localhost 使用 http）。");
+        }
+        if (string.IsNullOrWhiteSpace(incoming.ButtonText)) incoming.ButtonText = "使用 Microsoft 帳號登入";
+        incoming.ClientSecret = Keep(incoming.ClientSecret, current.EntraId.ClientSecret);
+        return incoming;
+    }
+
     private static AppSettings MaskAll(AppSettings s) => new()
     {
         General = s.General,
+        EntraId = new EntraIdSettings
+        {
+            Enabled = s.EntraId.Enabled,
+            Mode = s.EntraId.Mode,
+            TenantId = s.EntraId.TenantId,
+            ClientId = s.EntraId.ClientId,
+            ClientSecret = string.IsNullOrEmpty(s.EntraId.ClientSecret) ? null : Mask,
+            ButtonText = s.EntraId.ButtonText,
+            AutoCreateUsers = s.EntraId.AutoCreateUsers,
+            AllowedDomains = s.EntraId.AllowedDomains,
+            RedirectUri = s.EntraId.RedirectUri,
+            Authority = s.EntraId.Authority,
+        },
         Llm = new LlmSettings
         {
             Provider = s.Llm.Provider,

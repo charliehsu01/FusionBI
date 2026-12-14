@@ -8,7 +8,55 @@ public sealed class AppSettings
     public LlmSettings Llm { get; set; } = new();
     public List<DataSourceConnection> Sources { get; set; } = [];
     public GeneralSettings General { get; set; } = new();
+    public EntraIdSettings EntraId { get; set; } = new();
 }
+
+/// <summary>
+/// Microsoft Entra ID（Azure AD）單一登入。管理員在「設定 → 單一登入」設定，存檔後立即生效（不需重啟）。
+/// 使用 OpenID Connect 授權碼流程 + PKCE。
+/// </summary>
+public sealed class EntraIdSettings
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Spa：瀏覽器用 PKCE 換取 ID token 再交給後端驗證（Azure 登記為「單一頁面應用程式」，不需要用戶端密碼）。
+    /// Web：後端用授權碼 + 用戶端密碼換取 ID token（Azure 登記為「Web」）。
+    /// </summary>
+    public EntraLoginMode Mode { get; set; } = EntraLoginMode.Spa;
+
+    /// <summary>目錄（租用戶）識別碼，或租用戶網域（例如 contoso.onmicrosoft.com）。</summary>
+    public string TenantId { get; set; } = "";
+
+    /// <summary>應用程式（用戶端）識別碼。</summary>
+    public string ClientId { get; set; } = "";
+
+    /// <summary>用戶端密碼（加密儲存，回傳前端時遮罩）。</summary>
+    public string? ClientSecret { get; set; }
+
+    /// <summary>登入頁按鈕文字。</summary>
+    public string ButtonText { get; set; } = "使用 Microsoft 帳號登入";
+
+    /// <summary>第一次用 Entra ID 登入時，自動建立「一般員工」帳號；關閉時只有管理員事先建立的帳號能登入。</summary>
+    public bool AutoCreateUsers { get; set; } = true;
+
+    /// <summary>選填：只允許這些 email 網域（逗號分隔，例如 contoso.com）。</summary>
+    public string AllowedDomains { get; set; } = "";
+
+    /// <summary>選填：固定回呼網址（反向代理改變了網址時使用）；留空則依目前網址自動產生。</summary>
+    public string RedirectUri { get; set; } = "";
+
+    /// <summary>登入服務位址：一般為 https://login.microsoftonline.com（中國區、政府雲可修改）。</summary>
+    public string Authority { get; set; } = "https://login.microsoftonline.com";
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(TenantId) && !string.IsNullOrWhiteSpace(ClientId)
+        && (Mode == EntraLoginMode.Spa || !string.IsNullOrWhiteSpace(ClientSecret));
+
+    /// <summary>回傳網址的路徑：SPA 模式由前端頁面接收，Web 模式由後端 API 接收。</summary>
+    public string CallbackPath => Mode == EntraLoginMode.Spa ? "/auth/entra/callback" : "/api/auth/entra/callback";
+}
+
+public enum EntraLoginMode { Spa, Web }
 
 public sealed class GeneralSettings
 {

@@ -101,6 +101,7 @@ public sealed class FileSettingsStore : ISettingsStore
     {
         s.Llm.AzureOpenAi.ApiKey = f(s.Llm.AzureOpenAi.ApiKey);
         s.Llm.Anthropic.ApiKey = f(s.Llm.Anthropic.ApiKey);
+        s.EntraId.ClientSecret = f(s.EntraId.ClientSecret);
         foreach (var p in s.Sources.SelectMany(src => src.Env.Concat(src.Headers)).Where(p => p.Secret))
             p.Value = f(p.Value);
         return s;

@@ -12,13 +12,16 @@ public interface IUserStore
 }
 
 /// <summary>回給前端的使用者資訊（不含密碼雜湊）。</summary>
-public sealed record UserInfo(string Id, string Username, string DisplayName, UserRole Role, bool Disabled, DateTimeOffset CreatedAt, DateTimeOffset? LastLoginAt, bool MustChangePassword)
+public sealed record UserInfo(string Id, string Username, string DisplayName, UserRole Role, bool Disabled, DateTimeOffset CreatedAt, DateTimeOffset? LastLoginAt, bool MustChangePassword, string? ExternalProvider, string? Email)
 {
-    public static UserInfo From(AppUser u) => new(u.Id, u.Username, u.DisplayName, u.Role, u.Disabled, u.CreatedAt, u.LastLoginAt, u.MustChangePassword);
+    public static UserInfo From(AppUser u) => new(u.Id, u.Username, u.DisplayName, u.Role, u.Disabled, u.CreatedAt, u.LastLoginAt, u.MustChangePassword, u.ExternalProvider, u.Email);
 }
 
 /// <summary>預設管理員帳密（啟動時決定，可用 FUSIONBI_ADMIN_USERNAME / FUSIONBI_ADMIN_PASSWORD 覆寫）。</summary>
 public sealed record DefaultAdmin(string Username, string Password);
+
+/// <summary>外部登入（Entra ID 等）驗證過的身分。</summary>
+public sealed record ExternalIdentity(string Provider, string ExternalId, string Username, string? Email, string DisplayName);
 
 public sealed record LoginRequest(string Username, string Password);
 public sealed record SetupRequest(string Username, string DisplayName, string Password);
@@ -69,6 +72,7 @@ public static class PasswordHasher
 public sealed partial class UserService(IUserStore store, TimeProvider clock)
 {
     public const int MinPasswordLength = 8;
+    public const string AdminMustUsePassword = "系統管理員帳號請使用帳號密碼登入，不能用 Microsoft 帳號登入。";
     private const int MaxFailures = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 
@@ -186,6 +190,73 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
         }
     }
 
+    /// <summary>
+    /// 外部登入（Entra ID），只開放給一般員工；**系統管理員一律用帳號密碼登入**。依序對應：
+    /// 1. 已經綁定這個外部帳號的使用者；
+    /// 2. 管理員事先建立、帳號名稱等於登入者 email / UPN 的一般員工帳號（第一次登入時自動綁定）；
+    /// 3. 允許自動建立時，建立「一般員工」帳號（沒有本機密碼，只能用 Entra ID 登入）。
+    /// 對應到的帳號是系統管理員時拒絕登入，也不會綁定。
+    /// </summary>
+    public async Task<(AppUser? User, string? Error)> ExternalLoginAsync(ExternalIdentity id, bool autoCreate, string allowedDomains, CancellationToken ct)
+    {
+        var domains = allowedDomains.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var mail = id.Email ?? id.Username;
+        if (domains.Length > 0 && !domains.Any(d => mail.EndsWith("@" + d.TrimStart('@'), StringComparison.OrdinalIgnoreCase)))
+            return (null, $"「{mail}」不在允許登入的網域內，請聯絡系統管理員。");
+
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var users = (await store.ListAsync(ct)).ToList();
+            var user = users.FirstOrDefault(u => u.ExternalProvider == id.Provider && u.ExternalId == id.ExternalId);
+
+            if (user is null)
+            {
+                var name = id.Username.Trim();
+                user = users.FirstOrDefault(u => u.ExternalId is null && string.Equals(u.Username, name, StringComparison.OrdinalIgnoreCase));
+                if (user is { Role: UserRole.Admin })
+                    return (null, AdminMustUsePassword);
+                if (user is not null)
+                {
+                    user.ExternalProvider = id.Provider;
+                    user.ExternalId = id.ExternalId;
+                }
+            }
+
+            if (user is null)
+            {
+                if (!autoCreate)
+                    return (null, $"帳號「{id.Username}」尚未開通，請聯絡系統管理員在「設定 → 使用者」建立這個帳號。");
+                var username = id.Username.Trim();
+                if (!UsernamePattern().IsMatch(username) || users.Any(u => string.Equals(u.Username, username, StringComparison.OrdinalIgnoreCase)))
+                    username = $"{id.Provider}-{Guid.NewGuid():n}"[..24];
+                user = new AppUser
+                {
+                    Username = username,
+                    DisplayName = id.DisplayName,
+                    Role = UserRole.Member,
+                    PasswordHash = "", // 沒有本機密碼：只能用外部登入
+                    ExternalProvider = id.Provider,
+                    ExternalId = id.ExternalId,
+                    CreatedAt = clock.GetUtcNow(),
+                };
+                users.Add(user);
+            }
+
+            if (user.Role == UserRole.Admin) return (null, AdminMustUsePassword);
+            if (user.Disabled) return (null, "這個帳號已被停用，請聯絡系統管理員。");
+            user.Email = id.Email ?? user.Email;
+            if (string.IsNullOrWhiteSpace(user.DisplayName) || user.DisplayName == user.Username) user.DisplayName = id.DisplayName;
+            user.LastLoginAt = clock.GetUtcNow();
+            await store.SaveAllAsync(users, ct);
+            return (user, null);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>第一次啟動：建立第一位管理員（只有在沒有任何帳號時允許）。</summary>
     public Task<AppUser> SetupAsync(SetupRequest req, CancellationToken ct) => MutateAsync(users =>
     {
@@ -213,6 +284,10 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
             throw new UserRuleException("系統至少需要一位啟用中的管理員，請先把其他人設為管理員。");
         if (id == actingUserId && (demote || disable))
             throw new UserRuleException("不能停用自己或移除自己的管理員權限，請由其他管理員操作。");
+
+        // 管理員一律用帳號密碼登入：沒有本機密碼的帳號（例如 Entra ID 自動建立的）要先設定密碼才能升為管理員
+        if (req.Role is UserRole.Admin && u.Role != UserRole.Admin && string.IsNullOrEmpty(u.PasswordHash) && string.IsNullOrEmpty(req.NewPassword))
+            throw new UserRuleException("系統管理員一律用帳號密碼登入。這個帳號還沒有本機密碼，請先按「重設密碼」設定密碼，再改成系統管理員。");
 
         if (req.DisplayName is not null) u.DisplayName = req.DisplayName.Trim();
         if (req.Role is { } role && role != u.Role) { u.Role = role; u.SecurityStamp = NewStamp(); }

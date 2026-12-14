@@ -98,7 +98,8 @@ function go(name: string) {
               <span class="muted small">{{ auth.user.username }} · {{ auth.isAdmin ? '系統管理員' : '一般員工' }}</span>
             </div>
             <button v-if="auth.isAdmin" @click="menuOpen = false; toSettings('users')"><Icon name="settings" :size="14" /> 管理使用者</button>
-            <button @click="menuOpen = false; showPassword = true"><Icon name="key" :size="14" /> 修改密碼</button>
+            <button v-if="auth.user.externalProvider !== 'entra'" @click="menuOpen = false; showPassword = true"><Icon name="key" :size="14" /> 修改密碼</button>
+            <div v-else class="menu-note">使用 Microsoft 帳號登入，密碼請在 Microsoft 帳戶管理</div>
             <button @click="logout"><Icon name="left" :size="14" /> 登出</button>
           </div>
         </div>
@@ -165,6 +166,7 @@ function go(name: string) {
 .menu-head { padding: 8px 12px; border-bottom: 1px solid #F3F2F1; display: flex; flex-direction: column; gap: 2px; }
 .menu button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: none; background: none; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
 .menu button:hover { background: #F3F2F1; }
+.menu-note { padding: 8px 12px; font-size: 12px; color: var(--fg-3); line-height: 1.5; }
 .chip.warn :deep(svg) { color: #F2C811; }
 .down { background: #FDE7E9; color: #A4262C; padding: 8px 16px; font-size: 13px; border-bottom: 1px solid #F1BBBC; }
 .body { flex: 1; display: flex; min-height: 0; }

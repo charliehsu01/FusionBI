@@ -12,6 +12,7 @@ export const router = createRouter({
     { path: '/model', name: 'model', component: () => import('@/views/ModelView.vue'), meta: { title: '資料模型' } },
     { path: '/view/:id', name: 'view', component: () => import('@/views/ViewerView.vue'), meta: { title: '常駐顯示', bare: true } },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { title: '設定', admin: true } },
+    { path: '/auth/entra/callback', name: 'entra-callback', component: () => import('@/views/EntraCallbackView.vue'), meta: { title: '登入中', bare: true, public: true } },
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: '登入', bare: true, public: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

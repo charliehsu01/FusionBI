@@ -11,6 +11,8 @@ export const useAuthStore = defineStore('auth', () => {
   const openLogin = ref(false)
   /** Demo 模式：登入頁顯示的預設管理員帳號（預設密碼改過就不會有） */
   const demoAccount = ref<{ username: string; password: string } | null>(null)
+  /** Entra ID 單一登入（啟用時登入頁顯示「使用 Microsoft 帳號登入」） */
+  const entra = ref<{ enabled: boolean; buttonText: string; mode?: 'spa' | 'web' }>({ enabled: false, buttonText: '' })
   const loaded = ref(false)
   /** 後端問題：down = 連不上；outdated = 舊版後端（沒有登入 API） */
   const backendIssue = ref<'down' | 'outdated'>()
@@ -36,6 +38,7 @@ export const useAuthStore = defineStore('auth', () => {
         needsSetup.value = r.needsSetup
         openLogin.value = !!r.openLogin
         demoAccount.value = r.demoAccount ?? null
+        entra.value = r.entra ?? { enabled: false, buttonText: '' }
       })
       .catch(() => {
         // 後端沒啟動：當作未登入，登入頁會顯示連線問題
@@ -70,5 +73,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
-  return { user, needsSetup, openLogin, demoAccount, loaded, backendIssue, isAdmin, ensureLoaded, reload, login, setup, logout, expire }
+  return { user, needsSetup, openLogin, demoAccount, entra, loaded, backendIssue, isAdmin, ensureLoaded, reload, login, setup, logout, expire }
 })

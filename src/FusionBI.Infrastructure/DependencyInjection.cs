@@ -33,6 +33,8 @@ public static class DependencyInjection
 
         services.AddHttpClient("mcp");
         services.AddHttpClient("llm", c => c.Timeout = TimeSpan.FromMinutes(5));
+        services.AddHttpClient("entra", c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.AddSingleton<Auth.EntraIdClient>();
 
         // 持久化
         services.AddSingleton<ISettingsStore, FileSettingsStore>();

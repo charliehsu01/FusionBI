@@ -5,12 +5,13 @@ import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
 import SourceEditor from '@/components/settings/SourceEditor.vue'
 import UsersPanel from '@/components/settings/UsersPanel.vue'
+import EntraSettings from '@/components/settings/EntraSettings.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { kindIcon, kindLabel } from '@/utils/catalog'
 import type { AppSettings, ConnectionTestResult, DataSourceConnection, KeyStatus, LlmProvider } from '@/api/types'
 
-type Tab = 'sources' | 'ai' | 'users' | 'general' | 'about'
+type Tab = 'sources' | 'ai' | 'users' | 'sso' | 'general' | 'about'
 
 const app = useAppStore()
 const route = useRoute()
@@ -113,6 +114,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
       <button :class="{ on: tab === 'ai' }" @click="tab = 'ai'"><Icon name="sparkle" /> AI 模型</button>
       <button :class="{ on: tab === 'general' }" @click="tab = 'general'"><Icon name="settings" /> 一般</button>
       <button :class="{ on: tab === 'users' }" @click="tab = 'users'"><Icon name="key" /> 使用者</button>
+      <button :class="{ on: tab === 'sso' }" @click="tab = 'sso'"><Icon name="plug" /> 單一登入</button>
       <button :class="{ on: tab === 'about' }" @click="tab = 'about'"><Icon name="info" /> 關於</button>
     </nav>
 
@@ -221,6 +223,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
 
       <!-- 一般 -->
       <UsersPanel v-else-if="tab === 'users'" />
+      <EntraSettings v-else-if="tab === 'sso'" />
 
       <section v-else-if="tab === 'general'" class="narrow">
         <h2>一般</h2>

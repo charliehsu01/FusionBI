@@ -91,6 +91,10 @@ powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1
    - 建立預設管理員 `admin` / `FusionBI@admin`，**第一次登入必須修改密碼**
 3. 用管理員登入 →「設定 → 資料來源」設定正式的 MCP 連線、「設定 → AI 模型」、「設定 → 使用者」新增員工帳號。
 
+### 用公司 Microsoft 帳號登入（選用）
+
+站台設定好 HTTPS 之後，可以啟用 Microsoft Entra ID 登入，步驟見 [entra-id.md](entra-id.md)。伺服器需要能連到 `https://login.microsoftonline.com`。
+
 ## 六、更新版本
 
 在 Windows 伺服器上直接部署（會先放 `app_offline.htm` 讓 IIS 釋放檔案，再覆蓋，保留 `.env`、logs 與 `App_Data`）：

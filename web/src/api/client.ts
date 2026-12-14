@@ -1,6 +1,6 @@
 import { withBase } from '@/utils/base'
 import type {
-  AppSettings, AskResponse, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
+  AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
   ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole,
 } from './types'
@@ -56,10 +56,12 @@ export interface RunPayload {
 }
 
 export const api = {
-  me: () => get<{ needsSetup: boolean; openLogin?: boolean; demoMode?: boolean; demoAccount?: { username: string; password: string } | null; user?: UserInfo | null }>('/api/auth/me'),
+  me: () => get<{ needsSetup: boolean; openLogin?: boolean; demoMode?: boolean; demoAccount?: { username: string; password: string } | null; entra?: { enabled: boolean; buttonText: string; mode?: EntraLoginMode }; user?: UserInfo | null }>('/api/auth/me'),
   login: (username: string, password: string) => post<UserInfo>('/api/auth/login', { username, password }),
   setup: (username: string, displayName: string, password: string) => post<UserInfo>('/api/auth/setup', { username, displayName, password }),
   logout: () => post<void>('/api/auth/logout'),
+  entraSpaStart: () => post<{ authorizationEndpoint: string; tokenEndpoint: string; clientId: string; redirectUri: string; state: string; nonce: string }>('/api/auth/entra/spa/start'),
+  entraSpaComplete: (idToken: string, state: string) => post<UserInfo>('/api/auth/entra/spa/complete', { idToken, state }),
   changePassword: (currentPassword: string, newPassword: string) => post<void>('/api/auth/password', { currentPassword, newPassword }),
   users: () => get<UserInfo[]>('/api/users/'),
   createUser: (u: { username: string; displayName: string; password: string; role: UserRole }) => post<UserInfo>('/api/users/', u),
@@ -74,6 +76,8 @@ export const api = {
   llmKeyStatus: () => get<{ anthropic: KeyStatus; azureOpenAi: KeyStatus }>('/api/settings/llm/key-status'),
   testLlm: (s: LlmSettings) => post<{ ok: boolean; model?: string; reply?: string; error?: string; elapsedMs: number }>('/api/settings/llm/test', s),
   saveGeneral: (s: GeneralSettings) => put<GeneralSettings>('/api/settings/general', s),
+  saveEntra: (s: EntraIdSettings) => put<EntraIdSettings>('/api/settings/entra', s),
+  testEntra: (s: EntraIdSettings) => post<{ ok: boolean; message: string; redirectUri: string }>('/api/settings/entra/test', s),
 
   // 資料來源
   createSource: (c: DataSourceConnection) => post<DataSourceConnection>('/api/sources/', c),

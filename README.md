@@ -49,6 +49,7 @@ Windows 可雙擊 `restart.bat`，停止本專案的舊程序並重新啟動前�
 - 帳號存在 `data/users.json`（只存 PBKDF2 雜湊，已列入 .gitignore）。停用帳號、調整角色或重設密碼會立即讓對方的登入失效。
 - 連續登入失敗 5 次會鎖定 5 分鐘。系統至少會保留一位啟用中的管理員。
 - 忘記管理員密碼：停止服務後刪除 `data/users.json`，重新啟動會重新建立預設管理員 `admin` / `FusionBI@admin`（報表與設定不受影響）。
+- **Microsoft Entra ID 單一登入**：管理員在「設定 → 單一登入」填入 Azure 應用程式註冊的租用戶 / 用戶端識別碼並啟用（預設 SPA 模式，不需要用戶端密碼；也可切換成需要密碼的 Web 模式），登入頁就會出現「使用 Microsoft 帳號登入」。僅限一般員工，**系統管理員一律用帳號密碼登入**。可設定自動建立帳號、限制 email 網域；設定立即生效。完整步驟見 [docs/entra-id.md](docs/entra-id.md)。
 
 ### 內建的範例資料來源（demo 用）
 
@@ -168,7 +169,7 @@ FusionBI.sln
 - **SQL 沙箱**：視覺效果 SQL 只允許單一 SELECT / WITH，並在關閉外部存取、鎖定設定的記憶體內 DuckDB 執行，碰不到檔案系統、網路或原始資料庫。
 - **最小權限**：真正存取資料庫的只有 tools.yaml 中預先定義的 tool（建議 Toolbox 用唯讀帳號）；Tableau 用 `INCLUDE_TOOLS` 只開放讀取 tool。
 - **資料量上限**：每次 tool 呼叫的列數上限、每個視覺效果的列數上限可在設定調整。
-- **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。之後若要接公司 SSO（Microsoft Entra ID / Google），可在 `Program.cs` 加上 OpenID Connect。
+- **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。Microsoft Entra ID 登入使用 OpenID Connect 授權碼 + PKCE，ID token 以 Microsoft 公開金鑰驗證簽章、issuer、audience、nonce 與有效期限（`src/FusionBI.Infrastructure/Auth/EntraIdClient.cs`）。
 - 一般員工可以呼叫管理員設定好的連線上的任何 tool；若某個 MCP server 含有會寫入資料的 tool，請在 MCP 端（例如 tools.yaml、Tableau `INCLUDE_TOOLS`）只開放唯讀 tool。
 
 ## 開發
@@ -196,6 +197,9 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 | GET | `/healthz` | 健康檢查（不需登入） |
 | GET / POST | `/api/auth/me`、`/api/auth/login`、`/api/auth/logout`、`/api/auth/setup` | 登入狀態、登入登出、第一次建立管理員 |
 | POST | `/api/auth/password` | 修改自己的密碼 |
+| POST | `/api/auth/entra/spa/start`、`/api/auth/entra/spa/complete` | Microsoft Entra ID 登入（SPA 模式：瀏覽器 PKCE，後端驗證 ID token） |
+| GET | `/api/auth/entra/login`、`/api/auth/entra/callback` | Microsoft Entra ID 登入（Web 模式：後端以用戶端密碼換取） |
+| PUT / POST | `/api/settings/entra`、`/api/settings/entra/test` | 單一登入設定與測試（管理員） |
 | GET / POST / PUT / DELETE | `/api/users/…` | 使用者管理（管理員） |
 | GET | `/api/status` | 版本、AI 模型、資料來源 |
 | GET | `/api/settings/` | 設定（機密已遮罩，管理員） |

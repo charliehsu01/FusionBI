@@ -85,6 +85,24 @@ public static class SettingsEndpoints
             });
         });
 
+        // 單一登入（Entra ID）
+        g.MapPut("/entra", (EntraIdSettings body, SettingsService s, CancellationToken ct) => s.UpdateEntraIdAsync(body, ct));
+        g.MapPost("/entra/test", async (EntraIdSettings body, HttpContext http, SettingsService s, FusionBI.Infrastructure.Auth.EntraIdClient entra, CancellationToken ct) =>
+        {
+            var merged = await s.MergeEntraIdAsync(body, ct);
+            var redirectUri = AuthEndpoints.EntraRedirectUri(http.Request, merged);
+            if (!merged.IsConfigured)
+                return Results.Ok(new { ok = false, message = merged.Mode == EntraLoginMode.Spa ? "請先填寫租用戶識別碼與應用程式（用戶端）識別碼。" : "請先填寫租用戶識別碼、應用程式（用戶端）識別碼與用戶端密碼。", redirectUri });
+            try
+            {
+                return Results.Ok(new { ok = true, message = await entra.TestAsync(merged, ct), redirectUri });
+            }
+            catch (FusionBI.Infrastructure.Auth.EntraLoginException e)
+            {
+                return Results.Ok(new { ok = false, message = e.Message, redirectUri });
+            }
+        });
+
         g.MapPut("/general", (GeneralSettings body, SettingsService s, CancellationToken ct) => s.UpdateGeneralAsync(body, ct));
         return api;
     }

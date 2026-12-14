@@ -4,6 +4,11 @@ using FusionBI.Application.Users;
 using FusionBI.Domain.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using System.Security.Cryptography;
+using System.Text.Json;
+using FusionBI.Domain.Settings;
+using FusionBI.Infrastructure.Auth;
 
 namespace FusionBI.Api.Endpoints;
 
@@ -27,7 +32,9 @@ public static class AuthEndpoints
             var needsSetup = await users.NeedsSetupAsync(ct);
             var id = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
             var user = id is null ? null : await users.FindAsync(id, ct);
-            var general = (await settings.GetAsync(ct)).General;
+            var all = await settings.GetAsync(ct);
+            var general = all.General;
+            var entra = all.EntraId;
             // Demo 模式：登入頁顯示預設管理員帳號（只在預設密碼仍有效時）
             var demo = general.DemoMode ? await users.DemoAccountAsync(admin, ct) : null;
             return Results.Ok(new
@@ -36,6 +43,7 @@ public static class AuthEndpoints
                 openLogin = general.OpenLogin,
                 demoMode = general.DemoMode,
                 demoAccount = demo is null ? null : new { username = demo.Username, password = demo.Password },
+                entra = new { enabled = entra.Enabled && entra.IsConfigured, buttonText = entra.ButtonText, mode = entra.Mode },
                 user = user is null || user.Disabled ? null : Info(user, general.DemoMode),
             });
         }).AllowAnonymous();
@@ -62,6 +70,8 @@ public static class AuthEndpoints
             return Results.NoContent();
         }).AllowAnonymous();
 
+        MapEntraEndpoints(g);
+
         g.MapPost("/password", async (ChangePasswordRequest body, HttpContext http, UserService users, CancellationToken ct) =>
         {
             var user = await users.ChangePasswordAsync(CurrentUserId(http), body, ct);
@@ -70,6 +80,173 @@ public static class AuthEndpoints
         });
 
         return api;
+    }
+
+    // ── Microsoft Entra ID（OpenID Connect 授權碼 + PKCE） ──
+
+    private const string EntraCookie = "fusionbi.entra";
+    private sealed record EntraState(string State, string Nonce, string Verifier, string ReturnUrl, DateTimeOffset Expires);
+
+    private static string Random32() => EntraIdClient.Base64Url(RandomNumberGenerator.GetBytes(32));
+
+    /// <summary>回呼網址：管理員有指定就用指定的，否則依目前網址（含 IIS 虛擬目錄）產生。</summary>
+    public static string EntraRedirectUri(HttpRequest req, EntraIdSettings s) =>
+        string.IsNullOrWhiteSpace(s.RedirectUri) ? $"{req.Scheme}://{req.Host}{req.PathBase}{s.CallbackPath}" : s.RedirectUri;
+
+    public sealed record SpaCompleteRequest(string IdToken, string State);
+
+    /// <summary>只允許站內相對路徑，避免被拿來轉址到外部網站。</summary>
+    private static string SafeReturnUrl(string? url) =>
+        !string.IsNullOrEmpty(url) && url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal) && !url.StartsWith("/\\", StringComparison.Ordinal) ? url : "/";
+
+    private static IResult ToLoginWithError(HttpRequest req, string message) =>
+        Results.Redirect($"{req.PathBase}/login?entraError={Uri.EscapeDataString(message)}");
+
+    /// <summary>這次登入的 state / nonce / PKCE verifier：加密後放在只有登入端點讀得到的 HttpOnly cookie。</summary>
+    private static void AppendStateCookie(HttpContext http, IDataProtectionProvider dp, EntraState st) =>
+        http.Response.Cookies.Append(EntraCookie, dp.CreateProtector("FusionBI.Entra.v1").Protect(JsonSerializer.Serialize(st)), new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = http.Request.IsHttps,
+            SameSite = SameSiteMode.Lax, // Microsoft 轉回來是一般的 GET 導覽，Lax 會帶上 cookie
+            Path = (http.Request.PathBase.Value ?? "") + "/api/auth/entra",
+            MaxAge = TimeSpan.FromMinutes(10),
+        });
+
+    /// <summary>讀出並刪除 state cookie（每次登入只能用一次）。</summary>
+    private static EntraState? ReadStateCookie(HttpContext http, IDataProtectionProvider dp)
+    {
+        var raw = http.Request.Cookies[EntraCookie];
+        http.Response.Cookies.Delete(EntraCookie, new CookieOptions { Path = (http.Request.PathBase.Value ?? "") + "/api/auth/entra" });
+        if (raw is null) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<EntraState>(dp.CreateProtector("FusionBI.Entra.v1").Unprotect(raw));
+        }
+        catch (Exception e) when (e is CryptographicException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static void MapEntraEndpoints(RouteGroupBuilder g)
+    {
+        // 登入頁按「使用 Microsoft 帳號登入」→ 轉到 Microsoft 登入
+        g.MapGet("/entra/login", async (string? returnUrl, HttpContext http, ISettingsStore settings, EntraIdClient entra,
+            IDataProtectionProvider dp, CancellationToken ct) =>
+        {
+            var s = (await settings.GetAsync(ct)).EntraId;
+            if (!s.Enabled || !s.IsConfigured || s.Mode != EntraLoginMode.Web) return ToLoginWithError(http.Request, "Entra ID 登入目前沒有啟用。");
+            var st = new EntraState(Random32(), Random32(), Random32() + Random32(), SafeReturnUrl(returnUrl), DateTimeOffset.UtcNow.AddMinutes(10));
+            string url;
+            try
+            {
+                url = await entra.BuildAuthorizeUrlAsync(s, EntraRedirectUri(http.Request, s), st.State, st.Nonce, st.Verifier, ct);
+            }
+            catch (EntraLoginException e)
+            {
+                return ToLoginWithError(http.Request, e.Message);
+            }
+            AppendStateCookie(http, dp, st);
+            return Results.Redirect(url);
+        }).AllowAnonymous();
+
+        // ── SPA 模式 ──
+        // ① 前端要開始登入：回傳端點、client id、回傳網址，以及這次登入的 state / nonce（同時寫進 HttpOnly cookie）
+        g.MapPost("/entra/spa/start", async (HttpContext http, ISettingsStore settings, EntraIdClient entra, IDataProtectionProvider dp, CancellationToken ct) =>
+        {
+            var s = (await settings.GetAsync(ct)).EntraId;
+            if (!s.Enabled || !s.IsConfigured || s.Mode != EntraLoginMode.Spa)
+                return Results.Problem(statusCode: 400, title: "登入失敗", detail: "Entra ID（SPA 模式）登入目前沒有啟用。");
+            (string authorize, string token) endpoints;
+            try { endpoints = await entra.GetEndpointsAsync(s, ct); }
+            catch (EntraLoginException e) { return Results.Problem(statusCode: 400, title: "登入失敗", detail: e.Message); }
+
+            var st = new EntraState(Random32(), Random32(), "", "/", DateTimeOffset.UtcNow.AddMinutes(10));
+            AppendStateCookie(http, dp, st);
+            return Results.Ok(new
+            {
+                authorizationEndpoint = endpoints.authorize,
+                tokenEndpoint = endpoints.token,
+                clientId = s.ClientId,
+                redirectUri = EntraRedirectUri(http.Request, s),
+                state = st.State,
+                nonce = st.Nonce,
+            });
+        }).AllowAnonymous();
+
+        // ② 前端換到 ID token 後交回來：比對 state、驗證 token（nonce 必須是 ① 發給這個瀏覽器的），通過才登入
+        g.MapPost("/entra/spa/complete", async (SpaCompleteRequest body, HttpContext http, ISettingsStore settings, EntraIdClient entra,
+            UserService users, IDataProtectionProvider dp, ILoggerFactory logs, CancellationToken ct) =>
+        {
+            var st = ReadStateCookie(http, dp);
+            if (st is null || st.Expires < DateTimeOffset.UtcNow || st.State != body.State)
+                return Results.Problem(statusCode: 400, title: "登入失敗", detail: "登入逾時或驗證資訊不符，請重新按一次 Microsoft 登入。");
+
+            var s = (await settings.GetAsync(ct)).EntraId;
+            if (!s.Enabled || !s.IsConfigured || s.Mode != EntraLoginMode.Spa)
+                return Results.Problem(statusCode: 400, title: "登入失敗", detail: "Entra ID（SPA 模式）登入目前沒有啟用。");
+
+            EntraIdentity id;
+            try
+            {
+                id = await entra.ValidateAsync(s, body.IdToken ?? "", st.Nonce, ct);
+            }
+            catch (EntraLoginException e)
+            {
+                logs.CreateLogger("FusionBI.EntraId").LogWarning("Entra ID（SPA）登入失敗：{Message}", e.Message);
+                return Results.Problem(statusCode: 400, title: "登入失敗", detail: e.Message);
+            }
+
+            var (user, error) = await users.ExternalLoginAsync(
+                new ExternalIdentity("entra", $"{id.TenantId}:{id.ObjectId}", id.Username, id.Email, id.DisplayName),
+                s.AutoCreateUsers, s.AllowedDomains, ct);
+            if (user is null) return Results.Problem(statusCode: 403, title: "登入失敗", detail: error ?? "登入失敗。");
+
+            await SignInAsync(http, user);
+            var general = (await settings.GetAsync(ct)).General;
+            return Results.Ok(Info(user, general.DemoMode));
+        }).AllowAnonymous();
+
+        // Microsoft 登入完成後轉回這裡（Web 模式）
+        g.MapGet("/entra/callback", async (HttpContext http, ISettingsStore settings, EntraIdClient entra, UserService users,
+            IDataProtectionProvider dp, ILoggerFactory logs, CancellationToken ct) =>
+        {
+            var req = http.Request;
+            var st = ReadStateCookie(http, dp);
+
+            if (req.Query["error"].ToString() is { Length: > 0 } err)
+            {
+                var desc = req.Query["error_description"].ToString().Split('\n')[0];
+                return ToLoginWithError(req, err == "access_denied" ? "已取消 Microsoft 登入。" : $"Microsoft 登入失敗：{desc}");
+            }
+
+            if (st is null || st.Expires < DateTimeOffset.UtcNow || st.State != req.Query["state"].ToString())
+                return ToLoginWithError(req, "登入逾時或驗證資訊不符，請重新按一次「使用 Microsoft 帳號登入」。");
+
+            var all = await settings.GetAsync(ct);
+            var s = all.EntraId;
+            if (!s.Enabled || !s.IsConfigured || s.Mode != EntraLoginMode.Web) return ToLoginWithError(req, "Entra ID 登入目前沒有啟用。");
+
+            EntraIdentity id;
+            try
+            {
+                id = await entra.RedeemAsync(s, req.Query["code"].ToString(), EntraRedirectUri(req, s), st.Verifier, st.Nonce, ct);
+            }
+            catch (EntraLoginException e)
+            {
+                logs.CreateLogger("FusionBI.EntraId").LogWarning("Entra ID 登入失敗：{Message}", e.Message);
+                return ToLoginWithError(req, e.Message);
+            }
+
+            var (user, error) = await users.ExternalLoginAsync(
+                new ExternalIdentity("entra", $"{id.TenantId}:{id.ObjectId}", id.Username, id.Email, id.DisplayName),
+                s.AutoCreateUsers, s.AllowedDomains, ct);
+            if (user is null) return ToLoginWithError(req, error ?? "登入失敗。");
+
+            await SignInAsync(http, user);
+            return Results.Redirect((req.PathBase.Value ?? "") + st.ReturnUrl);
+        }).AllowAnonymous();
     }
 
     /// <summary>管理員：使用者管理。</summary>

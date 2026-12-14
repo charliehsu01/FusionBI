@@ -284,6 +284,25 @@ export interface AppSettings {
   llm: LlmSettings
   sources: DataSourceConnection[]
   general: GeneralSettings
+  entraId: EntraIdSettings
+}
+
+/** Microsoft Entra ID（Azure AD）單一登入設定 */
+/** spa：瀏覽器換身分（Azure 登記為「單一頁面應用程式」，免用戶端密碼）；web：後端換身分（需要用戶端密碼） */
+export type EntraLoginMode = 'spa' | 'web'
+
+export interface EntraIdSettings {
+  enabled: boolean
+  mode: EntraLoginMode
+  tenantId: string
+  clientId: string
+  /** 遮罩後為 ••••••••；送回遮罩代表沿用原值 */
+  clientSecret?: string | null
+  buttonText: string
+  autoCreateUsers: boolean
+  allowedDomains: string
+  redirectUri: string
+  authority: string
 }
 
 export interface SystemStatus {
@@ -354,4 +373,7 @@ export interface UserInfo {
   lastLoginAt?: string | null
   /** 預設帳號或管理員給的密碼：登入後必須先修改 */
   mustChangePassword?: boolean
+  /** 外部登入來源，例如 'entra' */
+  externalProvider?: string | null
+  email?: string | null
 }
