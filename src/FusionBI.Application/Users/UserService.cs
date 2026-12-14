@@ -306,7 +306,7 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
     {
         var u = users.FirstOrDefault(x => x.Id == id) ?? throw new KeyNotFoundException("找不到這個使用者。");
         if (id == actingUserId) throw new UserRuleException("不能刪除自己的帳號。");
-        if (u.Role == UserRole.Admin && users.Count(x => x.Role == UserRole.Admin && !x.Disabled && x.Id != id) == 0)
+        if (u.Role == UserRole.Admin && !users.Any(x => x.Role == UserRole.Admin && !x.Disabled && x.Id != id))
             throw new UserRuleException("系統至少需要一位啟用中的管理員。");
         users.Remove(u);
         return u;
