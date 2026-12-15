@@ -36,3 +36,6 @@ publish/
 
 # 正式環境資料（本機若以 Production 模式執行會產生）
 App_Data/
+
+# MCP 目錄快取（含少量範例資料列，自動重建）
+data/cache/

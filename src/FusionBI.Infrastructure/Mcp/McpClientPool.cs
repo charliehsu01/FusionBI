@@ -59,17 +59,23 @@ public sealed class McpClientPool(IHttpClientFactory httpFactory, ILoggerFactory
                 await existing.Client.DisposeAsync();
             }
 
-            var client = new McpClient(CreateTransport(connection), connection.Name, _logger);
+            McpClient client;
             try
             {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(10, connection.TimeoutSeconds)));
-                await client.EnsureInitializedAsync(timeout.Token);
+                client = await ConnectAsync(connection, CreateTransport(connection), ct);
             }
-            catch
+            catch (McpException ex) when (connection.Transport == McpTransportKind.Http && ex.HttpStatus is 400 or 404 or 405)
             {
-                await client.DisposeAsync();
-                throw;
+                // 規格建議的相容做法：Streamable HTTP 的 POST 被拒時，改用舊版 HTTP+SSE 再試一次
+                _logger.LogInformation("MCP [{Name}] Streamable HTTP 被拒（HTTP {Status}），改用舊版 SSE 重試", connection.Name, ex.HttpStatus);
+                try
+                {
+                    client = await ConnectAsync(connection, CreateSseTransport(connection), ct);
+                }
+                catch (Exception sseEx) when (sseEx is McpException or HttpRequestException)
+                {
+                    throw new McpException($"{ex.Message}\n（也試過舊版 SSE 連線，同樣失敗：{sseEx.Message}）");
+                }
             }
             _clients[connection.Id] = new Entry(fingerprint, client);
             return client;
@@ -77,6 +83,23 @@ public sealed class McpClientPool(IHttpClientFactory httpFactory, ILoggerFactory
         finally
         {
             gate.Release();
+        }
+    }
+
+    private async Task<McpClient> ConnectAsync(DataSourceConnection connection, IMcpTransport transport, CancellationToken ct)
+    {
+        var client = new McpClient(transport, connection.Name, _logger);
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(10, connection.TimeoutSeconds)));
+            await client.EnsureInitializedAsync(timeout.Token);
+            return client;
+        }
+        catch
+        {
+            await client.DisposeAsync();
+            throw;
         }
     }
 
@@ -89,13 +112,10 @@ public sealed class McpClientPool(IHttpClientFactory httpFactory, ILoggerFactory
         switch (c.Transport)
         {
             case McpTransportKind.Http:
-                if (!Uri.TryCreate(Expand(c.Endpoint), UriKind.Absolute, out var uri))
-                    throw new McpException($"資料來源「{c.Name}」的 Endpoint 不是有效網址。");
-                var http = httpFactory.CreateClient("mcp");
-                http.Timeout = TimeSpan.FromSeconds(Math.Max(5, c.TimeoutSeconds));
-                return new StreamableHttpTransport(http, uri,
-                    c.Headers.Where(h => !string.IsNullOrWhiteSpace(h.Name) && h.Value is not null)
-                        .ToDictionary(h => h.Name, h => Expand(h.Value)!));
+                return new StreamableHttpTransport(PostClient(c), EndpointUri(c), Headers(c));
+
+            case McpTransportKind.Sse:
+                return CreateSseTransport(c);
 
             case McpTransportKind.Stdio:
                 if (string.IsNullOrWhiteSpace(c.Command))
@@ -114,6 +134,29 @@ public sealed class McpClientPool(IHttpClientFactory httpFactory, ILoggerFactory
                 throw new McpException($"不支援的傳輸方式：{c.Transport}");
         }
     }
+
+    private SseTransport CreateSseTransport(DataSourceConnection c)
+    {
+        var stream = httpFactory.CreateClient("mcp");
+        stream.Timeout = Timeout.InfiniteTimeSpan; // 長駐串流，不能套用逾時
+        return new SseTransport(stream, PostClient(c), EndpointUri(c), Headers(c), _logger);
+    }
+
+    private HttpClient PostClient(DataSourceConnection c)
+    {
+        var http = httpFactory.CreateClient("mcp");
+        http.Timeout = TimeSpan.FromSeconds(Math.Max(5, c.TimeoutSeconds));
+        return http;
+    }
+
+    private Uri EndpointUri(DataSourceConnection c) =>
+        Uri.TryCreate(Expand(c.Endpoint), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+            ? uri
+            : throw new McpException($"資料來源「{c.Name}」的端點 URL 不是有效網址。");
+
+    private Dictionary<string, string> Headers(DataSourceConnection c) =>
+        c.Headers.Where(h => !string.IsNullOrWhiteSpace(h.Name) && h.Value is not null)
+            .ToDictionary(h => h.Name, h => Expand(h.Value)!);
 
     public async ValueTask DisposeAsync()
     {

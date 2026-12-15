@@ -39,6 +39,7 @@ public static class DependencyInjection
         // 持久化
         services.AddSingleton<ISettingsStore, FileSettingsStore>();
         services.AddSingleton<IModelStore, FileModelStore>();
+        services.AddSingleton<ICatalogCacheStore, FileCatalogCacheStore>();
         services.AddSingleton<IReportRepository, FileReportRepository>();
         services.AddSingleton<Application.Reports.ISnapshotStore, FileSnapshotStore>();
         services.AddSingleton<Application.Users.IUserStore, FileUserStore>();

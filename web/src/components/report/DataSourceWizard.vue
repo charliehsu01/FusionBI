@@ -5,6 +5,8 @@ import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
 import TableVisual from '@/components/visuals/TableVisual.vue'
+import ToolParamForm from '@/components/common/ToolParamForm.vue'
+import { argsFromParams, isParamNotice, looksLikeMissingParam, missingParams, toolParams, type ToolParam } from '@/utils/toolParams'
 import { useAppStore } from '@/stores/app'
 import { useReportStore } from '@/stores/report'
 import { useAuthStore } from '@/stores/auth'
@@ -33,9 +35,33 @@ const previewKey = ref<string>()
 const preview = ref<VisualResult>()
 const previewError = ref<string>()
 const previewing = ref(false)
+/** 預覽用的參數（每個資料集各自保留，勾選時也會帶進步驟二） */
+const previewParams = ref<Record<string, ToolParam[]>>({})
+/** 需要先填參數才能預覽（不是錯誤，只是提醒） */
+const needParams = ref(false)
+const currentParams = computed(() => (previewKey.value ? previewParams.value[previewKey.value] : undefined) ?? [])
+const currentDataset = computed(() => app.catalog?.sources.flatMap(s => s.datasets).find(d => keyOf(d) === previewKey.value))
 const step = ref<1 | 2>(1)
 
-onMounted(() => { if (!app.catalog) void app.loadCatalog() })
+onMounted(() => {
+  if (!app.catalog) void app.loadCatalog()
+  // 從資料窗格加入需要參數的資料集：預先勾選並顯示參數表單
+  const pre = report.addDataPreselect
+  report.addDataPreselect = undefined
+  if (pre) {
+    toggle(pre)
+    void showPreview(pre)
+  }
+})
+
+/** 例如「3 分鐘前」 */
+function ago(iso: string): string {
+  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (min < 1) return '剛剛'
+  if (min < 60) return `${min} 分鐘前`
+  if (min < 60 * 24) return `${Math.round(min / 60)} 小時前`
+  return `${Math.round(min / 1440)} 天前`
+}
 
 const keyOf = (d: CatalogDataset) => `${d.source}|${d.key}`
 
@@ -65,6 +91,16 @@ function paramFields(d: CatalogDataset): ParamField[] {
   })
 }
 
+/** 預覽時填過的值，勾選後直接帶到步驟二 */
+function withPreviewValues(fields: ParamField[], k: string): ParamField[] {
+  const filled = previewParams.value[k]
+  if (!filled) return fields
+  return fields.map(f => {
+    const v = filled.find(p => p.name === f.name)?.value
+    return v ? { ...f, value: v } : f
+  })
+}
+
 function toggle(d: CatalogDataset) {
   const k = keyOf(d)
   if (picked.value[k]) {
@@ -76,21 +112,30 @@ function toggle(d: CatalogDataset) {
   const ds = datasetFromCatalog(d, taken)
   picked.value = {
     ...picked.value,
-    [k]: { d, name: ds.name, params: paramFields(d), advanced: paramFields(d).length === 0 && Object.keys(d.defaultArgs ?? {}).length > 0, argsText: JSON.stringify(d.defaultArgs ?? {}, null, 2) },
+    [k]: { d, name: ds.name, params: withPreviewValues(paramFields(d), k), advanced: paramFields(d).length === 0 && Object.keys(d.defaultArgs ?? {}).length > 0, argsText: JSON.stringify(d.defaultArgs ?? {}, null, 2) },
   }
 }
 
 async function showPreview(d: CatalogDataset) {
-  previewKey.value = keyOf(d)
+  const k = keyOf(d)
+  previewKey.value = k
   preview.value = undefined
   previewError.value = undefined
+  if (!previewParams.value[k]) previewParams.value = { ...previewParams.value, [k]: toolParams(d) }
+  const params = previewParams.value[k]!
+  // 必填參數還沒填：先請使用者填，不要直接呼叫 MCP 換來一個錯誤
+  needParams.value = missingParams(params).length > 0
+  if (needParams.value) return
   previewing.value = true
   try {
-    const r = await api.preview(d.source, d.fetchTool, d.defaultArgs ?? {}, 'SELECT * FROM data LIMIT 50')
-    if (r.result.error) previewError.value = r.result.error
+    const r = await api.preview(d.source, d.fetchTool, argsFromParams(d.defaultArgs, params), 'SELECT * FROM data LIMIT 50')
+    if (looksLikeMissingParam(r.result.error)) needParams.value = true
+    else if (r.result.error) previewError.value = r.result.error
     else preview.value = r.result
   } catch (e) {
-    previewError.value = errorMessage(e)
+    const msg = errorMessage(e)
+    if (looksLikeMissingParam(msg)) needParams.value = true
+    else previewError.value = msg
   } finally {
     previewing.value = false
   }
@@ -190,14 +235,15 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
 
         <div class="list">
           <div v-for="s in sources" :key="s.sourceId" class="src">
-            <div class="src-head"><Icon :name="kindIcon[s.kind]" :size="16" /><b>{{ s.sourceName }}</b><span class="tag">{{ kindLabel[s.kind] }}</span></div>
-            <ErrorHint v-if="s.error" :error="s.error" compact />
+            <div class="src-head"><Icon :name="kindIcon[s.kind]" :size="16" /><b>{{ s.sourceName }}</b><span class="tag">{{ kindLabel[s.kind] }}</span><span v-if="s.fetchedAt && !s.loading" class="muted small fetched" title="資料集清單有快取，按上方重新整理可立即更新">{{ ago(s.fetchedAt) }}更新</span></div>
+            <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? '正在更新資料集清單…' : '正在讀取資料集（第一次會比較久，讀完會自動出現）…' }}</div>
+            <ErrorHint v-else-if="s.error" :error="s.error" compact />
             <div v-for="d in s.datasets" :key="d.key" class="ds" :class="{ on: !!picked[keyOf(d)], focus: previewKey === keyOf(d) }" @click="showPreview(d)">
               <input type="checkbox" :checked="!!picked[keyOf(d)]" @click.stop="toggle(d)" />
               <div class="info">
                 <div class="name">{{ d.name }}</div>
                 <div class="muted small desc">{{ d.description || d.fetchTool }}</div>
-                <div class="muted small">{{ d.fields.length ? `${d.fields.length} 個欄位` : '欄位未知' }}{{ d.error ? ' · ⚠ ' + d.error : '' }}</div>
+                <div class="muted small">{{ d.fields.length ? `${d.fields.length} 個欄位` : isParamNotice(d.error) ? '需要填參數，預覽時可以填寫' : '欄位未知' }}{{ d.error && !isParamNotice(d.error) ? ' · ⚠ ' + d.error : '' }}</div>
               </div>
             </div>
           </div>
@@ -206,7 +252,16 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
 
       <div class="right">
         <template v-if="previewKey">
-          <div class="muted small">預覽（使用預設參數，前 50 列）</div>
+          <div class="muted small">預覽（前 50 列）</div>
+          <div v-if="needParams || currentParams.length" class="need" :class="{ on: needParams }">
+            <div v-if="needParams" class="need-title"><Icon name="info" :size="14" /> 這個資料集需要先填參數才能預覽</div>
+            <div v-if="needParams" class="muted small">填好下面標示「必填」的欄位後按「預覽」。勾選這個資料集後，填過的值會帶到下一步；日期也可以在下一步設成報表參數，讓看報表的人自己調整。</div>
+            <ToolParamForm :params="currentParams" :highlight-missing="needParams" @submit="currentDataset && showPreview(currentDataset)" />
+            <div class="need-actions">
+              <button class="btn sm primary" :disabled="previewing || !currentDataset" @click="currentDataset && showPreview(currentDataset)"><Icon name="play" :size="11" /> 預覽</button>
+              <button v-if="currentDataset && !picked[previewKey]" class="btn sm" @click="toggle(currentDataset)"><Icon name="plus" :size="11" /> 勾選這個資料集</button>
+            </div>
+          </div>
           <div v-if="previewing" class="muted small"><span class="spinner sm" /> 取資料中…</div>
           <ErrorHint v-else-if="previewError" :error="previewError" />
           <div v-else-if="preview" class="grid-wrap"><TableVisual :widget="previewWidget" :result="preview" /></div>
@@ -306,4 +361,9 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
 .err { color: var(--danger); white-space: pre-wrap; }
 .empty { padding: 16px; font-size: 13px; }
 .spacer { flex: 1; }
+.fetched { margin-left: auto; }
+.need { border: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 8px; background: #FAF9F8; }
+.need.on { background: #EFF6FC; border-color: #C7E0F4; }
+.need-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; color: #005A9E; }
+.need-actions { display: flex; gap: 8px; }
 </style>

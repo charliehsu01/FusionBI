@@ -191,6 +191,41 @@ public sealed class FileModelStore(IOptions<StorageOptions> options) : IModelSto
     public Task SaveAsync(SemanticModel model, CancellationToken ct) => JsonFile.WriteAsync(_path, model, ct);
 }
 
+/// <summary>MCP 目錄快取存成 data/cache/catalog/{sourceId}.json（可隨時刪除，會自動重建）。</summary>
+public sealed class FileCatalogCacheStore(IOptions<StorageOptions> options, ILogger<FileCatalogCacheStore> logger) : ICatalogCacheStore
+{
+    private readonly string _dir = Path.Combine(options.Value.DataDirectory, "cache", "catalog");
+
+    private string PathOf(string sourceId) =>
+        Path.Combine(_dir, string.Concat(sourceId.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_')) + ".json");
+
+    public async Task<CachedSourceCatalog?> GetAsync(string sourceId, CancellationToken ct)
+    {
+        try
+        {
+            return await JsonFile.ReadAsync<CachedSourceCatalog>(PathOf(sourceId), ct);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
+        {
+            logger.LogWarning(ex, "目錄快取 {Source} 無法讀取，將重新建立", sourceId);
+            return null;
+        }
+    }
+
+    public async Task SaveAsync(string sourceId, CachedSourceCatalog entry, CancellationToken ct)
+    {
+        try
+        {
+            Directory.CreateDirectory(_dir);
+            await JsonFile.WriteAsync(PathOf(sourceId), entry, ct);
+        }
+        catch (IOException ex)
+        {
+            logger.LogWarning(ex, "目錄快取 {Source} 寫入失敗", sourceId);
+        }
+    }
+}
+
 /// <summary>報表規格存成 data/reports/{id}.json，方便版本控管與 code review。</summary>
 public sealed class FileReportRepository(IOptions<StorageOptions> options, ILogger<FileReportRepository> logger) : IReportRepository
 {

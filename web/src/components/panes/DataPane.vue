@@ -6,6 +6,7 @@ import MergeDialog from './MergeDialog.vue'
 import { useReportStore } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
 import { datasetColumns, datasetFromCatalog, kindIcon } from '@/utils/catalog'
+import { isParamNotice, missingParams, toolParams } from '@/utils/toolParams'
 import type { CatalogDataset, DatasetSpec, DerivedTable } from '@/api/types'
 
 const report = useReportStore()
@@ -32,6 +33,12 @@ const filteredSources = computed(() => (app.catalog?.sources ?? []).map(s => ({
 
 function add(d: CatalogDataset) {
   if (!report.spec) return
+  // 需要參數的資料集：打開「加入資料集」並預先選好，讓使用者填參數
+  if (missingParams(toolParams(d)).length) {
+    report.addDataPreselect = d
+    report.showAddData = true
+    return
+  }
   const ds = datasetFromCatalog(d, report.spec.datasets.map(x => x.name))
   report.spec.datasets.push(ds)
   open.value[ds.name] = true
@@ -143,11 +150,13 @@ function addParam() {
             <b>{{ s.sourceName }}</b>
           </div>
           <template v-if="openSources[s.sourceId] !== false">
-            <ErrorHint v-if="s.error" :error="s.error" compact />
+            <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? '正在更新資料集清單…' : '正在讀取資料集（第一次會比較久，讀完會自動出現）…' }}</div>
+            <ErrorHint v-else-if="s.error" :error="s.error" compact />
             <div v-for="d in s.datasets" :key="d.key" class="cat-ds" :title="d.description">
               <Icon name="table" :size="13" />
               <span class="name">{{ d.name }}</span>
-              <span v-if="d.error" class="warn" :title="d.error"><Icon name="warning" :size="12" /></span>
+              <span v-if="d.error && !isParamNotice(d.error)" class="warn" :title="d.error"><Icon name="warning" :size="12" /></span>
+              <span v-else-if="isParamNotice(d.error)" class="muted small" title="需要填參數，加入時可以填寫">需參數</span>
               <button v-if="editable" class="btn-icon sm" title="加入報表" @click="add(d)"><Icon name="plus" :size="12" /></button>
             </div>
           </template>

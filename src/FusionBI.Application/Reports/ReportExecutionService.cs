@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using FusionBI.Application.Abstractions;
 using FusionBI.Application.Sources;
@@ -87,7 +89,9 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
     public async Task<(QueryResult Result, IReadOnlyList<DatasetRunInfo> Datasets)> QueryAsync(AdHocQuery query, int maxRows, CancellationToken ct)
     {
         var parameters = query.Parameters?.ToDictionary(kv => kv.Key, kv => kv.Value) ?? new Dictionary<string, JsonNode?>();
-        var loads = await LoadAsync(query.Datasets, parameters, false, ct);
+        // 只載入 SQL（含它用到的衍生表）真正引用的資料集，例如查某張表的欄位時不必把整份報表的資料都撈一次
+        var (usedDatasets, usedViews) = Referenced(query.Datasets, query.Sql, query.Views);
+        var loads = await LoadAsync(usedDatasets, parameters, false, ct);
         var infos = loads.Select(l => new DatasetRunInfo(l.Name, l.Source, l.Tool, l.Rows.Count, l.FromCache, l.ElapsedMs, l.Error)).ToList();
 
         var failed = loads.Where(l => l.Error is not null).ToList();
@@ -101,9 +105,42 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
         var fusion = await engine.ExecuteAsync(new FusionRequest(
             loads.Select(l => new LoadedDataset(l.Name, l.Rows)).ToList(), [],
             [new FusionQuery("q", query.Sql, sqlParams)], maxRows, null,
-            query.Views?.Select(v => new FusionView(v.Name, v.Sql)).ToList()), ct);
+            usedViews.Select(v => new FusionView(v.Name, v.Sql)).ToList()), ct);
         return (fusion.Results[0], infos);
     }
+
+    /// <summary>
+    /// 找出 SQL 引用到的資料集（會展開引用到的衍生表）。比對的是名稱是否以完整識別字出現，
+    /// 多抓不會錯（只是多載入），所以找不到任何引用時保守地全部載入。
+    /// </summary>
+    internal static (IReadOnlyList<DatasetSpec> Datasets, IReadOnlyList<DerivedTable> Views) Referenced(
+        IReadOnlyList<DatasetSpec> datasets, string sql, IReadOnlyList<DerivedTable>? views)
+    {
+        var allViews = views ?? [];
+        var text = new StringBuilder(sql);
+        var pendingViews = (views ?? []).ToList();
+        bool added;
+        do
+        {
+            added = false;
+            var current = text.ToString();
+            foreach (var v in pendingViews.Where(v => Mentions(current, v.Name)).ToList())
+            {
+                text.Append('\n').Append(v.Sql);
+                pendingViews.Remove(v);
+                added = true;
+            }
+        } while (added);
+
+        var all = text.ToString();
+        var usedViews = allViews.Where(v => !pendingViews.Contains(v)).ToList();
+        var used = datasets.Where(d => Mentions(all, d.Name)).ToList();
+        return used.Count > 0 ? (used, usedViews) : (datasets, allViews);
+    }
+
+    private static bool Mentions(string sql, string name) =>
+        !string.IsNullOrEmpty(name) &&
+        Regex.IsMatch(sql, $"(?<![A-Za-z0-9_]){Regex.Escape(name)}(?![A-Za-z0-9_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private async Task<DatasetLoadResult[]> LoadAsync(IEnumerable<DatasetSpec> datasets, IReadOnlyDictionary<string, JsonNode?> parameters, bool refresh, CancellationToken ct) =>
         await Task.WhenAll(datasets.Select(d =>

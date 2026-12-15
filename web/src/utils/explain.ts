@@ -11,6 +11,8 @@ export interface Explained {
   action?: { label: string; to: { name: string; query?: Record<string, string> } }
   /** 原始訊息 */
   raw: string
+  /** info：不是錯誤，只是還需要使用者補資料（顯示成藍色提醒） */
+  tone?: 'error' | 'info'
 }
 
 type Rule = { test: RegExp; make: (m: RegExpMatchArray, raw: string) => Omit<Explained, 'raw'> }
@@ -157,7 +159,11 @@ const rules: Rule[] = [
   },
   {
     test: /required|必填|missing.*(argument|parameter)|Invalid.*param/i,
-    make: () => ({ title: 'MCP 工具缺少必要參數', fix: ['到右側「資料」窗格展開該資料集，補上參數（例如 start_date / end_date）', '日期格式請用 YYYY-MM-DD'] }),
+    make: () => ({
+      title: '還需要填寫參數',
+      fix: ['這個資料集要先填好必要的參數（例如開始 / 結束日期）才能取資料', '在參數欄位填入值，日期格式是 YYYY-MM-DD；報表中可到「資料」窗格的資料集設定或篩選列的參數補上'],
+      tone: 'info',
+    }),
   },
   {
     test: /JSON/i,

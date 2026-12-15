@@ -33,7 +33,20 @@ public sealed record SourceCatalog(
     string SourceName,
     DataSourceKind Kind,
     IReadOnlyList<CatalogDataset> Datasets,
-    string? Error = null);
+    string? Error = null,
+    /// <summary>目錄還在背景讀取中（第一次讀取或設定剛變更），前端稍後再取一次即可。</summary>
+    bool Loading = false,
+    /// <summary>目錄內容的讀取時間；來自快取時可能比現在早。</summary>
+    DateTimeOffset? FetchedAt = null);
+
+/// <summary>存在磁碟上的目錄快取（重啟後也能立即顯示，背景再更新）。</summary>
+public sealed record CachedSourceCatalog(string Key, DateTimeOffset FetchedAt, SourceCatalog Catalog);
+
+public interface ICatalogCacheStore
+{
+    Task<CachedSourceCatalog?> GetAsync(string sourceId, CancellationToken ct);
+    Task SaveAsync(string sourceId, CachedSourceCatalog entry, CancellationToken ct);
+}
 
 public sealed record Catalog(
     IReadOnlyList<SourceCatalog> Sources,

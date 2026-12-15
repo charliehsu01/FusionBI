@@ -160,12 +160,15 @@ function setTransport(t: McpTransportKind) {
           <span>連線方式</span>
           <div class="seg">
             <button :class="{ on: form.transport === 'http' }" @click="setTransport('http')">HTTP（Streamable HTTP）</button>
+            <button :class="{ on: form.transport === 'sse' }" @click="setTransport('sse')">SSE（舊版 HTTP+SSE）</button>
             <button :class="{ on: form.transport === 'stdio' }" @click="setTransport('stdio')">stdio（由本服務啟動程序）</button>
           </div>
+          <small v-if="form.transport === 'http'" class="muted">目前的 MCP 標準。如果伺服器不支援，會自動改用舊版 SSE 再試一次。</small>
+          <small v-else-if="form.transport === 'sse'" class="muted">給還沒支援 Streamable HTTP 的舊版 MCP server，端點網址通常結尾是 <code>/sse</code>。</small>
         </div>
 
-        <template v-if="form.transport === 'http'">
-          <label class="field"><span>端點 URL</span><input v-model="form.endpoint" placeholder="http://127.0.0.1:5000/mcp" /></label>
+        <template v-if="form.transport === 'http' || form.transport === 'sse'">
+          <label class="field"><span>端點 URL</span><input v-model="form.endpoint" :placeholder="form.transport === 'sse' ? 'http://127.0.0.1:8000/sse' : 'http://127.0.0.1:5000/mcp'" /></label>
           <div class="field">
             <span>HTTP 標頭（例如 Authorization）</span>
             <div v-for="(h, i) in form.headers" :key="i" class="pair">

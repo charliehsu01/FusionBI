@@ -45,7 +45,7 @@ public class McpToolConnector(McpClientPool pool, ILogger<McpToolConnector> logg
         {
             return new CatalogDataset(connection.Id, tool.Name, tool.Name, description, tool.Name, sampleArgs, tool.InputSchema,
                 [], [], "必填參數：" + string.Join(", ", RequiredParameters(tool.InputSchema)),
-                $"尚未設定範例參數（{string.Join(", ", missing)}），無法推斷欄位。可到「模型」頁設定。");
+                $"需要先填參數（{string.Join(", ", missing)}）才能取得欄位；管理員可到「資料模型」頁設定範例參數，之後就會自動顯示欄位。");
         }
 
         await SampleGate.WaitAsync(ct);

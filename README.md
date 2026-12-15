@@ -15,7 +15,7 @@ Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP 
 | Copilot | **問資料**：AI 自行查目錄 → 向多個 MCP 來源取資料 → DuckDB 融合 → 回答並附圖表，可釘選到報表。**建立 / 修改報表**：產生規格並自動試跑、修正 |
 | 資料檢視 | 瀏覽所有 MCP 資料集、預覽資料、在結果上跑 SQL |
 | 模型檢視 | 圖形化顯示資料集與跨來源關聯、設定欄位說明與指標定義（AI 會讀取） |
-| 設定 | 資料來源（HTTP / stdio、範本、測試連線）、AI 模型（Azure OpenAI / Claude，測試連線）、快取與上限 |
+| 設定 | 資料來源（Streamable HTTP / 舊版 SSE / stdio、測試連線）、AI 模型（Azure OpenAI / Claude，測試連線）、快取與上限 |
 
 ## 快速開始
 
@@ -147,7 +147,7 @@ FusionBI.sln
 │   ├── FusionBI.Application/     使用案例：報表執行、目錄、AI 問答 / 產生報表、設定；只依賴抽象介面
 │   │   └── Abstractions/         IDataSourceConnector、IFusionEngine、ILlmClient、IReportRepository…
 │   ├── FusionBI.Infrastructure/  介面實作
-│   │   ├── Mcp/                  MCP client（Streamable HTTP、stdio）與連線池
+│   │   ├── Mcp/                  MCP client（Streamable HTTP、舊版 HTTP+SSE、stdio）與連線池
 │   │   ├── Connectors/           Google Toolbox、Tableau、一般 MCP、範例資料
 │   │   ├── Fusion/               DuckDB 融合引擎
 │   │   ├── Llm/                  Azure OpenAI、Anthropic Claude（統一 tool calling）

@@ -26,10 +26,10 @@ public sealed class DataSourceConnection
     public McpTransportKind Transport { get; set; } = McpTransportKind.Http;
     public bool Enabled { get; set; } = true;
 
-    /// <summary>HTTP：Streamable HTTP 端點，例如 http://127.0.0.1:5000/mcp。</summary>
+    /// <summary>HTTP / SSE：端點網址，例如 http://127.0.0.1:5000/mcp 或 http://127.0.0.1:8000/sse。</summary>
     public string? Endpoint { get; set; }
 
-    /// <summary>HTTP：額外標頭（例如 Authorization）。</summary>
+    /// <summary>HTTP / SSE：額外標頭（例如 Authorization）。</summary>
     public List<SecretPair> Headers { get; set; } = [];
 
     /// <summary>stdio：啟動指令，例如 npx。</summary>
@@ -66,7 +66,15 @@ public enum DataSourceKind
     Mock,
 }
 
-public enum McpTransportKind { Http, Stdio }
+public enum McpTransportKind
+{
+    /// <summary>Streamable HTTP（目前的 MCP 標準）；連線失敗時會自動改用舊版 SSE 重試。</summary>
+    Http,
+    /// <summary>由本服務啟動子程序，以 stdin/stdout 溝通。</summary>
+    Stdio,
+    /// <summary>舊版 HTTP+SSE（2024-11-05 規格），端點通常是 /sse。</summary>
+    Sse,
+}
 
 /// <summary>名稱 / 值；Secret = true 的值存檔時加密、API 回傳時遮罩。</summary>
 public sealed class SecretPair

@@ -2,10 +2,12 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api, errorMessage } from '@/api/client'
 import type {
+  CatalogDataset,
   ReportSnapshot,
   AskVisual, DatasetSpec, FilterSpec, ReportPage, ReportSpec, RunResult, Scalar, VisualResult, WidgetSpec, WidgetType,
 } from '@/api/types'
 import { useAppStore } from './app'
+import { datasetColumns } from '@/utils/catalog'
 
 export type Mode = 'edit' | 'read'
 export type RightPane = 'filters' | 'visualizations' | 'data' | 'copilot'
@@ -62,6 +64,8 @@ export const useReportStore = defineStore('report', () => {
   const selectedId = ref<string>()
   /** 開啟「加入資料集」精靈 */
   const showAddData = ref(false)
+  /** 開啟「加入資料集」時預先勾選的資料集（例如從資料窗格加入需要參數的資料集） */
+  const addDataPreselect = ref<CatalogDataset>()
   /** 從首頁帶來的 Copilot 需求：選完資料集後自動交給 Copilot 建立 */
   const pendingPrompt = ref<string>()
 
@@ -195,6 +199,14 @@ export const useReportStore = defineStore('report', () => {
     if (!spec.value) return
     const names = spec.value.datasets.map(d => d.name).filter(n => force || !datasetFields.value[n])
     if (!names.length) return
+    // 先用 MCP 目錄裡已知的欄位立即顯示，下拉選單不必等資料撈完；下面再以實際查詢結果校正
+    const known = { ...datasetFields.value }
+    for (const d of spec.value.datasets) {
+      if (!names.includes(d.name) || known[d.name]?.length) continue
+      const cols = datasetColumns(app.catalog, d)
+      if (cols.length) known[d.name] = cols
+    }
+    datasetFields.value = known
     fieldsLoading.value = true
     try {
       const results = await Promise.allSettled(names.map(async n => [n, await columnsOf(n, [])] as const))
@@ -423,7 +435,7 @@ export const useReportStore = defineStore('report', () => {
   }
 
   return {
-    showAddData, pendingPrompt, spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
+    showAddData, addDataPreselect, pendingPrompt, spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
     params, slicers, crossFilter, runtimeFilters, result, results, running, runError,
     columnsOf, columnsReset, tableNames, datasetFields, fieldsLoading, loadDatasetFields, distinctValues, open, load, run, toggleCrossFilter, setSlicer, clearFilters,
     addWidget, changeType, removeWidget, duplicateWidget, moveWidget, addPage, removePage, pin, save, close,

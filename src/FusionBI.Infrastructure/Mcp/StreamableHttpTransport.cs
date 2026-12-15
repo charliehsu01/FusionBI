@@ -35,7 +35,7 @@ public sealed class StreamableHttpTransport(HttpClient http, Uri endpoint, IRead
         if (!resp.IsSuccessStatusCode)
         {
             var body = await resp.Content.ReadAsStringAsync(ct);
-            throw new McpException($"HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}：{Shorten(body)}");
+            throw new McpException($"HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}：{Shorten(body)}", httpStatus: (int)resp.StatusCode);
         }
 
         var mediaType = resp.Content.Headers.ContentType?.MediaType ?? "application/json";

@@ -153,7 +153,7 @@ export interface QueryResponse {
 // ---------- 資料來源與目錄 ----------
 
 export type DataSourceKind = 'googleToolbox' | 'tableau' | 'genericMcp' | 'mock'
-export type McpTransportKind = 'http' | 'stdio'
+export type McpTransportKind = 'http' | 'stdio' | 'sse'
 
 export interface SecretPair {
   name: string
@@ -219,6 +219,10 @@ export interface SourceCatalog {
   kind: DataSourceKind
   datasets: CatalogDataset[]
   error?: string | null
+  /** 還在背景讀取中，稍後再取一次 */
+  loading?: boolean
+  /** 目錄讀取時間（ISO） */
+  fetchedAt?: string | null
 }
 
 export interface ModelFieldRef {

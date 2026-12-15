@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
 import TableVisual from '@/components/visuals/TableVisual.vue'
+import ToolParamForm from '@/components/common/ToolParamForm.vue'
+import { argsFromParams, looksLikeMissingParam, missingParams, toolParams, type ToolParam } from '@/utils/toolParams'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { kindIcon } from '@/utils/catalog'
@@ -16,6 +18,11 @@ const response = ref<QueryResponse>()
 const error = ref<string>()
 const loading = ref(false)
 const search = ref('')
+const params = ref<ToolParam[]>([])
+/** 進階模式：直接編輯 JSON */
+const advanced = ref(false)
+/** 需要先填參數（提醒，不是錯誤） */
+const needParams = ref(false)
 
 onMounted(() => { if (!app.catalog) void app.loadCatalog() })
 
@@ -28,22 +35,49 @@ const tableWidget: WidgetSpec = { id: 'preview', type: 'table', title: '', sql: 
 
 function select(d: CatalogDataset) {
   current.value = d
+  params.value = toolParams(d)
+  advanced.value = false
   argsText.value = JSON.stringify(d.defaultArgs ?? {}, null, 2)
   sql.value = 'SELECT * FROM data LIMIT 500'
   response.value = undefined
+  error.value = undefined
   void run()
+}
+
+/** 表單 ↔ JSON 切換時同步內容 */
+function toggleAdvanced() {
+  if (!current.value) return
+  if (!advanced.value) {
+    argsText.value = JSON.stringify(argsFromParams(current.value.defaultArgs, params.value), null, 2)
+  } else {
+    try { params.value = toolParams(current.value, JSON.parse(argsText.value || '{}')) } catch { /* JSON 有誤就保留原表單 */ }
+  }
+  advanced.value = !advanced.value
 }
 
 async function run() {
   if (!current.value) return
-  loading.value = true
   error.value = undefined
+  let args: Record<string, unknown>
+  if (advanced.value) {
+    try { args = JSON.parse(argsText.value || '{}') } catch { error.value = 'tool 參數的 JSON 格式錯誤'; return }
+    needParams.value = false
+  } else {
+    // 必填參數還沒填：先提醒，不呼叫 MCP
+    needParams.value = missingParams(params.value).length > 0
+    if (needParams.value) { response.value = undefined; return }
+    args = argsFromParams(current.value.defaultArgs, params.value)
+  }
+  loading.value = true
   try {
-    const args = JSON.parse(argsText.value || '{}')
-    response.value = await api.preview(current.value.source, current.value.fetchTool, args, sql.value)
-    if (response.value.result.error) error.value = response.value.result.error
+    response.value = await api.preview(current.value.source, current.value.fetchTool, args as never, sql.value)
+    const err = response.value.result.error
+    if (looksLikeMissingParam(err ?? undefined)) { needParams.value = true; response.value = undefined }
+    else if (err) error.value = err
   } catch (e) {
-    error.value = errorMessage(e)
+    const msg = errorMessage(e)
+    if (looksLikeMissingParam(msg)) needParams.value = true
+    else error.value = msg
   } finally {
     loading.value = false
   }
@@ -61,7 +95,8 @@ async function run() {
       <div v-if="app.catalogLoading" class="muted small pad"><span class="spinner sm" /> 讀取中…</div>
       <div v-for="s in sources" :key="s.sourceId" class="group">
         <div class="src"><Icon :name="kindIcon[s.kind]" :size="14" /> {{ s.sourceName }}</div>
-        <ErrorHint v-if="s.error" :error="s.error" compact />
+        <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? '正在更新資料集清單…' : '正在讀取資料集（第一次會比較久，讀完會自動出現）…' }}</div>
+            <ErrorHint v-else-if="s.error" :error="s.error" compact />
         <div v-for="d in s.datasets" :key="d.key" class="item" :class="{ on: current === d }" :title="d.description" @click="select(d)">
           <Icon name="table" :size="13" /> {{ d.name }}
         </div>
@@ -75,17 +110,25 @@ async function run() {
       </div>
       <p v-if="current.description" class="muted small desc">{{ current.description }}</p>
       <div class="query">
-        <label class="field">
-          <span>tool 參數（JSON）</span>
-          <textarea v-model="argsText" class="code" rows="5" spellcheck="false" />
-        </label>
+        <div class="field params">
+          <span class="ptitle">
+            tool 參數
+            <button v-if="params.length || advanced" class="link small" @click="toggleAdvanced">{{ advanced ? '改用表單' : '進階：編輯 JSON' }}</button>
+          </span>
+          <textarea v-if="advanced" v-model="argsText" class="code" rows="5" spellcheck="false" />
+          <ToolParamForm v-else-if="params.length" :params="params" :highlight-missing="needParams" @submit="run" />
+          <div v-else class="muted small">這個資料集不需要參數。</div>
+        </div>
         <label class="field">
           <span>在取回的資料（資料表 <code>data</code>）上執行 SQL</span>
           <textarea v-model="sql" class="code" rows="5" spellcheck="false" @keydown.ctrl.enter="run" @keydown.meta.enter="run" />
         </label>
         <button class="btn primary" :disabled="loading" @click="run"><Icon name="play" :size="12" /> 執行</button>
       </div>
-      <div v-if="current.fetchHint" class="hint small"><Icon name="info" :size="12" /> {{ current.fetchHint }}</div>
+      <div v-if="current.fetchHint && advanced" class="hint small"><Icon name="info" :size="12" /> {{ current.fetchHint }}</div>
+      <div v-if="needParams" class="need"><Icon name="info" :size="14" />
+        <span>這個資料集需要先填參數：<b>{{ missingParams(params).map(p => p.name).join('、') || '請看 MCP 的要求' }}</b>。填好上方標示「必填」的欄位後按「執行」。</span>
+      </div>
       <div v-if="error" class="error-box"><Icon name="warning" /> <pre>{{ error }}</pre></div>
       <div v-if="response" class="muted small">
         取回 {{ response.datasets[0]?.rowCount.toLocaleString() }} 列{{ response.datasets[0]?.fromCache ? '（快取）' : '' }}，
@@ -128,7 +171,8 @@ async function run() {
 .title { display: flex; align-items: baseline; gap: 12px; }
 .title h1 { margin: 0; font-size: 20px; font-weight: 600; }
 .desc { margin: 0; }
-.query { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+.query { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: start; }
+.query > .btn { align-self: end; }
 .hint { background: #F3F9FF; border-left: 3px solid var(--accent); padding: 6px 10px; line-height: 1.6; }
 .error-box { display: flex; gap: 8px; color: #A4262C; background: #FDE7E9; padding: 8px 12px; font-size: 12px; }
 .error-box pre { margin: 0; white-space: pre-wrap; font-family: inherit; }
@@ -137,4 +181,7 @@ async function run() {
 .f { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid #F3F2F1; }
 .t { width: 18px; color: var(--fg-3); font-size: 11px; flex-shrink: 0; }
 .error { color: var(--danger); }
+.params { min-width: 0; }
+.ptitle { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.need { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; background: #EFF6FC; border-left: 3px solid #0078D4; color: #004E8C; font-size: 12px; line-height: 1.6; }
 </style>

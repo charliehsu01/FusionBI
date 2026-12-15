@@ -16,8 +16,8 @@ const askAdmin = computed(() => !!e.value.action && !canAct.value)
 </script>
 
 <template>
-  <div class="eh" :class="{ compact }">
-    <div class="title"><Icon name="warning" :size="14" /> {{ e.title }}</div>
+  <div class="eh" :class="{ compact, info: e.tone === 'info' }">
+    <div class="title"><Icon :name="e.tone === 'info' ? 'info' : 'warning'" :size="14" /> {{ e.title }}</div>
     <ol v-if="e.fix.length" class="fix">
       <li v-for="(f, i) in e.fix" :key="i">{{ f }}</li>
     </ol>
@@ -40,6 +40,8 @@ const askAdmin = computed(() => !!e.value.action && !canAct.value)
 details summary { cursor: pointer; color: var(--fg-3, #8A8886); font-size: 11px; }
 pre { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; max-height: 160px; overflow: auto; background: #fff; padding: 6px; border: 1px solid #EDEBE9; }
 .compact { padding: 6px 8px; }
+.eh.info { background: #EFF6FC; border-left-color: #0078D4; }
+.eh.info .title { color: #005A9E; }
 .admin-note { font-size: 11px; color: var(--fg-2, #605E5C); }
 .compact .fix { font-size: 11px; }
 </style>

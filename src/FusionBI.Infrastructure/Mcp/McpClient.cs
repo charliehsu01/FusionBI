@@ -20,9 +20,13 @@ public interface IMcpTransport : IAsyncDisposable
     bool IsAlive { get; }
 }
 
-public sealed class McpException(string message, int? code = null) : Exception(message)
+public sealed class McpException(string message, int? code = null, int? httpStatus = null) : Exception(message)
 {
+    /// <summary>JSON-RPC 錯誤碼（伺服器明確回報的錯誤）。</summary>
     public int? Code { get; } = code;
+
+    /// <summary>HTTP 狀態碼（傳輸層錯誤），用來判斷是否改用舊版 SSE 重試。</summary>
+    public int? HttpStatus { get; } = httpStatus;
 }
 
 /// <summary>

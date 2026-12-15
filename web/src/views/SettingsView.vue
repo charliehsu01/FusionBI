@@ -138,6 +138,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
               {{ s.id }} ·
               <template v-if="s.kind === 'mock'">data/{{ s.sampleDataPath }}</template>
               <template v-else-if="s.transport === 'http'">HTTP {{ s.endpoint }}</template>
+              <template v-else-if="s.transport === 'sse'">SSE {{ s.endpoint }}</template>
               <template v-else>stdio {{ s.command }} {{ s.args.join(' ') }}</template>
             </div>
             <div v-if="tests[s.id] === 'running'" class="small"><span class="spinner sm" /> 測試中…</div>

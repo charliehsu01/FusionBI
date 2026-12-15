@@ -37,12 +37,32 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  let catalogPoll: ReturnType<typeof setTimeout> | undefined
+  let catalogPolls = 0
+
+  /** 有來源還在背景讀取時，每隔幾秒安靜地再取一次（不顯示整體 loading），最多約 5 分鐘 */
+  function scheduleCatalogPoll() {
+    clearTimeout(catalogPoll)
+    if (!catalog.value?.sources.some(s => s.loading) || catalogPolls >= 75) return
+    catalogPolls++
+    catalogPoll = setTimeout(async () => {
+      try {
+        catalog.value = await api.catalog(false)
+      } catch {
+        // 下一輪再試
+      }
+      scheduleCatalogPoll()
+    }, 4000)
+  }
+
   async function loadCatalog(refresh = false) {
     if (catalogLoading.value) return
     catalogLoading.value = true
     catalogError.value = undefined
+    catalogPolls = 0
     try {
       catalog.value = await api.catalog(refresh)
+      scheduleCatalogPoll()
     } catch (e) {
       catalogError.value = errorMessage(e)
     } finally {
@@ -63,9 +83,15 @@ export const useAppStore = defineStore('app', () => {
     const id = ++toastId
     const prefix = kind === 'error' ? text.match(/^([^：:\n]{0,12}失敗)[：:]/)?.[1] : undefined
     const explained = custom ? { ...custom, raw: '' } : kind === 'error' ? explain(prefix ? text.slice(prefix.length + 1).trim() : text) : undefined
+    // 「還需要填參數」這類提醒不算錯誤：改用一般提示的樣式，也不加「…失敗」前綴
+    if (explained?.tone === 'info') return pushToast(id, 'info', text, explained, undefined, Math.max(ms, 10000))
     // 錯誤訊息停留久一點（至少 15 秒），也可以手動關閉
+    pushToast(id, kind, text, explained, prefix, kind === 'error' ? Math.max(ms, 15000) : ms)
+  }
+
+  function pushToast(id: number, kind: Toast['kind'], text: string, explained: Explained | undefined, prefix: string | undefined, ms: number) {
     toasts.value = [...toasts.value.slice(-3), { id, kind, text, explained, prefix }]
-    setTimeout(() => dismiss(id), kind === 'error' ? Math.max(ms, 15000) : ms)
+    setTimeout(() => dismiss(id), ms)
   }
 
   function dismiss(id: number) {
