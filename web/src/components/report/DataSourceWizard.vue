@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/auth'
 import { api, errorMessage } from '@/api/client'
 import { datasetFromCatalog, kindIcon, kindLabel } from '@/utils/catalog'
 import UploadDialog from '@/components/uploads/UploadDialog.vue'
+import DataPathPicker from '@/components/common/DataPathPicker.vue'
 import type { UploadedDataset } from '@/api/types'
 import type { CatalogDataset, DatasetSpec, Json, ReportParameter, VisualResult, WidgetSpec } from '@/api/types'
 
@@ -50,6 +51,18 @@ const needParams = ref(false)
 const currentParams = computed(() => (previewKey.value ? previewParams.value[previewKey.value] : undefined) ?? [])
 const currentDataset = computed(() => app.catalog?.sources.flatMap(s => s.datasets).find(d => keyOf(d) === previewKey.value))
 const step = ref<1 | 2>(1)
+/** 每個資料集選的資料位置（沒有 = 自動），加入報表時一起帶過去 */
+const dataPaths = ref<Record<string, string>>({})
+const pickingPath = ref(false)
+const previewArgs = ref<Record<string, Json>>({})
+function applyPath(p: string | null) {
+  pickingPath.value = false
+  const k = previewKey.value
+  if (!k) return
+  const { [k]: _, ...rest } = dataPaths.value
+  dataPaths.value = p ? { ...rest, [k]: p } : rest
+  if (currentDataset.value) void showPreview(currentDataset.value)
+}
 
 onMounted(() => {
   if (!app.catalog) void app.loadCatalog()
@@ -159,7 +172,8 @@ async function showPreview(d: CatalogDataset) {
   if (needParams.value) return
   previewing.value = true
   try {
-    const r = await api.preview(d.source, d.fetchTool, argsFromParams(d.defaultArgs, params), 'SELECT * FROM data LIMIT 50')
+    previewArgs.value = argsFromParams(d.defaultArgs, params) as Record<string, Json>
+    const r = await api.preview(d.source, d.fetchTool, previewArgs.value, 'SELECT * FROM data LIMIT 50', dataPaths.value[k])
     if (looksLikeMissingParam(r.result.error)) needParams.value = true
     else if (r.result.error) previewError.value = r.result.error
     else preview.value = r.result
@@ -223,7 +237,8 @@ function finish() {
         }
       }
     }
-    datasets.push({ name: p.name, source: p.d.source, tool: p.d.fetchTool, args })
+    const dataPath = p.customArgs ? undefined : dataPaths.value[keyOf(p.d)]
+    datasets.push({ name: p.name, source: p.d.source, tool: p.d.fetchTool, args, ...(dataPath ? { dataPath } : {}) })
   }
 
   report.spec.parameters = params
@@ -327,7 +342,12 @@ async function onUploaded(ds: UploadedDataset) {
           </div>
           <div v-if="previewing" class="muted small"><span class="spinner sm" /> 取資料中…</div>
           <ErrorHint v-else-if="previewError" :error="previewError" />
-          <div v-else-if="preview" class="grid-wrap"><TableVisual :widget="previewWidget" :result="preview" /></div>
+          <div v-if="!previewing && currentDataset && currentDataset.source !== 'uploads' && (preview || previewError)" class="muted small path-line">
+            <Icon name="folder" :size="12" /> 資料位置：<code v-if="dataPaths[previewKey]">{{ dataPaths[previewKey] }}</code><span v-else>自動</span>
+            <button class="link small" @click="pickingPath = true">變更</button>
+            <span>（回傳裡有好幾組資料、自動拿錯時才需要改）</span>
+          </div>
+          <div v-if="!previewing && !previewError && preview" class="grid-wrap"><TableVisual :widget="previewWidget" :result="preview" /></div>
         </template>
         <div v-else class="hint">
           <Icon name="data" :size="40" />
@@ -385,10 +405,14 @@ async function onUploaded(ds: UploadedDataset) {
         {{ mode === 'create' ? (report.pendingPrompt ? '建立並交給 Copilot' : '建立報表') : '加入' }}
       </button>
     </template>
+    <DataPathPicker v-if="pickingPath && currentDataset" :source="currentDataset.source" :tool="currentDataset.fetchTool" :args="previewArgs"
+                    :model-value="previewKey ? dataPaths[previewKey] : null" :title="`選擇「${currentDataset.name}」的資料位置`"
+                    @close="pickingPath = false" @apply="applyPath" />
   </Modal>
 </template>
 
 <style scoped>
+.path-line { display: flex; align-items: center; gap: 4px; margin: 2px 0 6px; }
 .pending { background: #F3F0FF; color: #5B3FD6; font-size: 12px; padding: 8px 10px; margin-bottom: 10px; display: flex; gap: 6px; align-items: center; }
 .steps { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); margin-bottom: 12px; }
 .steps .on { color: var(--fg-1); font-weight: 600; }

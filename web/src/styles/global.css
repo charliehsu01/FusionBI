@@ -39,6 +39,9 @@ code { font-family: Consolas, Menlo, monospace; font-size: 0.92em; background: #
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn-icon { border: none; background: none; padding: 4px; cursor: pointer; color: var(--fg-2); display: inline-flex; align-items: center; justify-content: center; border-radius: 2px; }
 .btn-icon:hover:not(:disabled) { background: #EDEBE9; color: var(--fg-1); }
+button.link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+button.link:hover:not(:disabled) { text-decoration: underline; }
+button.link.small { font-size: 12px; }
 .btn-icon.sm { padding: 2px; }
 .btn-icon:disabled { opacity: 0.35; cursor: default; }
 

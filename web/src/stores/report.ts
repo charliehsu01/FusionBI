@@ -223,7 +223,8 @@ export const useReportStore = defineStore('report', () => {
     // 先用 MCP 目錄裡已知的欄位立即顯示，下拉選單不必等資料撈完；下面再以實際查詢結果校正
     const known = { ...datasetFields.value }
     for (const d of spec.value.datasets) {
-      if (!names.includes(d.name) || known[d.name]?.length) continue
+      // 指定了資料位置時，目錄的欄位是「自動」那一層的，不能拿來用
+      if (!names.includes(d.name) || known[d.name]?.length || d.dataPath) continue
       const cols = datasetColumns(app.catalog, d)
       if (cols.length) known[d.name] = cols
     }
@@ -371,7 +372,7 @@ export const useReportStore = defineStore('report', () => {
     if (!spec.value || !page.value) return
     const rename = new Map<string, string>()
     for (const ds of visual.datasets) {
-      const same = spec.value.datasets.find(d => d.source === ds.source && d.tool === ds.tool && JSON.stringify(d.args) === JSON.stringify(ds.args))
+      const same = spec.value.datasets.find(d => d.source === ds.source && d.tool === ds.tool && JSON.stringify(d.args) === JSON.stringify(ds.args) && (d.dataPath || null) === (ds.dataPath || null))
       if (same) { rename.set(ds.name, same.name); continue }
       let name = ds.name
       while (spec.value.datasets.some(d => d.name === name)) name += '_2'

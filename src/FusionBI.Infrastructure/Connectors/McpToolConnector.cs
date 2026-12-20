@@ -20,10 +20,16 @@ public class McpToolConnector(McpClientPool pool, McpResultReader reader, ILogge
     public Task<IReadOnlyList<McpToolInfo>> ListToolsAsync(DataSourceConnection connection, CancellationToken ct) =>
         pool.UseAsync(connection, c => c.ListToolsAsync(ct), ct);
 
-    public async Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct)
+    public async Task<DataShape> ExploreAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct)
     {
         var result = await pool.UseAsync(connection, c => c.CallToolAsync(tool, args, ct), ct);
-        return await reader.ReadRowsAsync(result, tool, ct);
+        return await reader.ExploreAsync(result, ct);
+    }
+
+    public async Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct, string? dataPath = null)
+    {
+        var result = await pool.UseAsync(connection, c => c.CallToolAsync(tool, args, ct), ct);
+        return await reader.ReadRowsAsync(result, tool, ct, dataPath);
     }
 
     public async Task<SourceCatalog> DescribeAsync(DataSourceConnection connection, SemanticModel model, CancellationToken ct)

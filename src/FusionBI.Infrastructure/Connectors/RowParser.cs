@@ -13,15 +13,32 @@ public static partial class RowParser
 
     public static List<JsonObject> FromToolResult(JsonObject result)
     {
+        List<JsonObject>? fromStructured = null;
         if (result["structuredContent"] is JsonNode structured)
         {
-            var rows = ToRows(structured);
-            if (rows.Count > 0) return rows;
+            ThrowIfPayloadError(structured);
+            fromStructured = ToRows(structured);
+            if (fromStructured.Count > 1) return fromStructured;
         }
 
         var all = new List<JsonObject>();
         foreach (var text in McpClient.TextContents(result)) all.AddRange(ParseText(text));
+        // structuredContent 只有一列（常見是把結果包成字串）而文字內容拆得出更多列時，用文字內容
+        if (fromStructured is { Count: > 0 } && all.Count <= fromStructured.Count) return fromStructured;
         return all;
+    }
+
+    /// <summary>
+    /// 有些 MCP 伺服器把錯誤放在回傳內容裡：{"isError": true, "error": "..."}。
+    /// 不擋下來的話，錯誤訊息會被當成一列資料，看起來像「資料怪怪的」。
+    /// </summary>
+    internal static void ThrowIfPayloadError(JsonNode? node)
+    {
+        if (node is not JsonObject o || o["isError"] is not JsonValue flag || !flag.TryGetValue<bool>(out var isError) || !isError) return;
+        var message = new[] { "error", "message", "detail", "errorMessage" }
+            .Select(k => o[k] is JsonValue v && v.TryGetValue<string>(out var m) ? m : o[k] is JsonObject eo ? eo["message"]?.ToString() ?? eo.ToJsonString() : null)
+            .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
+        throw new InvalidOperationException("MCP 工具回報錯誤：" + (message ?? FusionBI.Application.Common.FusionJson.Truncate(o.ToJsonString(), 300)));
     }
 
     public static IEnumerable<JsonObject> ParseText(string text)
@@ -30,8 +47,14 @@ public static partial class RowParser
         if (t.Length == 0 || t is "null" or "[]" or "{}") return [];
         if (t[0] is '[' or '{')
         {
-            try { return ToRows(JsonNode.Parse(t)); }
+            JsonNode? parsed = null;
+            try { parsed = JsonNode.Parse(t); }
             catch (JsonException) { /* 落到 CSV / 純文字 */ }
+            if (parsed is not null)
+            {
+                ThrowIfPayloadError(parsed);
+                return ToRows(parsed);
+            }
         }
         // 整段 CSV 被包成 JSON 字串（例如舊版 Tableau get-view-data）
         if (t[0] == '"')
@@ -57,17 +80,169 @@ public static partial class RowParser
             case JsonArray arr:
                 return arr.Select(n => n is JsonObject o ? (JsonObject)o.DeepClone() : new JsonObject { ["value"] = n?.DeepClone() }).ToList();
             case JsonObject obj:
-                foreach (var key in WrapperKeys)
-                {
-                    if (obj[key] is JsonArray inner) return ToRows(inner);
-                    if (obj[key] is JsonObject innerObj && WrapperKeys.Any(k => innerObj[k] is JsonArray)) return ToRows(innerObj);
-                    if (obj[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.TrimStart().StartsWith('['))
-                        return ToRows(JsonNode.Parse(s));
-                }
-                return [(JsonObject)obj.DeepClone()];
+                return Unwrap(obj, 0) ?? [(JsonObject)obj.DeepClone()];
             default:
                 return [new JsonObject { ["value"] = node.DeepClone() }];
         }
+    }
+
+    // ───────────────────────── 資料位置（JSON Pointer） ─────────────────────────
+
+    /// <summary>tool 回傳的「內容本體」：有 structuredContent 用它，否則把文字內容解析成 JSON（多段文字變成陣列）。</summary>
+    public static JsonNode? Payload(JsonObject result)
+    {
+        if (result["structuredContent"] is JsonNode structured) return structured.DeepClone();
+        var texts = McpClient.TextContents(result).ToList();
+        JsonNode? One(string t) => ParseJsonString(t) ?? (JsonNode?)JsonValue.Create(t);
+        return texts.Count switch
+        {
+            0 => null,
+            1 => One(texts[0]),
+            _ => new JsonArray(texts.Select(One).ToArray()),
+        };
+    }
+
+    /// <summary>依資料位置取出那一段再轉成列；路徑上遇到 JSON 文字會自動解開。</summary>
+    public static List<JsonObject> FromPath(JsonNode? payload, string path)
+    {
+        ThrowIfPayloadError(payload is JsonValue ? ParseJsonString(payload.ToString()) : payload);
+        var node = Select(payload, path);
+        return node switch
+        {
+            JsonArray arr => ToRows(arr),
+            JsonObject obj => ToRows(obj),
+            JsonValue v when v.TryGetValue<string>(out var str) => ParseText(str).ToList(),
+            null => [],
+            _ => [new JsonObject { ["value"] = node.DeepClone() }],
+        };
+    }
+
+    public static IReadOnlyList<string> Segments(string path) =>
+        path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Replace("~1", "/").Replace("~0", "~")).ToList();
+
+    private static string Escape(string key) => key.Replace("~", "~0").Replace("/", "~1");
+
+    /// <summary>JSON Pointer 取值（/data/data、/items/0）。找不到時說明這一層有哪些可以選。</summary>
+    public static JsonNode? Select(JsonNode? root, string path)
+    {
+        var node = root;
+        var walked = "";
+        foreach (var seg in Segments(path))
+        {
+            if (node is JsonValue v && v.TryGetValue<string>(out var str) && ParseJsonString(str) is { } parsed) node = parsed;
+            node = node switch
+            {
+                JsonObject o when o.ContainsKey(seg) => o[seg],
+                JsonObject o => throw new KeyNotFoundException(
+                    $"資料位置「{path}」找不到：{(walked.Length == 0 ? "最外層" : walked)} 沒有「{seg}」，只有：{string.Join("、", o.Select(kv => kv.Key).Take(20))}。工具的回傳格式可能改了，請重新選擇資料位置。"),
+                JsonArray a when int.TryParse(seg, out var i) && i >= 0 && i < a.Count => a[i],
+                JsonArray a => throw new KeyNotFoundException($"資料位置「{path}」找不到：{walked} 是 {a.Count} 筆的清單，沒有第 {seg} 筆。"),
+                _ => throw new KeyNotFoundException($"資料位置「{path}」找不到：{(walked.Length == 0 ? "最外層" : walked)} 是單一值，不能再往下。"),
+            };
+            walked += "/" + Escape(seg);
+        }
+        if (node is JsonValue last && last.TryGetValue<string>(out var s2) && ParseJsonString(s2) is { } p2) node = p2;
+        return node;
+    }
+
+    /// <summary>「自動」會拿哪一段（和 ToRows 的拆法一致）；整份當成一列時回傳 null。</summary>
+    public static string? AutoPath(JsonNode? payload)
+    {
+        var node = payload is JsonValue v && v.TryGetValue<string>(out var s) ? ParseJsonString(s) : payload;
+        return node switch
+        {
+            JsonArray => "",
+            JsonObject o => AutoPathOf(o, "", 0),
+            _ => null,
+        };
+    }
+
+    private static string? AutoPathOf(JsonObject obj, string prefix, int depth)
+    {
+        if (depth > 6) return null;
+        var keys = WrapperKeys.Where(obj.ContainsKey).ToList();
+        if (keys.Count == 0 && obj.Count == 1) keys.Add(obj.First().Key);
+        foreach (var key in keys)
+        {
+            var path = prefix + "/" + Escape(key);
+            switch (obj[key])
+            {
+                case JsonArray:
+                    return path;
+                case JsonObject inner when AutoPathOf(inner, path, depth + 1) is { } p:
+                    return p;
+                case JsonValue v when v.TryGetValue<string>(out var s) && ParseJsonString(s) is { } parsed:
+                    if (parsed is JsonArray) return path;
+                    if (parsed is JsonObject po) return AutoPathOf(po, path, depth + 1) ?? path;
+                    break;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>把內容整理成可以像資料夾一樣瀏覽的樹（清單只展開第一筆當作「每一筆的結構」）。</summary>
+    public static DataShapeNode Shape(JsonNode? node, string path = "", string name = "回傳內容", int depth = 0)
+    {
+        var fromString = false;
+        if (node is JsonValue v0 && v0.TryGetValue<string>(out var s0) && ParseJsonString(s0) is { } parsed)
+        {
+            node = parsed;
+            fromString = true;
+        }
+        if (depth > 8) return new DataShapeNode(path, name, "value", null, "（太深，未展開）", fromString, []);
+        switch (node)
+        {
+            case JsonObject o:
+                return new DataShapeNode(path, name, "object", o.Count, null, fromString,
+                    o.Take(200).Select(kv => Shape(kv.Value, path + "/" + Escape(kv.Key), kv.Key, depth + 1)).ToList());
+            case JsonArray a:
+                var children = a.Count > 0 && (a[0] is JsonObject or JsonArray || (a[0] is JsonValue fv && fv.TryGetValue<string>(out var fs) && ParseJsonString(fs) is not null))
+                    ? new List<DataShapeNode> { Shape(a[0], path + "/0", "第 1 筆", depth + 1) }
+                    : [];
+                var preview = a.Count > 0 && children.Count == 0 ? FusionBI.Application.Common.FusionJson.Truncate(string.Join("、", a.Take(5).Select(x => x?.ToString())), 80) : null;
+                return new DataShapeNode(path, name, "array", a.Count, preview, fromString, children);
+            case null:
+                return new DataShapeNode(path, name, "value", null, "null", fromString, []);
+            default:
+                return new DataShapeNode(path, name, "value", null, FusionBI.Application.Common.FusionJson.Truncate(node.ToString(), 80), fromString, []);
+        }
+    }
+
+    /// <summary>
+    /// 一層一層拆開包裝：{data:[...]}、{data:{data:[...]}}、{result:"{\"data\":[...]}"}（JSON 被轉成字串）、
+    /// 只有一個欄位且值是 JSON 字串的物件。拆不出列就回傳 null（整個物件當成一列）。
+    /// </summary>
+    private static List<JsonObject>? Unwrap(JsonObject obj, int depth)
+    {
+        if (depth > 6) return null;
+        // 先找常見的包裝欄位；只有一個欄位的物件（例如 FastMCP 的 {"result": ...}）也當成包裝
+        var keys = WrapperKeys.Where(obj.ContainsKey).ToList();
+        if (keys.Count == 0 && obj.Count == 1) keys.Add(obj.First().Key);
+        foreach (var key in keys)
+        {
+            switch (obj[key])
+            {
+                case JsonArray inner:
+                    return ToRows(inner);
+                case JsonObject innerObj when Unwrap(innerObj, depth + 1) is { } rows:
+                    return rows;
+                case JsonValue v when v.TryGetValue<string>(out var s) && ParseJsonString(s) is { } parsed:
+                    ThrowIfPayloadError(parsed);
+                    if (parsed is JsonArray arr) return ToRows(arr);
+                    if (parsed is JsonObject po) return Unwrap(po, depth + 1) ?? [(JsonObject)po.DeepClone()];
+                    break;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>值是 JSON 文字（{...} 或 [...]）就解析，否則 null。</summary>
+    private static JsonNode? ParseJsonString(string s)
+    {
+        var t = s.Trim();
+        if (t.Length < 2 || !((t[0] == '{' && t[^1] == '}') || (t[0] == '[' && t[^1] == ']'))) return null;
+        try { return JsonNode.Parse(t); }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>

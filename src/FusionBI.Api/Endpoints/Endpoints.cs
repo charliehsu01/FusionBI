@@ -24,7 +24,8 @@ public sealed record RunReportRequest(
 
 public sealed record RunDraftRequest(ReportSpec Spec, Dictionary<string, JsonNode?>? Parameters, List<FilterSpec>? Filters, string? PageId, bool Refresh = false);
 
-public sealed record PreviewRequest(string Source, string Tool, JsonObject? Args, string? Sql);
+public sealed record PreviewRequest(string Source, string Tool, JsonObject? Args, string? Sql, string? DataPath = null);
+public sealed record ExploreRequest(string Source, string Tool, JsonObject? Args);
 
 public sealed record QueryRequest(List<DatasetSpec> Datasets, string Sql, Dictionary<string, JsonNode?>? Parameters, List<DerivedTable>? Views = null);
 
@@ -208,10 +209,17 @@ public static class SourceEndpoints
 
         // 一般員工也可以：用管理員定義好的連線預覽資料
 
+        // 資料位置：回傳內容的結構，讓使用者像選資料夾一樣挑要用哪一層
+        g.MapPost("/explore", async (ExploreRequest body, DataSourceService sources, CancellationToken ct) =>
+        {
+            if (body.Source == FusionBI.Domain.Uploads.UploadSource.Id) return Validation.Problem(["上傳的資料集已經是表格，不需要選資料位置。"]);
+            return Results.Ok(await sources.ExploreAsync(body.Source, body.Tool, body.Args ?? new JsonObject(), ct));
+        });
+
         // 資料檢視：直接取一次資料（可選擇在結果上跑 SQL）
         g.MapPost("/preview", async (PreviewRequest body, ReportExecutionService exec, CancellationToken ct) =>
         {
-            var ds = new DatasetSpec { Name = "data", Source = body.Source, Tool = body.Tool, Args = body.Args ?? new JsonObject() };
+            var ds = new DatasetSpec { Name = "data", Source = body.Source, Tool = body.Tool, Args = body.Args ?? new JsonObject(), DataPath = body.DataPath };
             var sql = string.IsNullOrWhiteSpace(body.Sql) ? "SELECT * FROM data LIMIT 500" : body.Sql;
             var (result, datasets) = await exec.QueryAsync(new AdHocQuery([ds], sql), 500, ct);
             return Results.Ok(new { result, datasets });

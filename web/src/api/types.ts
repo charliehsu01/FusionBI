@@ -21,6 +21,25 @@ export interface DatasetSpec {
   source: string
   tool: string
   args: Record<string, Json>
+  /** 資料位置：回傳內容中當成資料表的那一層（例如 /data/data）；省略 = 自動 */
+  dataPath?: string | null
+}
+
+/** tool 回傳內容的結構（資料位置選擇器） */
+export interface DataShapeNode {
+  path: string
+  name: string
+  kind: 'object' | 'array' | 'value'
+  count: number | null
+  preview: string | null
+  /** 這一層原本是 JSON 文字，系統會自動解開 */
+  fromString: boolean
+  children: DataShapeNode[]
+}
+export interface DataShape {
+  root: DataShapeNode
+  /** 「自動」會拿的位置；null = 整份當成一列 */
+  autoPath: string | null
 }
 
 export interface WidgetSpec {

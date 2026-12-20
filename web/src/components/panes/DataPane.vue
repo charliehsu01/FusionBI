@@ -3,11 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
 import MergeDialog from './MergeDialog.vue'
+import DataPathPicker from '@/components/common/DataPathPicker.vue'
 import { useReportStore } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
 import { datasetColumns, datasetFromCatalog, kindIcon } from '@/utils/catalog'
 import { isParamNotice, missingParams, toolParams } from '@/utils/toolParams'
-import type { CatalogDataset, DatasetSpec, DerivedTable } from '@/api/types'
+import type { CatalogDataset, DatasetSpec, DerivedTable, Json } from '@/api/types'
 
 const report = useReportStore()
 const app = useAppStore()
@@ -65,6 +66,33 @@ function applyArgs(ds: DatasetSpec, text: string) {
   }
 }
 
+// ── 資料位置 ──
+const pathFor = ref<DatasetSpec>()
+/** 把參數中的 {{param}} 換成目前的報表參數值，選位置時才能真的呼叫 tool */
+function resolvedArgs(ds: DatasetSpec): Record<string, Json> {
+  const fill = (v: Json): Json => {
+    if (typeof v === 'string') {
+      const whole = /^\{\{\s*(\w+)\s*\}\}$/.exec(v)
+      if (whole) return (report.params[whole[1]!] ?? v) as Json
+      return v.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, n) => String(report.params[n] ?? m))
+    }
+    if (Array.isArray(v)) return v.map(fill)
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x as Json)]))
+    return v
+  }
+  return fill(ds.args as Json) as Record<string, Json>
+}
+function applyPath(ds: DatasetSpec, path: string | null) {
+  pathFor.value = undefined
+  if ((ds.dataPath || null) === path) return
+  if (path) ds.dataPath = path
+  else delete ds.dataPath
+  report.columnsReset()
+  void report.loadDatasetFields(true)
+  void report.run()
+  app.notify('success', path ? `「${ds.name}」改用 ${path} 這一層的資料` : `「${ds.name}」改回自動判斷資料位置`)
+}
+
 function addParam() {
   report.spec?.parameters.push({ name: `param${(report.spec?.parameters.length ?? 0) + 1}`, type: 'string', label: '' })
 }
@@ -93,9 +121,13 @@ function addParam() {
           </div>
           <div v-if="open[ds.name]" class="ds-body">
             <ul class="fields">
-              <li v-for="c in datasetColumns(app.catalog, ds)" :key="c"><span class="sigma">Σ</span>{{ c }}</li>
+              <li v-for="c in (report.datasetFields[ds.name]?.length ? report.datasetFields[ds.name] : ds.dataPath ? [] : datasetColumns(app.catalog, ds))" :key="c"><span class="sigma">Σ</span>{{ c }}</li>
             </ul>
             <div class="small muted">tool：<code>{{ ds.tool }}</code></div>
+            <div v-if="ds.source !== 'uploads'" class="small muted path-line">
+              <Icon name="folder" :size="12" /> 資料位置：<code v-if="ds.dataPath">{{ ds.dataPath }}</code><span v-else>自動</span>
+              <button v-if="editable" class="link small" @click="pathFor = ds">變更</button>
+            </div>
             <label class="field">
               <span>參數（JSON，可用 {{ '{' + '{' }}參數{{ '}' + '}' }}）</span>
               <textarea class="code" rows="5" :value="argsOf(ds)" :disabled="!editable" spellcheck="false"
@@ -163,6 +195,8 @@ function addParam() {
         </div>
       </section>
     </div>
+    <DataPathPicker v-if="pathFor" :source="pathFor.source" :tool="pathFor.tool" :args="resolvedArgs(pathFor)" :model-value="pathFor.dataPath"
+                    :title="`選擇「${pathFor.name}」的資料位置`" @close="pathFor = undefined" @apply="p => pathFor && applyPath(pathFor, p)" />
     <MergeDialog v-if="merging" :view="merging === 'new' ? undefined : merging" @close="merging = undefined" />
   </div>
 </template>
@@ -187,4 +221,5 @@ function addParam() {
 .error { color: var(--danger); }
 .hint { margin: 0 0 6px; line-height: 1.5; }
 .view { cursor: default; }
+.path-line { display: flex; align-items: center; gap: 4px; }
 </style>

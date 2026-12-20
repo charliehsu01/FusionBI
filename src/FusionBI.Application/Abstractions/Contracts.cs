@@ -68,8 +68,21 @@ public interface IDataSourceConnector
 
     Task<SourceCatalog> DescribeAsync(DataSourceConnection connection, SemanticModel model, CancellationToken ct);
 
-    Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct);
+    /// <param name="dataPath">資料位置（JSON Pointer，例如 /data/data）；null = 自動找出資料列。</param>
+    Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct, string? dataPath = null);
+
+    /// <summary>呼叫 tool 並回傳原始內容的結構（給「資料位置」選擇器像資料夾一樣瀏覽）。</summary>
+    Task<DataShape> ExploreAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct);
 }
+
+/// <summary>
+/// 回傳內容結構中的一個節點。Kind：object（像資料夾，可以再展開）、array（一組資料，通常就是資料表）、value（單一值）。
+/// FromString = 這一層原本是 JSON 文字，系統已經幫忙解開。
+/// </summary>
+public sealed record DataShapeNode(string Path, string Name, string Kind, int? Count, string? Preview, bool FromString, IReadOnlyList<DataShapeNode> Children);
+
+/// <param name="AutoPath">「自動」會使用的位置（找不到時為 null，表示整份內容當成一列）。</param>
+public sealed record DataShape(DataShapeNode Root, string? AutoPath);
 
 public interface IConnectorRegistry
 {

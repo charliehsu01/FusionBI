@@ -10,6 +10,7 @@ import { api, errorMessage } from '@/api/client'
 import { kindIcon } from '@/utils/catalog'
 import type { CatalogDataset, QueryResponse, UploadedDataset, UploadInfo, WidgetSpec } from '@/api/types'
 import UploadDialog from '@/components/uploads/UploadDialog.vue'
+import DataPathPicker from '@/components/common/DataPathPicker.vue'
 import UploadSettingsDialog from '@/components/uploads/UploadSettingsDialog.vue'
 
 const app = useAppStore()
@@ -25,6 +26,16 @@ const params = ref<ToolParam[]>([])
 const advanced = ref(false)
 /** 需要先填參數（提醒，不是錯誤） */
 const needParams = ref(false)
+/** 資料位置（null = 自動）與選擇器 */
+const dataPath = ref<string | null>(null)
+const picking = ref(false)
+const lastArgs = ref<Record<string, unknown>>({})
+function applyPath(p: string | null) {
+  picking.value = false
+  if (p === dataPath.value) return
+  dataPath.value = p
+  void run()
+}
 
 // ── 自訂資料集（上傳的 CSV / Excel） ──
 const uploads = ref<Record<string, UploadInfo>>({})
@@ -76,6 +87,7 @@ function select(d: CatalogDataset) {
   advanced.value = false
   argsText.value = JSON.stringify(d.defaultArgs ?? {}, null, 2)
   sql.value = 'SELECT * FROM data LIMIT 500'
+  dataPath.value = null
   response.value = undefined
   error.value = undefined
   void run()
@@ -107,7 +119,8 @@ async function run() {
   }
   loading.value = true
   try {
-    response.value = await api.preview(current.value.source, current.value.fetchTool, args as never, sql.value)
+    lastArgs.value = args
+    response.value = await api.preview(current.value.source, current.value.fetchTool, args as never, sql.value, dataPath.value)
     const err = response.value.result.error
     if (looksLikeMissingParam(err ?? undefined)) { needParams.value = true; response.value = undefined }
     else if (err) error.value = err
@@ -188,14 +201,23 @@ async function run() {
         <span>這個資料集需要先填參數：<b>{{ missingParams(params).map(p => p.name).join('、') || '請看 MCP 的要求' }}</b>。填好上方標示「必填」的欄位後按「執行」。</span>
       </div>
       <div v-if="error" class="error-box"><Icon name="warning" /> <pre>{{ error }}</pre></div>
-      <div v-if="response" class="muted small">
-        取回 {{ response.datasets[0]?.rowCount.toLocaleString() }} 列{{ response.datasets[0]?.fromCache ? '（快取）' : '' }}，
-        耗時 {{ response.datasets[0]?.elapsedMs }} ms；顯示 {{ response.result.rows.length.toLocaleString() }} 列
+      <div v-if="response || error" class="muted small result-line">
+        <template v-if="response">
+          取回 {{ response.datasets[0]?.rowCount.toLocaleString() }} 列{{ response.datasets[0]?.fromCache ? '（快取）' : '' }}，
+          耗時 {{ response.datasets[0]?.elapsedMs }} ms；顯示 {{ response.result.rows.length.toLocaleString() }} 列
+        </template>
+        <span v-if="current.source !== 'uploads'" class="path">
+          <Icon name="folder" :size="12" /> 資料位置：<code v-if="dataPath">{{ dataPath }}</code><span v-else>自動</span>
+          <button class="link small" @click="picking = true">變更</button>
+        </span>
       </div>
       <div class="grid-wrap">
         <span v-if="loading" class="spinner" />
         <TableVisual v-else-if="response && !response.result.error" :widget="tableWidget" :result="response.result" />
       </div>
+      <DataPathPicker v-if="picking && current" :source="current.source" :tool="current.fetchTool" :args="lastArgs as never" :model-value="dataPath"
+                    @close="picking = false" @apply="applyPath" />
+
     </main>
     <main v-else class="main empty">
       <Icon name="data" :size="48" />
@@ -207,16 +229,27 @@ async function run() {
 
     <aside v-if="current" class="fields">
       <b>欄位</b>
-      <div v-for="f in current.fields" :key="f.name" class="f" :title="f.description">
-        <span class="t">{{ f.role === 'measure' || f.type === 'number' || f.type === 'integer' ? 'Σ' : f.type === 'date' ? '📅' : 'Aa' }}</span>
-        <div><div>{{ f.name }}</div><div v-if="f.description" class="muted small">{{ f.description }}</div></div>
-      </div>
-      <div v-if="!current.fields.length" class="muted small">{{ current.error ?? '沒有欄位資訊' }}</div>
+      <template v-if="dataPath && response && !response.result.error">
+        <!-- 指定了資料位置：目錄裡的欄位是「自動」時的，改顯示實際取回的欄位 -->
+        <div v-for="c in response.result.columns" :key="c.name" class="f">
+          <span class="t">{{ c.type === 'number' ? 'Σ' : c.type === 'date' ? '📅' : 'Aa' }}</span>
+          <div>{{ c.name }}</div>
+        </div>
+      </template>
+      <template v-else>
+        <div v-for="f in current.fields" :key="f.name" class="f" :title="f.description">
+          <span class="t">{{ f.role === 'measure' || f.type === 'number' || f.type === 'integer' ? 'Σ' : f.type === 'date' ? '📅' : 'Aa' }}</span>
+          <div><div>{{ f.name }}</div><div v-if="f.description" class="muted small">{{ f.description }}</div></div>
+        </div>
+        <div v-if="!current.fields.length" class="muted small">{{ current.error ?? '沒有欄位資訊' }}</div>
+      </template>
     </aside>
   </div>
 </template>
 
 <style scoped>
+.result-line { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+.result-line .path { display: inline-flex; align-items: center; gap: 4px; }
 .data-view { flex: 1; display: flex; min-height: 0; background: #fff; }
 .tree { width: 260px; border-right: 1px solid var(--line); overflow-y: auto; background: var(--pane-bg); flex-shrink: 0; }
 .tree-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 12px 6px; font-size: 13px; }

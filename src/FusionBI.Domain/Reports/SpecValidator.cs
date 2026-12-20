@@ -46,6 +46,8 @@ public static partial class SpecValidator
             else if (knownSources is not null && !knownSources.Contains(d.Source))
                 errors.Add($"dataset「{d.Name}」的資料來源「{d.Source}」不存在，請到設定頁新增。");
             if (string.IsNullOrWhiteSpace(d.Tool)) errors.Add($"dataset「{d.Name}」缺少 tool。");
+            if (!string.IsNullOrWhiteSpace(d.DataPath) && !d.DataPath.StartsWith('/'))
+                errors.Add($"dataset「{d.Name}」的資料位置「{d.DataPath}」格式錯誤：要以 / 開頭，例如 /data/data。");
         }
 
         foreach (var v in spec.Views)

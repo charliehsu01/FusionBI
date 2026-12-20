@@ -45,14 +45,26 @@ public sealed class MockConnector(IOptions<StorageOptions> storage) : IDataSourc
         return new SourceCatalog(connection.Id, connection.Name, Kind, datasets);
     }
 
-    public async Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct)
+    public async Task<DataShape> ExploreAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct)
+    {
+        var json = Path.Combine(Folder(connection), tool + ".json");
+        JsonNode? payload = File.Exists(json)
+            ? JsonNode.Parse(await File.ReadAllTextAsync(json, ct))
+            : new JsonArray((await FetchAsync(connection, tool, args, ct)).Select(r => (JsonNode)r.DeepClone()).ToArray());
+        return new DataShape(RowParser.Shape(payload), RowParser.AutoPath(payload));
+    }
+
+    public async Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct, string? dataPath = null)
     {
         var folder = Folder(connection);
         var json = Path.Combine(folder, tool + ".json");
         var csv = Path.Combine(folder, tool + ".csv");
         List<JsonObject> rows;
         if (File.Exists(json))
-            rows = RowParser.ToRows(JsonNode.Parse(await File.ReadAllTextAsync(json, ct)));
+        {
+            var node = JsonNode.Parse(await File.ReadAllTextAsync(json, ct));
+            rows = string.IsNullOrWhiteSpace(dataPath) ? RowParser.ToRows(node) : RowParser.FromPath(node, dataPath);
+        }
         else if (File.Exists(csv))
             rows = RowParser.TryParseCsv((await File.ReadAllTextAsync(csv, ct)).TrimStart('\uFEFF'))
                    ?? throw new InvalidDataException($"無法解析 CSV「{tool}.csv」：請確認第一列是欄位名稱、每列欄位數一致。");

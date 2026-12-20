@@ -1,5 +1,6 @@
 import { withBase } from '@/utils/base'
 import type {
+  DataShape,
   VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
   AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
@@ -93,8 +94,10 @@ export const api = {
   deleteSource: (id: string) => del(`/api/sources/${enc(id)}`),
   testSource: (c: DataSourceConnection) => post<ConnectionTestResult>('/api/sources/test', c),
   sourceTools: (id: string) => get<McpToolInfo[]>(`/api/sources/${enc(id)}/tools`),
-  preview: (source: string, tool: string, args: Record<string, Json>, sql?: string) =>
-    post<QueryResponse>('/api/sources/preview', { source, tool, args, sql }),
+  preview: (source: string, tool: string, args: Record<string, Json>, sql?: string, dataPath?: string | null) =>
+    post<QueryResponse>('/api/sources/preview', { source, tool, args, sql, dataPath: dataPath || null }),
+  explore: (source: string, tool: string, args: Record<string, Json>) =>
+    post<DataShape>('/api/sources/explore', { source, tool, args }),
 
   // 目錄與模型
   catalog: (refresh = false) => get<Catalog>(`/api/catalog?refresh=${refresh}`),

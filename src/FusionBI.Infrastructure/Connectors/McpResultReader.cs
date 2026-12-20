@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using FusionBI.Application.Abstractions;
 using FusionBI.Infrastructure.Mcp;
 using Microsoft.Extensions.Logging;
 
@@ -20,11 +21,19 @@ public sealed class McpResultReader(IHttpClientFactory httpFactory, ILogger<McpR
     /// <summary>單一下載檔案的大小上限。</summary>
     private const long MaxDownloadBytes = 200L * 1024 * 1024;
 
-    public async Task<List<JsonObject>> ReadRowsAsync(JsonObject result, string tool, CancellationToken ct)
+    public async Task<List<JsonObject>> ReadRowsAsync(JsonObject result, string tool, CancellationToken ct, string? dataPath = null)
     {
         var resolved = await ResolveResourcesAsync(result, ct);
         WarnIfTruncated(resolved, tool);
-        return RowParser.FromToolResult(resolved);
+        // 指定了資料位置：照使用者選的那一層取；否則自動找
+        return string.IsNullOrWhiteSpace(dataPath) ? RowParser.FromToolResult(resolved) : RowParser.FromPath(RowParser.Payload(resolved), dataPath);
+    }
+
+    /// <summary>回傳內容的結構（下載連結會先下載），給「資料位置」選擇器用。</summary>
+    public async Task<DataShape> ExploreAsync(JsonObject result, CancellationToken ct)
+    {
+        var payload = RowParser.Payload(await ResolveResourcesAsync(result, ct));
+        return new DataShape(RowParser.Shape(payload), RowParser.AutoPath(payload));
     }
 
     /// <summary>把 resource_link / resource 內容換成 text 內容（其餘原封不動）。</summary>

@@ -47,7 +47,8 @@ internal static class SpecSchema
         ("name", Str("DuckDB 資料表名稱（小寫英文、底線），widget SQL 用它")),
         ("source", Str("資料來源 id（見目錄中的 `source`）")),
         ("tool", Str("要呼叫的 tool（見目錄中的 tool）")),
-        ("args", new JsonObject { ["type"] = "object", ["description"] = "tool 參數；可用 \"{{param}}\" 代入報表參數" }))
+        ("args", new JsonObject { ["type"] = "object", ["description"] = "tool 參數；可用 \"{{param}}\" 代入報表參數" }),
+        ("dataPath", Str("資料位置（JSON Pointer，例如 /data/data）：使用者選定 tool 回傳的哪一層當資料表。一般省略；目前報表已有這個值時要原樣保留")))
         .Required("name", "source", "tool", "args");
 
     public static JsonObject Widget() => Obj(

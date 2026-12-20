@@ -153,6 +153,12 @@ public sealed class DatasetSpec
 
     /// <summary>tool 參數；任何層級的字串都可用 {{param}} 引用報表參數。</summary>
     public JsonObject Args { get; set; } = new();
+
+    /// <summary>
+    /// 資料位置：tool 回傳內容中，要當成資料表的那一層（JSON Pointer，例如 /data/data、/result/detail）。
+    /// 省略 = 系統自動找出資料列。回傳裡有好幾組資料、自動拿錯時才需要指定。
+    /// </summary>
+    public string? DataPath { get; set; }
 }
 
 public sealed class WidgetSpec

@@ -18,8 +18,9 @@ public sealed class DatasetLoader(
     Uploads.UploadService uploads,
     ILogger<DatasetLoader> logger)
 {
-    public async Task<DatasetLoadResult> LoadAsync(string name, string sourceId, string tool, JsonObject args, bool refresh, CancellationToken ct)
+    public async Task<DatasetLoadResult> LoadAsync(string name, string sourceId, string tool, JsonObject args, bool refresh, CancellationToken ct, string? dataPath = null)
     {
+        dataPath = string.IsNullOrWhiteSpace(dataPath) ? null : dataPath.Trim();
         if (sourceId == Domain.Uploads.UploadSource.Id) return await LoadUploadAsync(name, tool, ct);
 
         var settings = await settingsStore.GetAsync(ct);
@@ -29,14 +30,14 @@ public sealed class DatasetLoader(
         if (!connection.Enabled)
             return new(name, sourceId, tool, [], false, 0, $"資料來源「{connection.Name}」已停用。");
 
-        var key = $"data|{sourceId}|{connection.Fingerprint().GetHashCode(StringComparison.Ordinal)}|{tool}|{FusionJson.Canonical(args)}";
+        var key = $"data|{sourceId}|{connection.Fingerprint().GetHashCode(StringComparison.Ordinal)}|{tool}|{FusionJson.Canonical(args)}|{dataPath}";
         if (!refresh && cache.TryGetValue(key, out IReadOnlyList<JsonObject>? cached) && cached is not null)
             return new(name, sourceId, tool, cached, true, 0, null);
 
         var sw = Stopwatch.StartNew();
         try
         {
-            var rows = await connectors.Get(connection.Kind).FetchAsync(connection, tool, args, ct);
+            var rows = await connectors.Get(connection.Kind).FetchAsync(connection, tool, args, ct, dataPath);
             if (rows.Count > settings.General.MaxRowsPerDataset)
                 throw new InvalidOperationException(
                     $"回傳 {rows.Count:N0} 列，超過上限 {settings.General.MaxRowsPerDataset:N0}。請在 tool 參數加上篩選或彙總。");
@@ -86,6 +87,15 @@ public sealed class DatasetLoader(
 /// <summary>資料來源的 CRUD 與連線測試。</summary>
 public sealed class DataSourceService(ISettingsStore settingsStore, IConnectorRegistry connectors)
 {
+    /// <summary>呼叫 tool 一次，回傳內容的結構（「資料位置」選擇器用）。一般使用者也可以：只用管理員設定好的連線。</summary>
+    public async Task<DataShape> ExploreAsync(string sourceId, string tool, JsonObject args, CancellationToken ct)
+    {
+        var connection = (await settingsStore.GetAsync(ct)).Sources.FirstOrDefault(s => s.Id == sourceId)
+                         ?? throw new KeyNotFoundException($"找不到資料來源「{sourceId}」。");
+        if (!connection.Enabled) throw new ArgumentException($"資料來源「{connection.Name}」已停用。");
+        return await connectors.Get(connection.Kind).ExploreAsync(connection, tool, args, ct);
+    }
+
     public async Task<IReadOnlyList<DataSourceConnection>> ListAsync(CancellationToken ct) =>
         (await settingsStore.GetAsync(ct)).Sources;
 

@@ -161,7 +161,7 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
 
     private async Task<DatasetLoadResult[]> LoadAsync(IEnumerable<DatasetSpec> datasets, IReadOnlyDictionary<string, JsonNode?> parameters, bool refresh, CancellationToken ct) =>
         await Task.WhenAll(datasets.Select(d =>
-            loader.LoadAsync(d.Name, d.Source, d.Tool, ParameterResolver.ApplyTemplate(d.Args, parameters), refresh, ct)));
+            loader.LoadAsync(d.Name, d.Source, d.Tool, ParameterResolver.ApplyTemplate(d.Args, parameters), refresh, ct, d.DataPath)));
 
     /// <summary>報表明確定義的關聯 + 依語意模型（來源 / 資料集 / 欄位）自動推導的關聯。</summary>
     private async Task<IReadOnlyList<FusionRelationship>> RelationshipsAsync(ReportSpec spec, IReadOnlyList<DatasetSpec> datasets, CancellationToken ct)

@@ -12,6 +12,7 @@ Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP 
 |---|---|
 | 報表畫布 | 多頁面、12 欄格線、15 種視覺效果（直條 / 堆疊 / 橫條 / 折線 / 區域 / 圓形 / 環圈 / 散佈 / 熱力圖 / 甘特圖 / 卡片 / 資料表 / 交叉分析篩選器 / **HTML 區塊**：用範本自由排版 KPI 卡片、排行榜、直條、進度條、熱度格子、時間軸等，在沙箱中顯示、不能執行 script / **文字方塊**：自訂文字的標題、標籤、註解，可調字級、粗體、對齊、顏色與背景，畫布上雙擊直接修改，可用 `{{start_date}}` 帶入參數）、焦點模式、匯出 CSV、閱讀 / 編輯模式 |
 | 自訂資料集 | 每個使用者都能上傳 **CSV / Excel（.xlsx）** 當資料集：自動判斷編碼（UTF-8 / Big5）、分隔符號、標題在哪一列；Excel 可選工作表，日期格式會正確轉換。匯入前先預覽，可改欄位名稱、型別（文字 / 數字 / 日期 / 是非）或不匯入；前導 0 的代碼（員編、郵遞區號）保持文字，民國日期、千分位、金額符號、百分比自動辨識。之後可以「取代」或「附加」新資料。權限：預設只有自己（和管理員）看得到，可以分享給指定的人；管理員可以設成全體共用。上傳的資料集和 MCP 來源一樣可以融合、做報表、給 Copilot 用；沒有權限的人執行報表時會看到清楚的提示。單檔上限與每人空間在「設定 → 一般」調整（預設 50 MB / 500 MB） |
+| 資料位置 | MCP tool 回傳的 JSON 有好幾層（例如 `{"data":{"data":[...]}}`、`{"result":"<JSON 文字>"}`）時，系統會自動找出資料列；回傳裡有好幾組資料、自動拿錯時，可以在「工具」頁、加入資料集的預覽，或報表「資料」窗格按 **資料位置 → 變更**，像選資料夾一樣挑要用哪一層（物件是資料夾、清單是表格），右邊即時預覽。存成 dataset 的 `dataPath`（JSON Pointer，例如 `/data/data`）；包成 JSON 文字的層會自動解開 |
 | 內建組件 | **熱力圖**（列 × 欄 × 值，單色漸層或正負兩色、自訂顏色與範圍、依合計排序、點格子交叉篩選）與**甘特圖**（工作起訖、分組泳道、進度、狀態上色、里程碑、前置工作箭頭、今天線、日 / 週 / 月 / 季刻度、上下捲動與縮放）。每個組件有自己的欄位角色與專屬設定，屬性面板由後端的組件登錄表（`VisualComponents`）自動產生，AI 也依同一份定義產生；報表畫面與匯出的 HTML 共用同一份繪圖程式（`web/src/visuals`）。範例報表「組件示範：熱力圖與甘特圖」 |
 | 報表主題 | 「常用 → 主題」：預設組合（深色、海洋、森林、暖陽、極簡）、頁面 / 卡片背景、文字、強調色、圖表配色、卡片圓角；即時套用，隨報表儲存，發佈與匯出的 HTML 也會套用。HTML 區塊可用 `var(--fb-accent)` 等主題變數 |
 | 篩選 | 報表參數、報表層級篩選、交叉分析篩選器、**點選圖表交叉篩選**，篩選會沿模型關聯傳遞（一 → 多） |
@@ -200,7 +201,7 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 前端與後端**同一個站台**部署：ASP.NET Core 同時提供 API 與前端畫面（同網域，登入 cookie 直接可用、不需要 CORS）。
 同一份部署包可以放在站台根目錄或 IIS 虛擬目錄（例如 `/FusionBI/`），不用重新建置。
 
-- **IIS（Windows Server）**：`bash publish-iis.sh`（Mac）、`publish-iis.bat` 或 `.\publish-iis.ps1`（Windows）產生 `publish/FusionBI-iis.zip`，完整步驟見 [docs/iis-deploy.md](docs/iis-deploy.md)。
+- **IIS（Windows Server）**：`bash publish-iis.sh`（Mac）或 `.\publish-iis.ps1`（Windows）產生 `publish/FusionBI-iis.zip`，完整步驟見 [docs/iis-deploy.md](docs/iis-deploy.md)。
 - **Docker**：`docker compose up -d --build`，開 http://localhost:8080 。資料保存在 `fusionbi-data` volume。
 
 後台資料預設存在資料夾中的**本機 SQLite**（`fusionbi.db`），也可以在「設定 → 資料庫」改成**遠端 SQL Server**；舊版存成 JSON 檔的資料，第一次啟動會自動匯入（說明見 [docs/architecture.md](docs/architecture.md#改用-sqlite--sql-server)）。

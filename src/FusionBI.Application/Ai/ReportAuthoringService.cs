@@ -37,6 +37,7 @@ public sealed partial class ReportAuthoringService(
         var chosen = request.BaseSpec?.Datasets.Count > 0 ? request.BaseSpec.Datasets : null;
         if (chosen is not null) catalog = RestrictTo(catalog, chosen);
         var sources = (await settingsStore.GetAsync(ct)).Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var pathNote = await DataPathNoteAsync(request.BaseSpec, ct);
 
         var system = $$$"""
 你是資深 BI 報表設計師，負責把使用者的需求轉成「報表規格」，並呼叫 {{{SubmitTool}}} 工具提交。
@@ -63,6 +64,7 @@ public sealed partial class ReportAuthoringService(
 {{{(chosen is null ? "" : "## 資料集限制\n使用者已經先選好這份報表要用的資料集（見下方目前規格的 datasets）。只能使用這些資料集，不可新增或改用其他 MCP tool；保留它們的 name、source、tool 與 args。若需求無法只用這些資料完成，在標題或說明中註明缺少的資料。\n")}}}
 # 可用資料（目錄）
 {{{CatalogService.Describe(catalog, includeSamples: true)}}}
+{{{pathNote}}}
 """;
 
         var messages = new List<LlmMessage>();
@@ -188,9 +190,40 @@ public sealed partial class ReportAuthoringService(
             .ToList(),
     };
 
+    /// <summary>
+    /// 使用者指定了資料位置的 dataset：目錄裡的欄位是「自動」那一層的，對它不準。
+    /// 實際跑一次取出真正的欄位與幾筆範例，讓 AI 以這裡為準。
+    /// </summary>
+    private async Task<string> DataPathNoteAsync(ReportSpec? baseSpec, CancellationToken ct)
+    {
+        var withPath = baseSpec?.Datasets.Where(d => !string.IsNullOrWhiteSpace(d.DataPath)).ToList() ?? [];
+        if (withPath.Count == 0) return "";
+        var sb = new System.Text.StringBuilder("\n## 指定了資料位置的資料表（欄位以這裡為準，不要用目錄裡同一個 tool 的欄位）\n");
+        foreach (var d in withPath)
+        {
+            try
+            {
+                var (result, _) = await executor.QueryAsync(new AdHocQuery([d], $"SELECT * FROM \"{d.Name.Replace("\"", "\"\"")}\" LIMIT 3"), 3, ct);
+                if (result.Error is not null) { sb.Append($"- {d.Name}（資料位置 {d.DataPath}）：目前取不到資料（{result.Error}）\n"); continue; }
+                sb.Append($"- {d.Name}（資料位置 {d.DataPath}）欄位：{string.Join("、", result.Columns.Select(c => $"{c.Name}（{c.Type}）"))}\n");
+                if (result.Rows.Count > 0) sb.Append($"  範例：{FusionJson.Serialize(result.Rows)}\n");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                sb.Append($"- {d.Name}（資料位置 {d.DataPath}）：目前取不到資料（{ex.Message}）\n");
+            }
+        }
+        sb.Append("修改報表時保留這些 dataset 的 dataPath。\n");
+        return sb.ToString();
+    }
+
     private static ReportSpec Normalize(ReportSpec spec, ReportSpec? baseSpec)
     {
         spec.Version = ReportSpec.CurrentVersion;
+        // AI 改報表時常把 dataPath 漏掉：同一個 dataset（名稱、來源、tool 相同）沿用原本的資料位置
+        if (baseSpec is not null)
+            foreach (var d in spec.Datasets.Where(d => string.IsNullOrWhiteSpace(d.DataPath)))
+                d.DataPath = baseSpec.Datasets.FirstOrDefault(b => b.Name == d.Name && b.Source == d.Source && b.Tool == d.Tool)?.DataPath;
         if (baseSpec is not null && string.IsNullOrWhiteSpace(spec.Id)) spec.Id = baseSpec.Id;
         spec.Id = (spec.Id ?? "").Trim().ToLowerInvariant();
         // AI 沒提到主題時沿用原本的主題（修改內容不應該把樣式洗掉）
