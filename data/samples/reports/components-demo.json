@@ -1,0 +1,199 @@
+{
+  "version": 2,
+  "id": "components-demo",
+  "title": "組件示範：熱力圖與甘特圖",
+  "description": "內建組件範例：熱力圖（類別交叉比較）與甘特圖（專案時程）。在右側「視覺效果 → 格式」可以調整每個組件的專屬設定。",
+  "parameters": [
+    {
+      "name": "start_date",
+      "type": "date",
+      "label": "開始日期",
+      "default": "2026-01-01"
+    },
+    {
+      "name": "end_date",
+      "type": "date",
+      "label": "結束日期",
+      "default": "2026-12-31"
+    }
+  ],
+  "datasets": [
+    {
+      "name": "orders",
+      "source": "demo-toolbox",
+      "tool": "get_orders",
+      "args": {
+        "start_date": "{{start_date}}",
+        "end_date": "{{end_date}}"
+      }
+    },
+    {
+      "name": "products",
+      "source": "demo-toolbox",
+      "tool": "list_products",
+      "args": {}
+    },
+    {
+      "name": "tasks",
+      "source": "demo-projects",
+      "tool": "project_tasks",
+      "args": {}
+    }
+  ],
+  "filters": [],
+  "pages": [
+    {
+      "id": "heatmap",
+      "name": "熱力圖",
+      "widgets": [
+        {
+          "id": "t_heat",
+          "type": "text",
+          "title": "說明",
+          "sql": "",
+          "width": 12,
+          "height": 1,
+          "text": "熱力圖：用顏色深淺比較兩個類別交叉的數值。點選格子可以篩選整份報表。",
+          "textStyle": {
+            "size": 16,
+            "bold": true,
+            "vAlign": "middle"
+          }
+        },
+        {
+          "id": "hm_category_month",
+          "type": "heatmap",
+          "title": "產品類別 × 月份 營收",
+          "format": "currency",
+          "width": 7,
+          "height": 5,
+          "sql": "SELECT p.category AS 類別, strftime(CAST(o.order_date AS DATE), '%Y-%m') AS 月份, SUM(o.amount) AS 營收\nFROM orders o JOIN products p USING (product_id)\nGROUP BY 1, 2\nORDER BY 2, 1",
+          "roles": {
+            "row": "類別",
+            "column": "月份",
+            "value": "營收"
+          },
+          "field": "products.category",
+          "options": {
+            "rowOrder": "total_desc"
+          }
+        },
+        {
+          "id": "hm_channel_weekday",
+          "type": "heatmap",
+          "title": "通路 × 星期 訂單數",
+          "width": 5,
+          "height": 5,
+          "sql": "SELECT channel AS 通路, ['週一','週二','週三','週四','週五','週六','週日'][isodow(CAST(order_date AS DATE))] AS 星期, COUNT(*) AS 訂單數\nFROM orders\nGROUP BY 1, 2\nORDER BY MIN(isodow(CAST(order_date AS DATE))), 1",
+          "roles": {
+            "row": "通路",
+            "column": "星期",
+            "value": "訂單數"
+          },
+          "field": "orders.channel",
+          "options": {
+            "highColor": "#744EC2",
+            "cellGap": 3
+          }
+        },
+        {
+          "id": "hm_growth",
+          "type": "heatmap",
+          "title": "各類別月營收成長率（正負兩色）",
+          "format": "percent",
+          "width": 12,
+          "height": 4,
+          "sql": "WITH m AS (\n  SELECT p.category AS 類別, strftime(CAST(o.order_date AS DATE), '%Y-%m') AS 月份, SUM(o.amount) AS 營收\n  FROM orders o JOIN products p USING (product_id)\n  GROUP BY 1, 2\n)\nSELECT 類別, 月份, 營收 / LAG(營收) OVER (PARTITION BY 類別 ORDER BY 月份) - 1 AS 成長率\nFROM m\nQUALIFY 成長率 IS NOT NULL\nORDER BY 月份, 類別",
+          "roles": {
+            "row": "類別",
+            "column": "月份",
+            "value": "成長率"
+          },
+          "field": "products.category",
+          "options": {
+            "scale": "diverging",
+            "midpoint": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "gantt",
+      "name": "甘特圖",
+      "widgets": [
+        {
+          "id": "t_gantt",
+          "type": "text",
+          "title": "說明",
+          "sql": "",
+          "width": 12,
+          "height": 1,
+          "text": "甘特圖：深色是已完成的進度，菱形是里程碑，箭頭是前置工作，紅色虛線是今天。滑鼠滾輪上下捲動，Ctrl + 滾輪縮放時間。",
+          "textStyle": {
+            "size": 14,
+            "vAlign": "middle"
+          }
+        },
+        {
+          "id": "g_projects",
+          "type": "gantt",
+          "title": "專案時程（依專案分組）",
+          "width": 12,
+          "height": 6,
+          "sql": "SELECT task_id AS 代號, project AS 專案, task_name AS 工作, owner AS 負責人, start_date AS 開始, end_date AS 結束,\n       progress AS 進度, status AS 狀態, depends_on AS 前置, milestone AS 里程碑\nFROM tasks",
+          "roles": {
+            "task": "工作",
+            "start": "開始",
+            "end": "結束",
+            "group": "專案",
+            "progress": "進度",
+            "status": "狀態",
+            "milestone": "里程碑",
+            "id": "代號",
+            "dependsOn": "前置"
+          },
+          "field": "tasks.project",
+          "options": {
+            "sortBy": "group",
+            "barLabel": "progress",
+            "filterBy": "group"
+          }
+        },
+        {
+          "id": "g_open",
+          "type": "gantt",
+          "title": "未完成的工作（依狀態上色）",
+          "width": 8,
+          "height": 5,
+          "sql": "SELECT task_name AS 工作, project AS 專案, start_date AS 開始, end_date AS 結束, progress AS 進度, status AS 狀態, milestone AS 里程碑\nFROM tasks\nWHERE status <> '已完成'",
+          "roles": {
+            "task": "工作",
+            "start": "開始",
+            "end": "結束",
+            "group": "專案",
+            "progress": "進度",
+            "status": "狀態",
+            "milestone": "里程碑"
+          },
+          "field": "tasks.status",
+          "options": {
+            "colorBy": "status",
+            "timeUnit": "week",
+            "barLabel": "name",
+            "filterBy": "status"
+          }
+        },
+        {
+          "id": "tbl_owner",
+          "type": "table",
+          "title": "負責人工作量",
+          "width": 4,
+          "height": 5,
+          "sql": "SELECT owner AS 負責人, COUNT(*) AS 工作數, SUM(CASE WHEN status = '延遲' THEN 1 ELSE 0 END) AS 延遲, ROUND(AVG(progress)) AS 平均進度\nFROM tasks\nGROUP BY 1\nORDER BY 2 DESC",
+          "field": "tasks.owner",
+          "x": "負責人"
+        }
+      ]
+    }
+  ]
+}

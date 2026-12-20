@@ -1,11 +1,47 @@
 using System.Text.Json.Nodes;
+using FusionBI.Domain.Reports;
 
 namespace FusionBI.Application.Ai;
 
 /// <summary>給 LLM 的 JSON Schema 與共用提示詞片段。</summary>
 internal static class SpecSchema
 {
-    public const string VisualTypes = "kpi | table | bar | hbar | stacked | line | area | pie | donut | scatter | slicer";
+    public const string VisualTypes = "kpi | table | bar | hbar | stacked | line | area | pie | donut | scatter | heatmap | gantt | slicer | html | text";
+
+    /// <summary>HTML 區塊的範本語法說明（給 LLM）。</summary>
+    public const string HtmlHelp =
+        "type = html 時必填：HTML 範本，用 SQL 結果填入。語法：{{欄位}}（第一列的值）、{{欄位 | currency|number|int|percent|date}}、" +
+        "{{sum 欄位}} {{avg 欄位}} {{max 欄位}} {{min 欄位}} {{count}}、{{#each rows limit=10}}…{{@number}}…{{/each}}（逐列）、" +
+        "{{pct 欄位}}（該列占最大值的百分比，畫長條：<div class=\"bar\"><span style=\"width:{{pct 欄位}}%\"></span></div>）、" +
+        "{{#if 欄位 > 0}}…{{else}}…{{/if}}（右邊也可以是另一個欄位，例如 {{#if 本期 >= 上期}}）、{{比率欄位 | ratio}}（0–1 轉 0–100，給進度條寬度用）。" +
+        "可用樣式 class：card、kpi（.label/.value）、grid-2/3/4、row、big、muted、small、up、down、badge green/red/amber/blue、dot green/red/amber、" +
+        "bar（水平長條，bar lg 較粗）、banner（強調色橫幅）、timeline（時間軸，每個子 div 一個節點）、heat（熱度格子，grid-template-columns 用 style 設定，" +
+        "格子背景 style=\"background:color-mix(in srgb, var(--fb-accent,#118DFF) {{pct 欄位}}%, #F3F2F1)\"）、" +
+        "cols（HTML 直條圖：<div class=\"cols\">{{#each rows}}<div class=\"col\"><div class=\"v\">{{值 | int}}</div><div class=\"track\"><span style=\"height:{{pct 值}}%\"></span></div><div class=\"l\">{{名稱}}</div></div>{{/each}}</div>）。" +
+        "也可以寫 style 屬性；報表主題的顏色可用 var(--fb-accent)、var(--fb-text)、var(--fb-card)、var(--fb-c1)…var(--fb-c12)。" +
+        "不能用 script；長條、直條、排名、進度、KPI 卡、燈號、熱度、時間軸、說明文字都能做（折線趨勢與散佈圖做不到）。SQL 可省略（純文字）。";
+
+    /// <summary>內建組件（熱力圖、甘特圖…）的說明，由組件登錄表產生。</summary>
+    public static string ComponentHelp()
+    {
+        static string Def(JsonNode? d) => d is null ? "" : $"，預設 {d.ToJsonString()}";
+        var sb = new System.Text.StringBuilder("內建組件：x / y / series 不用填，改填 roles（角色 → SQL 輸出欄位的別名）與 options（選填，省略用預設）。\n");
+        foreach (var c in VisualComponents.All)
+        {
+            sb.Append($"- type = {c.Key}（{c.Label}）：{c.AiHint}\n  roles：");
+            sb.Append(string.Join("、", c.Roles.Select(r => $"{r.Name}{(r.Required ? "（必填）" : "")}= {r.Label}：{r.Help}")));
+            sb.Append("\n  options：");
+            sb.Append(string.Join("、", c.Options.Select(o => o.Name + " " + o.Kind switch
+            {
+                OptionKind.Enum => $"({string.Join("|", o.Values!)}{Def(o.Default)})",
+                OptionKind.Bool => $"(true|false{Def(o.Default)})",
+                OptionKind.Number => $"(數字{(o.Min is not null ? $" {o.Min}–{o.Max}" : "")}{Def(o.Default)})",
+                _ => "(#RRGGBB)",
+            } + $" {o.Label}")));
+            sb.Append($"\n  建議大小 width {c.DefaultWidth}、height {c.DefaultHeight}。\n");
+        }
+        return sb.ToString();
+    }
 
     public static JsonObject Dataset() => Obj(
         ("name", Str("DuckDB 資料表名稱（小寫英文、底線），widget SQL 用它")),
@@ -24,6 +60,41 @@ internal static class SpecSchema
         ("series", Str("選填：依此欄位拆成多系列")),
         ("field", Str("交叉篩選 / slicer 的來源欄位：dataset.column（x 直接對應某個原始欄位時務必填寫）")),
         ("format", Str("number | currency | percent")),
+        ("html", Str(HtmlHelp)),
+        ("text", Str("type = text 時的文字內容（純文字、可換行，不需要 SQL）：段落標題、標籤、註解。可用 {{參數名稱}} 帶入報表參數，例如「期間：{{start_date}} ~ {{end_date}}」。")),
+        ("textStyle", new JsonObject
+        {
+            ["type"] = "object",
+            ["description"] = "type = text 的樣式（選填）",
+            ["properties"] = new JsonObject
+            {
+                ["size"] = new JsonObject { ["type"] = "integer", ["description"] = "字級 px，10–72；段落標題 20–28，說明文字 13–14" },
+                ["bold"] = new JsonObject { ["type"] = "boolean" },
+                ["italic"] = new JsonObject { ["type"] = "boolean" },
+                ["align"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("left", "center", "right") },
+                ["vAlign"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("top", "middle", "bottom") },
+                ["color"] = Str("文字顏色 #RRGGBB（省略 = 主題文字色）"),
+                ["background"] = Str("省略 = 透明；card = 卡片底色；accent = 主題強調色；或 #RRGGBB"),
+            },
+        }),
+        ("slicerStyle", new JsonObject
+        {
+            ["type"] = "object",
+            ["description"] = "type = slicer 的顯示方式（選填）。放在報表上方一整排時用 horizontal（height 1）；選項很多又想省空間用 dropdown",
+            ["properties"] = new JsonObject
+            {
+                ["layout"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("vertical", "horizontal", "dropdown") },
+                ["sort"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("data", "asc", "desc") },
+                ["single"] = new JsonObject { ["type"] = "boolean", ["description"] = "true = 一次只能選一個" },
+            },
+        }),
+        ("roles", new JsonObject
+        {
+            ["type"] = "object",
+            ["description"] = "type = heatmap / gantt 必填：欄位角色 → SQL 輸出欄位別名。" + ComponentHelp(),
+            ["additionalProperties"] = new JsonObject { ["type"] = "string" },
+        }),
+        ("options", new JsonObject { ["type"] = "object", ["description"] = "type = heatmap / gantt 的專屬設定（選填，見 roles 的說明）" }),
         ("width", new JsonObject { ["type"] = "integer", ["description"] = "1-12" }),
         ("height", new JsonObject { ["type"] = "integer", ["description"] = "1-8，1 約 80px；KPI 2、圖表 4、表格 5" }))
         .Required("id", "type", "title");
@@ -41,6 +112,7 @@ internal static class SpecSchema
                 ("label", Str("顯示名稱")),
                 ("default", new JsonObject { ["description"] = "預設值；日期可用 today、today-30、month_start、quarter_start、year_start" })),
         }),
+        ("theme", Theme()),
         ("datasets", new JsonObject { ["type"] = "array", ["items"] = Dataset() }),
         ("pages", new JsonObject
         {
@@ -52,6 +124,33 @@ internal static class SpecSchema
                 .Required("id", "name", "widgets"),
         }))
         .Required("id", "title", "datasets", "pages");
+
+    public static JsonObject Theme() => new()
+    {
+        ["type"] = "object",
+        ["description"] = "選填：報表主題。顏色一律 #RRGGBB。沒有參考樣式時省略（使用預設樣式）。",
+        ["properties"] = new JsonObject
+        {
+            ["palette"] = new JsonObject { ["type"] = "array", ["items"] = Str("#RRGGBB"), ["description"] = "圖表系列配色，依序使用，4–8 色" },
+            ["background"] = Str("報表頁面背景色"),
+            ["card"] = Str("視覺效果卡片背景色"),
+            ["text"] = Str("主要文字顏色（深色背景時用淺色）"),
+            ["accent"] = Str("強調色：KPI 數值、重點"),
+            ["radius"] = new JsonObject { ["type"] = "integer", ["description"] = "卡片圓角 0–24（直角風格 0，圓潤風格 8–16）" },
+        },
+    };
+
+    /// <summary>附參考圖片時加在系統提示詞的規則。</summary>
+    public const string StyleRules = """
+## 參考圖片（使用者附上的報表樣式）
+使用者附了報表或設計的截圖，請「學樣式、不抄數字」：
+- 版面：依圖片的排列決定 widgets 的順序與 width / height（12 欄格線，依序由左到右、由上到下排列）。例如上方一排 4 張 KPI → 4 個 width 3 的 kpi。
+- 圖表類型：圖片中是長條就用 bar / hbar，趨勢線用 line / area，圓餅用 pie / donut，明細用 table；只是類型不同的資料也照這個版型配置。
+- 顏色：從圖片取出背景、卡片、文字、強調色與圖表配色，填入 theme（#RRGGBB）。深色背景要搭淺色文字，確保看得清楚。
+- 特殊樣式（帶圖示或色塊的 KPI 卡、排行榜、進度條、狀態燈號等）一般視覺效果做不出來時，改用 type = html，用 style 屬性與 var(--fb-accent) 等主題變數仿照。
+- 數字、標題文字一律來自使用者的資料與需求，不要照抄圖片上的數字或公司名稱；圖片中的指標在資料裡找不到時，用最接近的欄位並在標題中如實命名。
+- 圖片看不清楚的部分自行判斷，不要因此不提交規格。
+""";
 
     public const string Rules = """
 ## 規則

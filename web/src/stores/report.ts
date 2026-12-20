@@ -1,18 +1,25 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { api, errorMessage } from '@/api/client'
+import { api, ApiError, errorMessage } from '@/api/client'
 import type {
   CatalogDataset,
   ReportSnapshot,
-  AskVisual, DatasetSpec, FilterSpec, ReportPage, ReportSpec, RunResult, Scalar, VisualResult, WidgetSpec, WidgetType,
+  AskFocus, AskVisual, DatasetSpec, FilterSpec, ReportPage, ReportSpec, RunResult, Scalar, VisualResult, WidgetSpec, WidgetType,
 } from '@/api/types'
 import { useAppStore } from './app'
 import { datasetColumns } from '@/utils/catalog'
 
 export type Mode = 'edit' | 'read'
-export type RightPane = 'filters' | 'visualizations' | 'data' | 'copilot'
+export type RightPane = 'filters' | 'visualizations' | 'data' | 'copilot' | 'theme'
 
 /** 交叉篩選：點選某個視覺效果中的類別 */
+/** Copilot 的聚焦：選取的視覺效果、按右鍵的資料點、反白的文字 */
+export interface CopilotFocus {
+  visualIds: string[]
+  point?: { visualId: string; category?: Scalar; series?: string; value?: unknown }
+  text?: string
+}
+
 export interface CrossFilter {
   widgetId: string
   field: string
@@ -48,7 +55,18 @@ const defaults: Record<WidgetType, Partial<WidgetSpec>> = {
   pie: { width: 4, height: 4 },
   donut: { width: 4, height: 4 },
   scatter: { width: 6, height: 4 },
+  heatmap: { width: 6, height: 4 },
+  gantt: { width: 12, height: 5 },
+  html: { width: 6, height: 4 },
+  text: { width: 12, height: 1 },
 }
+
+/** 新的 HTML 區塊的起始內容：示範語法，使用者可以從「樣板」換成其他版型 */
+export const DEFAULT_HTML = `<div class="card">
+  <h3>說明</h3>
+  <p class="muted">在右側「HTML 範本」編輯內容。用 {{欄位}} 帶入查詢結果，用「樣板」快速套用 KPI 卡片、排行榜等版型。</p>
+  <div class="big">{{count}} <span class="small muted">筆資料</span></div>
+</div>`
 
 /** 目前開啟中的報表（編輯狀態、執行結果、篩選）。 */
 export const useReportStore = defineStore('report', () => {
@@ -68,6 +86,9 @@ export const useReportStore = defineStore('report', () => {
   const addDataPreselect = ref<CatalogDataset>()
   /** 從首頁帶來的 Copilot 需求：選完資料集後自動交給 Copilot 建立 */
   const pendingPrompt = ref<string>()
+  /** Copilot 聚焦的內容；seq 每次「問 Copilot」都會加一，讓 Copilot 窗格知道要切到問資料並聚焦輸入框 */
+  const copilotFocus = ref<CopilotFocus>()
+  const copilotFocusSeq = ref(0)
 
   const params = ref<Record<string, Scalar>>({})
   const slicers = ref<Record<string, Scalar[]>>({}) // field → 選取值
@@ -274,8 +295,11 @@ export const useReportStore = defineStore('report', () => {
     const w: WidgetSpec = {
       id: newId('v'),
       type,
-      title: '新視覺效果',
-      sql: type === 'slicer' ? '' : `SELECT * FROM ${ds} LIMIT 100`,
+      title: type === 'html' ? 'HTML 區塊' : type === 'text' ? '文字' : type === 'heatmap' ? '熱力圖' : type === 'gantt' ? '甘特圖' : '新視覺效果',
+      sql: type === 'slicer' || type === 'text' ? '' : `SELECT * FROM ${ds} LIMIT 100`,
+      html: type === 'html' ? DEFAULT_HTML : undefined,
+      text: type === 'text' ? '段落標題' : undefined,
+      textStyle: type === 'text' ? { size: 20, bold: true } : undefined,
       width: 6,
       height: 4,
       ...defaults[type],
@@ -283,13 +307,24 @@ export const useReportStore = defineStore('report', () => {
     page.value.widgets.push(w)
     selectedId.value = w.id
     pane.value = 'visualizations'
-    void run()
+    if (type !== 'text') void run()
   }
 
   function changeType(w: WidgetSpec, type: WidgetType) {
+    // 標題還是預設的名稱時跟著換
+    if (['新視覺效果', '熱力圖', '甘特圖', 'HTML 區塊'].includes(w.title)) w.title = type === 'heatmap' ? '熱力圖' : type === 'gantt' ? '甘特圖' : type === 'html' ? 'HTML 區塊' : '新視覺效果'
     w.type = type
+    if (type === 'html' && !w.html) w.html = DEFAULT_HTML
+    if (type === 'text') {
+      w.text ??= w.title || '段落標題'
+      w.textStyle ??= { size: 20, bold: true }
+      w.height = 1
+    }
     const d = defaults[type]
     if (type === 'kpi' || type === 'slicer') { w.width = d.width!; w.height = d.height! }
+    if (type === 'gantt') { w.width = Math.max(w.width, 8); w.height = Math.max(w.height, 5) }
+    // 從一般圖表換成組件（或反過來）時，欄位模式的設定不通用，改回 SQL 模式由使用者重新對應
+    if (w.query && (w.query.roles ? !['heatmap', 'gantt'].includes(type) : ['heatmap', 'gantt'].includes(type))) w.query = null
   }
 
   function removeWidget(id: string) {
@@ -364,7 +399,7 @@ export const useReportStore = defineStore('report', () => {
   function fillAxes() {
     for (const p of spec.value?.pages ?? []) {
       for (const w of p.widgets) {
-        if (w.type === 'table' || w.type === 'slicer') continue
+        if (w.type === 'table' || w.type === 'slicer' || w.type === 'html' || w.type === 'text') continue
         const cols = results.value[w.id]?.columns
         if (!cols?.length) continue
         const needsX = w.type !== 'kpi'
@@ -382,7 +417,7 @@ export const useReportStore = defineStore('report', () => {
   function findIncomplete(): { title: string; fix: string[] } | undefined {
     for (const p of spec.value?.pages ?? []) {
       for (const w of p.widgets) {
-        if (w.type === 'table' || w.type === 'slicer') continue
+        if (w.type === 'table' || w.type === 'slicer' || w.type === 'html' || w.type === 'text') continue
         const missing = [
           !w.sql?.trim() && !w.query ? '資料欄位' : '',
           w.type !== 'kpi' && !w.x ? 'X 軸（類別）' : '',
@@ -416,7 +451,15 @@ export const useReportStore = defineStore('report', () => {
       return false
     }
     try {
-      const saved = await api.saveReport(spec.value)
+      let saved: ReportSpec
+      try {
+        saved = await api.saveReport(spec.value)
+      } catch (e) {
+        // 開啟之後別人已經存過：讓使用者決定要不要覆蓋
+        if (!(e instanceof ApiError && e.status === 409)) throw e
+        if (!confirm(`${e.message}\n\n要用你的版本覆蓋嗎？（按「取消」可以先另存或重新開啟報表查看對方的修改）`)) return false
+        saved = await api.saveReport(spec.value, true)
+      }
       savedJson.value = JSON.stringify(saved)
       spec.value = saved
       isNew.value = false
@@ -434,7 +477,37 @@ export const useReportStore = defineStore('report', () => {
     spec.value = undefined
   }
 
+  // ---------------- Copilot 聚焦 ----------------
+
+  function askCopilot(f: CopilotFocus) {
+    copilotFocus.value = f
+    copilotFocusSeq.value++
+    pane.value = 'copilot'
+  }
+
+  const describeFilter = (f: FilterSpec) => {
+    const op = ({ in: '=', notIn: '≠', eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤', between: '介於', contains: '包含' } as Record<string, string>)[f.operator] ?? f.operator
+    return `${f.field} ${op} ${f.values.map(v => String(v)).join('、')}`
+  }
+
+  /** 組成送給 Copilot 的聚焦內容：視覺效果的 SQL 與畫面上的結果（前 40 列）、資料點、反白文字、目前篩選 */
+  function buildFocus(): AskFocus | undefined {
+    const f = copilotFocus.value
+    if (!f || !spec.value) return undefined
+    const widgets = spec.value.pages.flatMap(p => p.widgets)
+    const visuals = f.visualIds.map(id => widgets.find(w => w.id === id)).filter((w): w is WidgetSpec => !!w).map(w => {
+      const r = results.value[w.id]
+      return {
+        id: w.id, title: w.title, type: w.type, sql: w.sql, x: w.x ?? undefined, y: w.y ?? undefined,
+        columns: r?.columns.map(c => c.name), rows: r?.rows.slice(0, 40), totalRows: r?.rows.length,
+      }
+    })
+    const filters = [...(spec.value.filters ?? []), ...runtimeFilters.value].filter(x => x.values?.length).map(describeFilter)
+    return { pageName: page.value?.name, visuals, point: f.point, selectedText: f.text, filters }
+  }
+
   return {
+    copilotFocus, copilotFocusSeq, askCopilot, buildFocus,
     showAddData, addDataPreselect, pendingPrompt, spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
     params, slicers, crossFilter, runtimeFilters, result, results, running, runError,
     columnsOf, columnsReset, tableNames, datasetFields, fieldsLoading, loadDatasetFields, distinctValues, open, load, run, toggleCrossFilter, setSlicer, clearFilters,

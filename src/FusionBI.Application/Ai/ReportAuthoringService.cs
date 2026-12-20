@@ -9,7 +9,8 @@ using Microsoft.Extensions.Logging;
 
 namespace FusionBI.Application.Ai;
 
-public sealed record GenerateReportRequest(string Prompt, ReportSpec? BaseSpec);
+/// <param name="Images">選填：參考的報表樣式截圖（data URL，最多 4 張）。</param>
+public sealed record GenerateReportRequest(string Prompt, ReportSpec? BaseSpec, IReadOnlyList<string>? Images = null);
 
 public sealed record GenerateReportResult(ReportSpec Spec, IReadOnlyList<string> Warnings, int Attempts, string Model);
 
@@ -17,7 +18,7 @@ public sealed record GenerateReportResult(ReportSpec Spec, IReadOnlyList<string>
 /// 自然語言 → 報表規格。LLM 透過強制呼叫 submit_report 工具回傳結構化規格；
 /// 後端驗證並試跑，有錯就把錯誤回饋給模型修正。
 /// </summary>
-public sealed class ReportAuthoringService(
+public sealed partial class ReportAuthoringService(
     ILlmClientFactory llmFactory,
     CatalogService catalogService,
     ReportExecutionService executor,
@@ -29,6 +30,7 @@ public sealed class ReportAuthoringService(
 
     public async Task<GenerateReportResult> GenerateAsync(GenerateReportRequest request, CancellationToken ct)
     {
+        var images = LlmImage.Parse(request.Images);
         var llm = await llmFactory.CreateAsync(ct) ?? throw new LlmNotConfiguredException();
         var catalog = await catalogService.GetAsync(false, ct);
         // 使用者已先選好資料集時：AI 只能用這些資料集組報表（目錄也只描述這些，省 token）
@@ -48,9 +50,16 @@ public sealed class ReportAuthoringService(
 {{{SpecSchema.Rules}}}
 - 版面：12 欄格線。第一列放 3–4 個 KPI（width 3, height 2），接著主要圖表（width 6 或 8, height 4），明細表放最後（width 12, height 5）。
 - 有日期欄位時提供 start_date / end_date 參數；需要讓使用者挑選類別時加入 slicer（width 3, height 2，填 field）。
+- 使用者要求自由排版、圖文說明、KPI 卡片組、排行榜或狀態燈號時，可用 type = html（填 html 範本，語法見 widget schema 的 html 說明）。
+- 使用者明確要求用 HTML（「用 html」「HTML 區塊」「網頁版面」等）時，相關的內容**必須**用 type = html 呈現，不可改用 bar、kpi、table 等一般視覺效果：
+  長條與排名用 bar + {{pct}}，直條用 cols，數字卡用 card kpi，明細用 table 標籤。只有折線趨勢、散佈圖這類 HTML 做不到的，才用一般圖表並在標題註明。
+- 兩個類別交叉比較（地區×月份、星期×時段）用 type = heatmap；專案時程、排程、工作起訖用 type = gantt。這兩種填 roles 與 options（見 widget schema 的 roles 說明），
+  除非使用者明確要求 HTML，不要用 html 的 heat 格子或 timeline 代替。
+- 需要段落標題、分區標籤或註解文字時用 type = text（width 12、height 1，填 text 與 textStyle，不需要 SQL）。
 - 一般 3–8 個視覺效果；需求明顯分主題時可拆成多個 pages。
 - 頁面與視覺效果標題、參數 label 使用繁體中文。
-
+- 修改報表時保留既有的 theme，除非使用者要求改樣式或附了新的參考圖片。
+{{{(images.Count > 0 ? SpecSchema.StyleRules : "")}}}
 {{{(chosen is null ? "" : "## 資料集限制\n使用者已經先選好這份報表要用的資料集（見下方目前規格的 datasets）。只能使用這些資料集，不可新增或改用其他 MCP tool；保留它們的 name、source、tool 與 args。若需求無法只用這些資料完成，在標題或說明中註明缺少的資料。\n")}}}
 # 可用資料（目錄）
 {{{CatalogService.Describe(catalog, includeSamples: true)}}}
@@ -61,11 +70,11 @@ public sealed class ReportAuthoringService(
         {
             messages.Add(LlmMessage.User(
                 "這是目前的報表規格，請依我的需求修改並提交完整規格（保留 id 與未提到的部分）：\n```json\n" +
-                FusionJson.Serialize(request.BaseSpec, indented: true) + "\n```\n\n修改需求：" + request.Prompt));
+                FusionJson.Serialize(request.BaseSpec, indented: true) + "\n```\n\n修改需求：" + request.Prompt + ImageNote(images), images));
         }
         else
         {
-            messages.Add(LlmMessage.User(request.Prompt));
+            messages.Add(LlmMessage.User(request.Prompt + ImageNote(images), images));
         }
 
         var tools = new[] { new LlmToolDefinition(SubmitTool, "提交完整的報表規格。", SpecSchema.Report()) };
@@ -74,7 +83,15 @@ public sealed class ReportAuthoringService(
 
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
-            var response = await llm.CompleteAsync(new LlmRequest(system, messages, tools, ForceTool: SubmitTool), ct);
+            LlmResponse response;
+            try
+            {
+                response = await llm.CompleteAsync(new LlmRequest(system, messages, tools, ForceTool: SubmitTool), ct);
+            }
+            catch (LlmProviderException ex) when (images.Count > 0 && attempt == 1)
+            {
+                throw LlmProviderException.WithImageHint(ex);
+            }
             var call = response.ToolCalls.FirstOrDefault(c => c.Name == SubmitTool)
                        ?? throw new LlmProviderException("模型沒有回傳報表規格。" + response.Text);
             messages.Add(LlmMessage.Assistant(response.Text, [call]));
@@ -84,6 +101,8 @@ public sealed class ReportAuthoringService(
             {
                 spec = Normalize(FusionJson.Deserialize<ReportSpec>(call.Arguments) ?? throw new JsonException("空的規格"), request.BaseSpec);
                 problems = await CheckAsync(spec, sources, ct);
+                if (WantsHtml(request.Prompt) && HtmlProblem(spec, request.BaseSpec) is { } htmlProblem)
+                    problems = [.. problems, htmlProblem];
                 if (chosen is not null)
                 {
                     var extra = spec.Datasets.Where(d => !chosen.Any(c => c.Source == d.Source && c.Tool == d.Tool)).Select(d => d.Name).ToList();
@@ -109,6 +128,31 @@ public sealed class ReportAuthoringService(
             : new GenerateReportResult(best, problems, MaxAttempts, llm.DisplayName);
     }
 
+    /// <summary>使用者是否明確要求用 HTML 區塊。</summary>
+    internal static bool WantsHtml(string prompt) => HtmlIntent().IsMatch(prompt ?? "");
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"html|網頁版面|網頁樣式|HTML", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex HtmlIntent();
+
+    /// <summary>
+    /// 使用者要求 HTML，但 AI 交回的規格沒有用（或沒有新增、修改任何）HTML 區塊時，回傳要 AI 修正的問題。
+    /// </summary>
+    internal static string? HtmlProblem(ReportSpec spec, ReportSpec? baseSpec)
+    {
+        static List<string> Templates(ReportSpec? s) =>
+            s?.AllWidgets.Where(w => w.Type == WidgetType.Html).Select(w => w.Html ?? "").ToList() ?? [];
+        var now = Templates(spec);
+        if (now.Count == 0)
+            return "使用者要求用 HTML 區塊呈現，但規格中沒有任何 type = html 的視覺效果。請把相關內容改用 type = html（長條用 bar + {{pct}}、直條用 cols、數字卡用 card kpi），不要用 bar 等一般圖表代替。";
+        var before = Templates(baseSpec);
+        if (baseSpec is not null && now.Count <= before.Count && now.All(before.Contains))
+            return "使用者要求用 HTML 區塊呈現，但規格中的 HTML 區塊和原本完全相同。請依需求新增或修改 type = html 的視覺效果。";
+        return null;
+    }
+
+    private static string ImageNote(IReadOnlyList<LlmImage> images) =>
+        images.Count == 0 ? "" : $"\n\n（附上 {images.Count} 張參考圖片：請依圖片的版面、圖表類型與配色設計報表，並填入 theme。）";
+
     /// <summary>驗證 + 試跑（抓 tool 參數錯誤與 SQL 錯誤）。</summary>
     private async Task<IReadOnlyList<string>> CheckAsync(ReportSpec spec, ISet<string> sources, CancellationToken ct)
     {
@@ -117,9 +161,23 @@ public sealed class ReportAuthoringService(
 
         var run = await executor.RunAsync(spec, new RunOptions(), ct);
         errors.AddRange(run.Datasets.Where(d => d.Error is not null).Select(d => $"dataset「{d.Name}」取資料失敗：{d.Error}"));
-        errors.AddRange(run.Visuals.Where(v => v.Error is not null).Select(v => $"視覺效果「{v.Id}」SQL 錯誤：{v.Error}"));
+        errors.AddRange(run.Visuals.Where(v => v.Error is not null).Select(v => $"視覺效果「{v.Id}」執行錯誤：{v.Error}"));
         errors.AddRange(run.Datasets.Where(d => d.Error is null && d.RowCount == 0).Select(d => $"dataset「{d.Name}」沒有任何資料，請確認參數與篩選。"));
+        errors.AddRange(HtmlTemplateProblems(spec, run.Visuals));
         return errors;
+    }
+
+    /// <summary>HTML 區塊：用試跑的資料實際套一次範本，找出不存在的欄位、script 等問題（AI 改壞範本時會被退回修正）。</summary>
+    internal static IEnumerable<string> HtmlTemplateProblems(ReportSpec spec, IReadOnlyList<VisualResult> visuals)
+    {
+        var byId = visuals.GroupBy(v => v.Id).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        foreach (var w in spec.AllWidgets.Where(w => w.Type == WidgetType.Html && !string.IsNullOrWhiteSpace(w.Html)))
+        {
+            if (byId.TryGetValue(w.Id, out var v) && v.Error is not null) continue; // SQL 錯誤已經另外回報
+            var problems = HtmlAssistService.Check(w.Html!, v?.Rows ?? []);
+            if (problems.Count > 0)
+                yield return $"HTML 區塊「{w.Id}」的範本有問題：{string.Join("；", problems)}（{{{{欄位}}}} 要用 SQL 輸出欄位的別名）";
+        }
     }
 
     private static Abstractions.Catalog RestrictTo(Abstractions.Catalog catalog, IReadOnlyList<DatasetSpec> chosen) => catalog with
@@ -135,6 +193,9 @@ public sealed class ReportAuthoringService(
         spec.Version = ReportSpec.CurrentVersion;
         if (baseSpec is not null && string.IsNullOrWhiteSpace(spec.Id)) spec.Id = baseSpec.Id;
         spec.Id = (spec.Id ?? "").Trim().ToLowerInvariant();
+        // AI 沒提到主題時沿用原本的主題（修改內容不應該把樣式洗掉）
+        if (spec.Theme?.IsEmpty == true) spec.Theme = null;
+        spec.Theme ??= baseSpec?.Theme;
         for (var i = 0; i < spec.Pages.Count; i++)
         {
             var page = spec.Pages[i];

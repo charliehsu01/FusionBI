@@ -5,7 +5,7 @@ export type Row = Record<string, Scalar>
 export type Json = Scalar | Json[] | { [k: string]: Json }
 
 export type ParameterType = 'string' | 'number' | 'date'
-export type WidgetType = 'kpi' | 'table' | 'bar' | 'hbar' | 'stacked' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'slicer'
+export type WidgetType = 'kpi' | 'table' | 'bar' | 'hbar' | 'stacked' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'heatmap' | 'gantt' | 'slicer' | 'html' | 'text'
 export type ValueFormat = 'number' | 'currency' | 'percent'
 export type FilterOperator = 'in' | 'notIn' | 'between' | 'gte' | 'lte' | 'contains'
 
@@ -37,7 +37,57 @@ export interface WidgetSpec {
   height: number
   /** 欄位模式（不寫 SQL）的設定；有值時 SQL 由它產生 */
   query?: VisualQuery | null
+  /** HTML 區塊的範本（type = html） */
+  html?: string | null
+  /** 文字區塊（type = text）的內容，可用 {{參數}} */
+  text?: string
+  textStyle?: TextStyle
+  /** 內建組件（熱力圖、甘特圖）的欄位對應：角色 → SQL 輸出欄位 */
+  roles?: Record<string, string> | null
+  /** 內建組件的專屬設定 */
+  options?: Record<string, Json> | null
+  /** 交叉分析篩選器的排列方式、順序、單選 */
+  slicerStyle?: SlicerStyle | null
 }
+
+export interface SlicerStyle {
+  /** vertical = 直式清單（預設）；horizontal = 橫向按鈕；dropdown = 下拉選單 */
+  layout?: 'vertical' | 'horizontal' | 'dropdown' | null
+  /** data = 照查詢結果（預設）；asc = 由小到大；desc = 由大到小 */
+  sort?: 'data' | 'asc' | 'desc' | null
+  single?: boolean | null
+}
+
+/** 內建組件定義（後端 /api/visuals）：屬性面板依此自動產生 */
+export type RoleKind = 'category' | 'number' | 'date' | 'text' | 'any'
+export interface VisualRoleDef { name: string; label: string; kind: RoleKind; required: boolean; help: string; measure: boolean }
+export interface VisualOptionDef {
+  name: string
+  label: string
+  kind: 'enum' | 'bool' | 'number' | 'color'
+  default?: Json
+  help: string
+  values?: string[] | null
+  valueLabels?: string[] | null
+  min?: number | null
+  max?: number | null
+  visibleWhen?: string | null
+  group: string
+}
+export interface VisualComponentDef {
+  type: WidgetType
+  key: string
+  label: string
+  description: string
+  aggregates: boolean
+  roles: VisualRoleDef[]
+  options: VisualOptionDef[]
+  defaultWidth: number
+  defaultHeight: number
+}
+
+export type DateGrain = 'day' | 'week' | 'weekday' | 'month' | 'quarter' | 'year'
+export interface RoleBinding { field: string; aggregate?: Aggregate | null; dateGrain?: DateGrain | null }
 
 export type Aggregate = 'sum' | 'avg' | 'count' | 'countDistinct' | 'min' | 'max'
 
@@ -55,6 +105,8 @@ export interface VisualQuery {
   measures: VisualMeasure[]
   limit?: number | null
   sort?: 'value_desc' | 'value_asc' | 'dimension' | null
+  /** 內建組件的欄位模式：角色 → 原始欄位 */
+  roles?: Record<string, RoleBinding> | null
 }
 
 export type JoinType = 'inner' | 'left' | 'right' | 'full' | 'union'
@@ -102,6 +154,10 @@ export interface ReportSpec {
   pages: ReportPage[]
   relationships: ReportRelationship[]
   views: DerivedTable[]
+  /** 選填：報表主題 */
+  theme?: ReportTheme | null
+  /** 伺服器上次儲存的時間（用來偵測別人同時修改） */
+  savedAt?: string
 }
 
 export interface ReportSummary {
@@ -124,6 +180,8 @@ export interface VisualResult {
   rows: Row[]
   truncated: boolean
   error?: string | null
+  /** HTML 區塊：套上資料後的完整文件（沙箱 iframe 顯示） */
+  html?: string | null
 }
 
 export interface DatasetRunInfo {
@@ -152,7 +210,7 @@ export interface QueryResponse {
 
 // ---------- 資料來源與目錄 ----------
 
-export type DataSourceKind = 'googleToolbox' | 'tableau' | 'genericMcp' | 'mock'
+export type DataSourceKind = 'googleToolbox' | 'tableau' | 'genericMcp' | 'mock' | 'upload'
 export type McpTransportKind = 'http' | 'stdio' | 'sse'
 
 export interface SecretPair {
@@ -211,6 +269,10 @@ export interface CatalogDataset {
   sampleRows: Row[]
   fetchHint?: string
   error?: string | null
+  /** 同一個來源內的分組（例如 Tableau 的「已發佈資料來源」「工作簿檢視」） */
+  group?: string | null
+  /** 加進報表時建議的資料表名稱（自訂資料集） */
+  suggestedName?: string | null
 }
 
 export interface SourceCatalog {
@@ -263,12 +325,34 @@ export interface Catalog {
 
 // ---------- 設定 ----------
 
-export type LlmProvider = 'none' | 'azureOpenAi' | 'anthropic'
+export type LlmProvider = 'none' | 'azureOpenAi' | 'anthropic' | 'azureFoundry' | 'openAi'
+
+export interface AzureFoundrySettings {
+  endpoint: string
+  protocol: 'openAiV1' | 'anthropicMessages'
+  model: string
+  authMode: 'apiKey' | 'entraId'
+  apiKey?: string | null
+  tenantId?: string | null
+  clientId?: string | null
+  clientSecret?: string | null
+  tokenScope?: string | null
+}
+
+export interface OpenAiSettings {
+  apiKey?: string | null
+  model: string
+  baseUrl: string
+  organization?: string | null
+  project?: string | null
+}
 
 export interface LlmSettings {
   provider: LlmProvider
   azureOpenAi: { endpoint: string; apiKey?: string | null; deployment: string; apiVersion: string }
   anthropic: { apiKey?: string | null; model: string; baseUrl: string }
+  azureFoundry: AzureFoundrySettings
+  openAi: OpenAiSettings
   temperature?: number | null
   maxOutputTokens: number
 }
@@ -282,6 +366,10 @@ export interface GeneralSettings {
   openLogin: boolean
   /** Demo 模式：登入頁顯示預設管理員帳號、不強制修改初始密碼 */
   demoMode: boolean
+  /** 自訂資料集：單一檔案上限（MB） */
+  uploadMaxFileMb: number
+  /** 自訂資料集：每人上傳空間（MB），管理員不受限 */
+  uploadQuotaMbPerUser: number
 }
 
 export interface AppSettings {
@@ -317,6 +405,18 @@ export interface SystemStatus {
 
 // ---------- AI ----------
 
+/** 資料點（圖表或表格上按右鍵的那一點） */
+export interface PointEvent { category?: Scalar; series?: string; value?: unknown; x: number; y: number }
+
+/** Copilot 的聚焦內容 */
+export interface AskFocus {
+  pageName?: string
+  visuals?: { id: string; title?: string; type: string; sql: string; x?: string; y?: string[]; columns?: string[]; rows?: unknown[]; totalRows?: number }[]
+  point?: { visualId?: string; category?: Scalar; series?: string; value?: unknown }
+  selectedText?: string
+  filters?: string[]
+}
+
 export interface ChatTurn {
   role: 'user' | 'assistant'
   content: string
@@ -342,6 +442,8 @@ export interface AskResponse {
   model: string
   inputTokens: number
   outputTokens: number
+  /** Agent 模式：AI 判斷要修改報表時的完整需求，前端接著呼叫 generateReport */
+  editInstruction?: string | null
 }
 
 export interface GenerateReportResult {
@@ -381,3 +483,93 @@ export interface UserInfo {
   externalProvider?: string | null
   email?: string | null
 }
+
+export type DatabaseProvider = 'sqlite' | 'sqlServer'
+
+export interface DatabaseStatus {
+  provider: DatabaseProvider
+  source: 'environment' | 'file' | 'appsettings' | 'default'
+  connection: string
+  configured: { provider: DatabaseProvider; source: string; connection: string }
+  restartRequired: boolean
+  lockedByEnvironment: boolean
+  dataDirectory: string
+}
+
+/** 報表主題：顏色一律 #RRGGBB */
+export interface ReportTheme {
+  palette?: string[] | null
+  background?: string | null
+  card?: string | null
+  text?: string | null
+  accent?: string | null
+  radius?: number | null
+}
+
+/** 文字區塊的樣式 */
+export interface TextStyle {
+  size?: number
+  bold?: boolean
+  italic?: boolean
+  align?: 'left' | 'center' | 'right'
+  vAlign?: 'top' | 'middle' | 'bottom'
+  color?: string
+  /** 沒填 = 透明；card = 卡片底色；accent = 主題強調色；或 #RRGGBB */
+  background?: string
+}
+
+// ── 自訂資料集（上傳的 CSV / Excel） ──
+export type UploadVisibility = 'private' | 'shared' | 'everyone'
+export type UploadColumnType = 'string' | 'number' | 'date' | 'boolean'
+export interface UploadedDataset {
+  id: string
+  name: string
+  tableName: string
+  description?: string | null
+  ownerId: string
+  ownerName: string
+  visibility: UploadVisibility
+  sharedWith: string[]
+  columns: { name: string; type: UploadColumnType }[]
+  rowCount: number
+  sourceBytes: number
+  fileName: string
+  sheet?: string | null
+  createdAt: string
+  updatedAt: string
+  updatedBy?: string | null
+}
+export interface UploadInfo { dataset: UploadedDataset; canEdit: boolean; isOwner: boolean }
+export interface UploadQuota { usedBytes: number; quotaBytes: number; maxFileBytes: number }
+export interface InferredColumn { source: string; name: string; type: UploadColumnType; blank: number; invalid: number }
+export interface UploadPreview {
+  token: string
+  fileName: string
+  bytes: number
+  sheets: string[]
+  sheet?: string | null
+  encoding?: string | null
+  delimiter?: string | null
+  headerRow: number
+  columns: InferredColumn[]
+  rows: Row[]
+  totalRows: number
+  warnings: string[]
+  rawTop: (string | null)[][]
+}
+export interface ColumnChoice { source: string; name?: string; type?: UploadColumnType; include: boolean }
+export interface UploadCommit {
+  token: string
+  mode: 'new' | 'replace' | 'append'
+  targetId?: string
+  name?: string
+  tableName?: string
+  description?: string
+  sheet?: string | null
+  headerRow: number
+  encoding?: string | null
+  columns?: ColumnChoice[]
+  visibility?: UploadVisibility
+  sharedWith?: string[]
+}
+export interface ShareTarget { id: string; displayName: string; username: string }

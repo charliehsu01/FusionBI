@@ -8,7 +8,9 @@ import { argsFromParams, looksLikeMissingParam, missingParams, toolParams, type 
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { kindIcon } from '@/utils/catalog'
-import type { CatalogDataset, QueryResponse, WidgetSpec } from '@/api/types'
+import type { CatalogDataset, QueryResponse, UploadedDataset, UploadInfo, WidgetSpec } from '@/api/types'
+import UploadDialog from '@/components/uploads/UploadDialog.vue'
+import UploadSettingsDialog from '@/components/uploads/UploadSettingsDialog.vue'
 
 const app = useAppStore()
 const current = ref<CatalogDataset>()
@@ -24,7 +26,42 @@ const advanced = ref(false)
 /** 需要先填參數（提醒，不是錯誤） */
 const needParams = ref(false)
 
-onMounted(() => { if (!app.catalog) void app.loadCatalog() })
+// ── 自訂資料集（上傳的 CSV / Excel） ──
+const uploads = ref<Record<string, UploadInfo>>({})
+const uploading = ref<{ target?: UploadedDataset } | null>(null)
+const editingUpload = ref<UploadedDataset>()
+const currentUpload = computed(() => (current.value?.source === 'uploads' ? uploads.value[current.value.key] : undefined))
+async function loadUploads() {
+  try { uploads.value = Object.fromEntries((await api.uploads()).items.map(i => [i.dataset.id, i])) } catch { /* 清單讀不到不影響其他資料來源 */ }
+}
+/** 上傳或修改後：重新讀目錄並選取那個資料集 */
+async function afterUpload(ds: UploadedDataset) {
+  uploading.value = null
+  editingUpload.value = undefined
+  await Promise.all([app.loadCatalog(true), loadUploads()])
+  const d = app.catalog?.sources.find(s => s.sourceId === 'uploads')?.datasets.find(x => x.key === ds.id)
+  if (d) select(d)
+  app.notify('success', `已更新「${ds.name}」`)
+}
+async function removeUpload(u: UploadedDataset) {
+  if (!confirm(`刪除自訂資料集「${u.name}」？\n\n用到它的報表會顯示「找不到資料集」，刪除後無法復原。`)) return
+  try {
+    await api.uploadDelete(u.id)
+    current.value = undefined
+    await Promise.all([app.loadCatalog(true), loadUploads()])
+    app.notify('success', `已刪除「${u.name}」`)
+  } catch (e) {
+    app.notify('error', errorMessage(e))
+  }
+}
+const visibilityLabel = (u: UploadedDataset) =>
+  u.visibility === 'everyone' ? '全體共用' : u.visibility === 'shared' ? `分享給 ${u.sharedWith.length} 人` : '只有自己'
+const mb = (b: number) => (b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1024 / 1024).toFixed(1) + ' MB')
+
+onMounted(() => {
+  if (!app.catalog) void app.loadCatalog()
+  void loadUploads()
+})
 
 const sources = computed(() => (app.catalog?.sources ?? []).map(s => ({
   ...s,
@@ -88,8 +125,11 @@ async function run() {
   <div class="data-view">
     <aside class="tree">
       <div class="tree-head">
-        <b>探索資料來源</b>
-        <button class="btn-icon sm" title="重新整理" :disabled="app.catalogLoading" @click="app.loadCatalog(true)"><Icon name="refresh" :size="13" /></button>
+        <b>資料來源</b>
+        <span class="head-tools">
+          <button class="btn sm" title="上傳 CSV / Excel，建立自訂資料集" @click="uploading = {}"><Icon name="upload" :size="12" /> 上傳</button>
+          <button class="btn-icon sm" title="重新整理" :disabled="app.catalogLoading" @click="app.loadCatalog(true)"><Icon name="refresh" :size="13" /></button>
+        </span>
       </div>
       <input v-model="search" placeholder="搜尋" class="search" />
       <div v-if="app.catalogLoading" class="muted small pad"><span class="spinner sm" /> 讀取中…</div>
@@ -97,8 +137,14 @@ async function run() {
         <div class="src"><Icon :name="kindIcon[s.kind]" :size="14" /> {{ s.sourceName }}</div>
         <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? '正在更新資料集清單…' : '正在讀取資料集（第一次會比較久，讀完會自動出現）…' }}</div>
             <ErrorHint v-else-if="s.error" :error="s.error" compact />
-        <div v-for="d in s.datasets" :key="d.key" class="item" :class="{ on: current === d }" :title="d.description" @click="select(d)">
-          <Icon name="table" :size="13" /> {{ d.name }}
+        <template v-for="(d, i) in s.datasets" :key="d.key">
+          <div v-if="d.group && d.group !== s.datasets[i - 1]?.group" class="sub">{{ d.group }}</div>
+          <div class="item" :class="{ on: current === d }" :title="d.description" @click="select(d)">
+            <Icon name="table" :size="13" /> {{ d.name }}
+          </div>
+        </template>
+        <div v-if="s.sourceId === 'uploads' && !s.datasets.length" class="muted small pad">
+          還沒有自訂資料集。<a href="#" @click.prevent="uploading = {}">上傳 CSV / Excel</a>
         </div>
       </div>
     </aside>
@@ -109,6 +155,18 @@ async function run() {
         <span class="muted small">{{ app.sourceName(current.source) }} · tool <code>{{ current.fetchTool }}</code></span>
       </div>
       <p v-if="current.description" class="muted small desc">{{ current.description }}</p>
+      <div v-if="currentUpload" class="upload-bar">
+        <span><Icon name="user" :size="12" /> {{ currentUpload.dataset.ownerName }}</span>
+        <span class="badge" :class="currentUpload.dataset.visibility">{{ visibilityLabel(currentUpload.dataset) }}</span>
+        <span class="muted">{{ currentUpload.dataset.rowCount.toLocaleString() }} 列 · {{ currentUpload.dataset.fileName }}{{ currentUpload.dataset.sheet ? `（${currentUpload.dataset.sheet}）` : '' }} · {{ mb(currentUpload.dataset.sourceBytes) }} · 更新於 {{ new Date(currentUpload.dataset.updatedAt).toLocaleString('zh-TW', { hour12: false }) }}</span>
+        <span class="spacer" />
+        <template v-if="currentUpload.canEdit">
+          <button class="btn sm" @click="editingUpload = currentUpload.dataset"><Icon name="share" :size="12" /> 設定與分享</button>
+          <button class="btn sm" @click="uploading = { target: currentUpload.dataset }"><Icon name="upload" :size="12" /> 更新資料</button>
+          <button class="btn sm danger" @click="removeUpload(currentUpload.dataset)"><Icon name="trash" :size="12" /> 刪除</button>
+        </template>
+        <span v-else class="muted small">別人分享給你的資料集，只能使用、不能修改</span>
+      </div>
       <div class="query">
         <div class="field params">
           <span class="ptitle">
@@ -144,10 +202,13 @@ async function run() {
       <p>從左側選擇一個資料集，即可預覽 MCP 資料來源回傳的資料。</p>
     </main>
 
+    <UploadDialog v-if="uploading" :target="uploading.target" @close="uploading = null" @done="afterUpload" />
+    <UploadSettingsDialog v-if="editingUpload" :dataset="editingUpload" @close="editingUpload = undefined" @done="afterUpload" />
+
     <aside v-if="current" class="fields">
       <b>欄位</b>
       <div v-for="f in current.fields" :key="f.name" class="f" :title="f.description">
-        <span class="t">{{ f.role === 'measure' ? 'Σ' : f.type === 'date' ? '📅' : 'Aa' }}</span>
+        <span class="t">{{ f.role === 'measure' || f.type === 'number' || f.type === 'integer' ? 'Σ' : f.type === 'date' ? '📅' : 'Aa' }}</span>
         <div><div>{{ f.name }}</div><div v-if="f.description" class="muted small">{{ f.description }}</div></div>
       </div>
       <div v-if="!current.fields.length" class="muted small">{{ current.error ?? '沒有欄位資訊' }}</div>
@@ -159,6 +220,14 @@ async function run() {
 .data-view { flex: 1; display: flex; min-height: 0; background: #fff; }
 .tree { width: 260px; border-right: 1px solid var(--line); overflow-y: auto; background: var(--pane-bg); flex-shrink: 0; }
 .tree-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 12px 6px; font-size: 13px; }
+.head-tools { display: flex; align-items: center; gap: 4px; }
+.sub { padding: 4px 12px 2px 30px; font-size: 11px; color: var(--fg-3); }
+.upload-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; background: #FAF9F8; border: 1px solid var(--line); padding: 6px 10px; }
+.upload-bar .spacer { flex: 1; }
+.badge { padding: 1px 8px; border-radius: 10px; background: #EDEBE9; }
+.badge.shared { background: #EFF6FC; color: #004E8C; }
+.badge.everyone { background: #DFF6DD; color: #0E700E; }
+.btn.danger { color: var(--danger); }
 .search { margin: 0 12px 8px; width: calc(100% - 24px); box-sizing: border-box; }
 .group { margin-bottom: 8px; }
 .src { display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; }

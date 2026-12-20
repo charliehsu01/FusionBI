@@ -18,6 +18,7 @@ public sealed class SettingsService(ISettingsStore store)
         var current = await store.GetAsync(ct);
         incoming.AzureOpenAi.ApiKey = Keep(incoming.AzureOpenAi.ApiKey, current.Llm.AzureOpenAi.ApiKey);
         incoming.Anthropic.ApiKey = Keep(incoming.Anthropic.ApiKey, current.Llm.Anthropic.ApiKey);
+        KeepFoundry(incoming, current.Llm);
         incoming.MaxOutputTokens = Math.Clamp(incoming.MaxOutputTokens, 256, 64_000);
         current.Llm = incoming;
         await store.SaveAsync(current, ct);
@@ -30,7 +31,17 @@ public sealed class SettingsService(ISettingsStore store)
         var current = await store.GetAsync(ct);
         incoming.AzureOpenAi.ApiKey = Keep(incoming.AzureOpenAi.ApiKey, current.Llm.AzureOpenAi.ApiKey);
         incoming.Anthropic.ApiKey = Keep(incoming.Anthropic.ApiKey, current.Llm.Anthropic.ApiKey);
+        KeepFoundry(incoming, current.Llm);
         return incoming;
+    }
+
+    private static void KeepFoundry(LlmSettings incoming, LlmSettings current)
+    {
+        incoming.OpenAi ??= new OpenAiSettings();
+        incoming.OpenAi.ApiKey = Keep(incoming.OpenAi.ApiKey, current.OpenAi?.ApiKey);
+        incoming.AzureFoundry ??= new AzureFoundrySettings();
+        incoming.AzureFoundry.ApiKey = Keep(incoming.AzureFoundry.ApiKey, current.AzureFoundry.ApiKey);
+        incoming.AzureFoundry.ClientSecret = Keep(incoming.AzureFoundry.ClientSecret, current.AzureFoundry.ClientSecret);
     }
 
     public async Task<GeneralSettings> UpdateGeneralAsync(GeneralSettings incoming, CancellationToken ct)
@@ -191,6 +202,14 @@ public sealed class SettingsService(ISettingsStore store)
         Llm = new LlmSettings
         {
             Provider = s.Llm.Provider,
+            OpenAi = new OpenAiSettings
+            {
+                Model = s.Llm.OpenAi?.Model ?? OpenAiSettings.DefaultModel,
+                BaseUrl = s.Llm.OpenAi?.BaseUrl ?? OpenAiSettings.DefaultBaseUrl,
+                Organization = s.Llm.OpenAi?.Organization,
+                Project = s.Llm.OpenAi?.Project,
+                ApiKey = string.IsNullOrEmpty(s.Llm.OpenAi?.ApiKey) ? null : Mask,
+            },
             Temperature = s.Llm.Temperature,
             MaxOutputTokens = s.Llm.MaxOutputTokens,
             AzureOpenAi = new AzureOpenAiSettings
@@ -205,6 +224,18 @@ public sealed class SettingsService(ISettingsStore store)
                 Model = s.Llm.Anthropic.Model,
                 BaseUrl = s.Llm.Anthropic.BaseUrl,
                 ApiKey = string.IsNullOrEmpty(s.Llm.Anthropic.ApiKey) ? null : Mask,
+            },
+            AzureFoundry = new AzureFoundrySettings
+            {
+                Endpoint = s.Llm.AzureFoundry.Endpoint,
+                Protocol = s.Llm.AzureFoundry.Protocol,
+                Model = s.Llm.AzureFoundry.Model,
+                AuthMode = s.Llm.AzureFoundry.AuthMode,
+                TenantId = s.Llm.AzureFoundry.TenantId,
+                ClientId = s.Llm.AzureFoundry.ClientId,
+                TokenScope = s.Llm.AzureFoundry.TokenScope,
+                ApiKey = string.IsNullOrEmpty(s.Llm.AzureFoundry.ApiKey) ? null : Mask,
+                ClientSecret = string.IsNullOrEmpty(s.Llm.AzureFoundry.ClientSecret) ? null : Mask,
             },
         },
         Sources = s.Sources.Select(MaskSource).ToList(),

@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import type { EChartsOption } from 'echarts'
 import EChart from './EChart.vue'
-import type { Scalar, VisualResult, WidgetSpec } from '@/api/types'
-import { formatValue, PALETTE } from '@/utils/format'
+import type { Scalar, VisualResult, WidgetSpec, PointEvent } from '@/api/types'
+import { formatValue } from '@/utils/format'
+import { chartColors, THEME_KEY } from '@/utils/theme'
 
 const props = defineProps<{ widget: WidgetSpec; result: VisualResult; highlight?: { value: Scalar } }>()
-const emit = defineEmits<{ pick: [value: Scalar] }>()
+const emit = defineEmits<{ pick: [value: Scalar]; point: [p: PointEvent] }>()
+
+// 報表主題（Copilot 裡的預覽圖沒有主題，用預設配色）
+const theme = inject(THEME_KEY, undefined)
+const colors = computed(() => chartColors(theme?.value))
 
 const rows = computed(() => props.result.rows)
 const columns = computed(() => props.result.columns.map(c => c.name))
@@ -33,9 +38,10 @@ const option = computed<EChartsOption>(() => {
   const w = props.widget
   const fmt = (v: unknown) => formatValue(v as Scalar, w.format, true)
   const fmtFull = (v: unknown) => formatValue(v as Scalar, w.format)
+  const c = colors.value
   const base = {
-    color: PALETTE,
-    textStyle: { fontFamily: 'Segoe UI, "Microsoft JhengHei", "PingFang TC", sans-serif' },
+    color: c.palette,
+    textStyle: { fontFamily: 'Segoe UI, "Microsoft JhengHei", "PingFang TC", sans-serif', color: c.text },
     animationDuration: 300,
   }
 
@@ -44,13 +50,13 @@ const option = computed<EChartsOption>(() => {
     return {
       ...base,
       tooltip: { trigger: 'item', valueFormatter: fmtFull },
-      legend: { type: 'scroll', bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+      legend: { type: 'scroll', bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: c.label } },
       series: [{
         type: 'pie',
         radius: w.type === 'donut' ? ['42%', '66%'] : [0, '66%'],
         center: ['50%', '45%'],
         minShowLabelAngle: 12,
-        label: { formatter: '{d}%', fontSize: 11 },
+        label: { formatter: '{d}%', fontSize: 11, color: c.label },
         data: rows.value.map(r => {
           const name = String(r[x.value])
           return { name, value: Number(r[y]), itemStyle: dim(name) ? { opacity: 0.25 } : undefined }
@@ -65,8 +71,8 @@ const option = computed<EChartsOption>(() => {
       ...base,
       grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
       tooltip: { trigger: 'item' },
-      xAxis: { type: 'value', name: x.value, scale: true, nameLocation: 'middle', nameGap: 24 },
-      yAxis: { type: 'value', name: y, scale: true, axisLabel: { formatter: fmt } },
+      xAxis: { type: 'value', name: x.value, scale: true, nameLocation: 'middle', nameGap: 24, axisLabel: { color: c.label }, splitLine: { lineStyle: { color: c.split } } },
+      yAxis: { type: 'value', name: y, scale: true, axisLabel: { formatter: fmt, color: c.label }, splitLine: { lineStyle: { color: c.split } } },
       series: [{ type: 'scatter', symbolSize: 8, data: rows.value.map(r => [Number(r[x.value]), Number(r[y])]) }],
     }
   }
@@ -93,20 +99,20 @@ const option = computed<EChartsOption>(() => {
   const isLine = w.type === 'line' || w.type === 'area'
   const catAxis = {
     type: 'category' as const, data: categories, inverse: horizontal,
-    axisLabel: { hideOverlap: true, fontSize: 11, color: '#605E5C' }, axisTick: { show: false },
-    axisLine: { lineStyle: { color: '#C8C6C4' } },
+    axisLabel: { hideOverlap: true, fontSize: 11, color: c.label }, axisTick: { show: false },
+    axisLine: { lineStyle: { color: c.axis } },
   }
   const valAxis = {
     type: 'value' as const,
-    axisLabel: { formatter: fmt, fontSize: 11, color: '#605E5C' },
-    splitLine: { lineStyle: { color: '#EDEBE9', type: 'dashed' as const } },
+    axisLabel: { formatter: fmt, fontSize: 11, color: c.label },
+    splitLine: { lineStyle: { color: c.split, type: 'dashed' as const } },
   }
 
   return {
     ...base,
     grid: { left: 4, right: 12, top: series.length > 1 ? 28 : 12, bottom: 4, containLabel: true },
     tooltip: { trigger: 'axis', valueFormatter: fmtFull, axisPointer: { type: isLine ? 'line' : 'shadow' } },
-    legend: series.length > 1 ? { type: 'scroll', top: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } } : undefined,
+    legend: series.length > 1 ? { type: 'scroll', top: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: c.label } } : undefined,
     xAxis: horizontal ? valAxis : catAxis,
     yAxis: horizontal ? catAxis : valAxis,
     series: series.map(s => ({
@@ -123,11 +129,18 @@ const option = computed<EChartsOption>(() => {
   } as EChartsOption
 })
 
+function onPoint(p: { name: string; series?: string; value: unknown; x: number; y: number }) {
+  const category = rawCategories.value.has(p.name) ? rawCategories.value.get(p.name)! : p.name
+  // ECharts 自動產生的數列名稱（series0）沒有意義，不顯示
+  const series = p.series && !/^series\s*\d+$/i.test(p.series) ? p.series : undefined
+  emit('point', { category, series, value: p.value, x: p.x, y: p.y })
+}
+
 function onPick(name: string) {
   emit('pick', rawCategories.value.has(name) ? rawCategories.value.get(name)! : name)
 }
 </script>
 
 <template>
-  <EChart :option="option" @pick="onPick" />
+  <EChart :option="option" @pick="onPick" @point="onPoint" />
 </template>

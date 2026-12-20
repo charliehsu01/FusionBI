@@ -1,7 +1,7 @@
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig, type Plugin } from 'vite'
+import { build, defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 /** 把 echarts.min.js 複製到 wwwroot/vendor，後端匯出「獨立 HTML」時會內嵌它（離線也能開）。 */
@@ -18,11 +18,42 @@ function vendorEcharts(): Plugin {
   }
 }
 
+/**
+ * 內建組件（熱力圖、甘特圖…）的繪圖程式另外打包成 wwwroot/vendor/fusion-visuals.js，
+ * 後端匯出「獨立 HTML」時內嵌它，畫面和報表上完全一樣。開發模式下改了 src/visuals 會自動重新打包。
+ */
+function fusionVisuals(): Plugin {
+  const entry = fileURLToPath(new URL('./src/visuals/export.ts', import.meta.url))
+  const outDir = fileURLToPath(new URL('../src/FusionBI.Api/wwwroot/vendor/', import.meta.url))
+  // 檔案還沒寫完（例如剛 git pull）時先跳過，等檔案出現再打包
+  const bundle = () => !existsSync(entry) ? Promise.resolve() : build({
+    configFile: false,
+    logLevel: 'warn',
+    build: {
+      lib: { entry, name: 'FusionVisualsBundle', formats: ['iife'], fileName: () => 'fusion-visuals.js' },
+      outDir,
+      emptyOutDir: false,
+      minify: true,
+      copyPublicDir: false,
+    },
+  }).catch(e => console.error('[fusion-visuals]', e))
+  return {
+    name: 'fusionbi-visuals-bundle',
+    async closeBundle() { if (this.environment?.config.command !== 'serve') await bundle() },
+    configureServer(server) {
+      void bundle()
+      const onFile = (f: string) => { if (f.replace(/\\/g, '/').includes('/src/visuals/')) void bundle() }
+      server.watcher.on('change', onFile)
+      server.watcher.on('add', onFile)
+    },
+  }
+}
+
 // 開發：/api 轉到 ASP.NET Core（:5080）。build：輸出到 API 的 wwwroot，由後端一起提供。
 export default defineConfig({
   // 相對路徑：資源位置由 index.html 的 <base href> 決定，同一份建置可放在任何子路徑（IIS 虛擬目錄）
   base: './',
-  plugins: [vue(), vendorEcharts()],
+  plugins: [vue(), vendorEcharts(), fusionVisuals()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

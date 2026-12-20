@@ -11,11 +11,14 @@ namespace FusionBI.Api.Export;
 public static class StandaloneHtml
 {
     /// <param name="echartsScript">echarts.min.js 內容；提供時內嵌（離線可用），否則使用 CDN。</param>
-    public static string Render(ReportSnapshot snapshot, string? echartsScript = null)
+    /// <param name="visualsScript">fusion-visuals.js 內容（熱力圖、甘特圖等內建組件的繪圖，前端建置時產生）。</param>
+    public static string Render(ReportSnapshot snapshot, string? echartsScript = null, string? visualsScript = null)
     {
+        static string Inline(string js) => "<script>" + js.Replace("</script", "<\\/script", StringComparison.OrdinalIgnoreCase) + "</script>";
         var script = string.IsNullOrEmpty(echartsScript)
             ? "<script src=\"https://cdn.jsdelivr.net/npm/echarts@6/dist/echarts.min.js\"></script>"
-            : "<script>" + echartsScript.Replace("</script", "<\\/script", StringComparison.OrdinalIgnoreCase) + "</script>";
+            : Inline(echartsScript);
+        if (!string.IsNullOrEmpty(visualsScript)) script += "\n" + Inline(visualsScript);
         // 避免資料中的 </script> 提前結束 script 區塊
         var json = FusionJson.Serialize(snapshot).Replace("</", "<\\/", StringComparison.Ordinal);
         var title = WebUtility.HtmlEncode(snapshot.Spec.Title);
@@ -46,6 +49,7 @@ __ECHARTS__
   .v { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08); padding: 8px 10px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .v h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
   .v .body { flex: 1; min-height: 0; overflow: auto; }
+  iframe.html { width: 100%; height: 100%; border: 0; display: block; }
   .kpi { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 34px; font-weight: 600; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th { text-align: left; position: sticky; top: 0; background: #fff; border-bottom: 1px solid #C8C6C4; padding: 6px 8px; }
@@ -64,6 +68,42 @@ __ECHARTS__
 (function () {
   var snap = JSON.parse(document.getElementById('data').textContent);
   var spec = snap.spec, palette = ['#118DFF','#12239E','#E66C37','#6B007B','#E044A7','#744EC2','#D9B300','#D64550','#197278','#1AAB40'];
+  // 報表主題（只接受 #RRGGBB 這類顏色）
+  var th = spec.theme || {}, ok = function (c) { return typeof c === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c); };
+  if (th.palette && th.palette.filter(ok).length) palette = th.palette.filter(ok);
+  var accent = ok(th.accent) ? th.accent : null, textColor = ok(th.text) ? th.text : null;
+  if (ok(th.background)) { document.querySelector('main').style.background = th.background; document.body.style.background = th.background; }
+  function themeBox(box) {
+    if (ok(th.card)) box.style.background = th.card;
+    if (textColor) box.style.color = textColor;
+    if (typeof th.radius === 'number' && th.radius >= 0 && th.radius <= 24) box.style.borderRadius = th.radius + 'px';
+  }
+  var axisText = textColor ? { color: textColor } : undefined;
+  // 內建組件（熱力圖、甘特圖）：繪圖程式和報表畫面共用（fusion-visuals.js）
+  var components = ['heatmap', 'gantt'], themeCard = ok(th.card) ? th.card : '#FFFFFF';
+  function fade(a) { var h = textColor.slice(1); if (h.length < 6) h = h.split('').map(function (x) { return x + x; }).join('');
+    return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16) + ',' + parseInt(h.slice(4, 6), 16) + ',' + a + ')'; }
+  // 文字區塊：純文字（textContent，不會被當成 HTML），{{參數}} 換成發佈當下的參數值
+  function textBox(w, box, params) {
+    var st = w.textStyle || {}, v = { top: 'flex-start', middle: 'center', bottom: 'flex-end' };
+    box.className = 'v text';
+    box.style.display = 'flex'; box.style.flexDirection = 'column'; box.style.justifyContent = v[st.vAlign] || 'center';
+    box.style.padding = '4px 10px';
+    if (st.background === 'card') themeBox(box);
+    else if (st.background === 'accent') { box.style.background = accent || '#118DFF'; box.style.color = '#fff'; }
+    else if (ok(st.background)) box.style.background = st.background;
+    else { box.style.background = 'transparent'; box.style.boxShadow = 'none'; box.style.border = '0'; if (textColor) box.style.color = textColor; }
+    if (typeof th.radius === 'number' && st.background) box.style.borderRadius = th.radius + 'px';
+    var p = el('div', '', String(w.text || '').replace(/\{\{\s*([\w.-]+)\s*\}\}/g, function (m, k) { return params[k] != null ? String(params[k]) : m; }));
+    p.style.whiteSpace = 'pre-wrap'; p.style.overflowWrap = 'anywhere';
+    p.style.fontSize = (st.size >= 10 && st.size <= 72 ? st.size : 16) + 'px';
+    p.style.fontWeight = st.bold ? '600' : '400'; p.style.fontStyle = st.italic ? 'italic' : 'normal';
+    p.style.textAlign = ['left', 'center', 'right'].indexOf(st.align) >= 0 ? st.align : 'left';
+    p.style.lineHeight = '1.35';
+    if (ok(st.color)) p.style.color = st.color;
+    box.appendChild(p);
+    return box;
+  }
   var nf = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 });
   var cf = new Intl.NumberFormat('zh-TW', { notation: 'compact', maximumFractionDigits: 1 });
   function fmt(v, f, s) {
@@ -85,13 +125,26 @@ __ECHARTS__
     var grid = document.getElementById('grid'); grid.innerHTML = '';
     page.widgets.forEach(function (w) {
       var box = el('section', 'v'); box.style.gridColumn = 'span ' + (w.width || 6); box.style.gridRow = 'span ' + (w.height || 4);
+      if (w.type === 'text') { grid.appendChild(textBox(w, box, result.parameters || {})); return; }
+      themeBox(box);
       box.appendChild(el('h3', '', w.title)); var body = el('div', 'body'); box.appendChild(body); grid.appendChild(box);
       var r = byId[w.id];
       if (!r) { body.appendChild(el('div', 'err', '沒有資料')); return; }
       if (r.error) { body.appendChild(el('div', 'err', r.error)); return; }
+      if (w.type === 'html') { var f = el('iframe', 'html'); f.setAttribute('sandbox', 'allow-popups'); f.srcdoc = r.html || ''; body.appendChild(f); return; }
+      if (components.indexOf(w.type) >= 0) {
+        body.style.overflow = 'hidden';
+        if (!window.FusionVisuals) { body.appendChild(el('div', 'err', '這個版本的匯出檔缺少組件繪圖程式（請重新建置前端後再匯出）。')); return; }
+        var built = window.FusionVisuals.build({ widget: w, result: r, highlight: undefined, height: body.clientHeight || (w.height || 4) * 82 - 40, width: body.clientWidth || undefined,
+          colors: { palette: palette, text: textColor || '#252423', label: textColor ? fade(.7) : '#605E5C', axis: textColor ? fade(.3) : '#C8C6C4',
+            split: textColor ? fade(.12) : '#EDEBE9', accent: accent || palette[0], card: themeCard },
+          format: function (v, s) { return fmt(v, w.format, s); } });
+        if (built.error) { body.appendChild(el('div', 'err', built.error)); return; }
+        var cc = echarts.init(body); charts.push(cc); cc.setOption(built.option); return;
+      }
       var cols = r.columns.map(function (c) { return c.name; });
       var num = r.columns.filter(function (c) { return c.type === 'number'; }).map(function (c) { return c.name; });
-      if (w.type === 'kpi') { var y = (w.y && w.y[0]) || cols[0]; body.appendChild(el('div', 'kpi', r.rows[0] ? fmt(r.rows[0][y], w.format) : '—')); return; }
+      if (w.type === 'kpi') { var y = (w.y && w.y[0]) || cols[0]; var k = el('div', 'kpi', r.rows[0] ? fmt(r.rows[0][y], w.format) : '—'); if (accent) k.style.color = accent; body.appendChild(k); return; }
       if (w.type === 'table' || w.type === 'slicer') {
         var t = el('table'), hr = el('tr'); cols.forEach(function (c) { hr.appendChild(el('th', num.indexOf(c) >= 0 ? 'n' : '', c)); });
         var th = el('thead'); th.appendChild(hr); t.appendChild(th); var tb = el('tbody');
@@ -104,8 +157,8 @@ __ECHARTS__
       var chart = echarts.init(body); charts.push(chart);
       var tip = function (v) { return fmt(v, w.format); };
       if (w.type === 'pie' || w.type === 'donut') {
-        chart.setOption({ color: palette, tooltip: { trigger: 'item', valueFormatter: tip }, legend: { type: 'scroll', bottom: 0 },
-          series: [{ type: 'pie', radius: w.type === 'donut' ? ['42%', '66%'] : [0, '66%'], center: ['50%', '45%'], label: { formatter: '{d}%' },
+        chart.setOption({ color: palette, textStyle: axisText, tooltip: { trigger: 'item', valueFormatter: tip }, legend: { type: 'scroll', bottom: 0, textStyle: axisText },
+          series: [{ type: 'pie', radius: w.type === 'donut' ? ['42%', '66%'] : [0, '66%'], center: ['50%', '45%'], label: { formatter: '{d}%', color: textColor || undefined, textBorderWidth: 0 },
             data: r.rows.map(function (row) { return { name: String(row[x]), value: row[ys[0]] }; }) }] });
         return;
       }
@@ -118,9 +171,9 @@ __ECHARTS__
         series = ys.map(function (yc) { return { name: yc, data: cats.map(function (c) { var m = r.rows.filter(function (row) { return String(row[x]) === c; })[0]; return m ? m[yc] : null; }) }; });
       }
       var line = w.type === 'line' || w.type === 'area', h = w.type === 'hbar';
-      var cat = { type: 'category', data: cats, inverse: h }, val = { type: 'value', axisLabel: { formatter: function (v) { return fmt(v, w.format, true); } } };
-      chart.setOption({ color: palette, grid: { left: 4, right: 12, top: series.length > 1 ? 28 : 12, bottom: 4, containLabel: true },
-        tooltip: { trigger: 'axis', valueFormatter: tip }, legend: series.length > 1 ? { type: 'scroll', top: 0 } : undefined,
+      var cat = { type: 'category', data: cats, inverse: h, axisLabel: axisText }, val = { type: 'value', axisLabel: { formatter: function (v) { return fmt(v, w.format, true); }, color: axisText && axisText.color } };
+      chart.setOption({ color: palette, textStyle: axisText, grid: { left: 4, right: 12, top: series.length > 1 ? 28 : 12, bottom: 4, containLabel: true },
+        tooltip: { trigger: 'axis', valueFormatter: tip }, legend: series.length > 1 ? { type: 'scroll', top: 0, textStyle: axisText } : undefined,
         xAxis: h ? val : cat, yAxis: h ? cat : val,
         series: series.map(function (s) { return { name: s.name, type: line ? 'line' : 'bar', data: s.data, stack: w.type === 'stacked' ? 't' : undefined, areaStyle: w.type === 'area' ? { opacity: .2 } : undefined, barMaxWidth: 40 }; }) });
     });

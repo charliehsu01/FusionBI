@@ -8,8 +8,8 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'home', component: HomeView, meta: { title: '首頁' } },
     { path: '/reports/:id', name: 'report', component: () => import('@/views/ReportView.vue'), meta: { title: '報表' } },
-    { path: '/data', name: 'data', component: () => import('@/views/DataView.vue'), meta: { title: '探索資料' } },
-    { path: '/model', name: 'model', component: () => import('@/views/ModelView.vue'), meta: { title: '資料模型' } },
+    { path: '/data', name: 'data', component: () => import('@/views/DataView.vue'), meta: { title: '工具' } },
+    { path: '/model', name: 'model', component: () => import('@/views/ModelView.vue'), meta: { title: '治理' } },
     { path: '/view/:id', name: 'view', component: () => import('@/views/ViewerView.vue'), meta: { title: '常駐顯示', bare: true } },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { title: '設定', admin: true } },
     { path: '/auth/entra/callback', name: 'entra-callback', component: () => import('@/views/EntraCallbackView.vue'), meta: { title: '登入中', bare: true, public: true } },

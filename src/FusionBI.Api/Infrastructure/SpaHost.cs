@@ -59,7 +59,24 @@ public static class SpaHost
         if (!Directory.Exists(seed)) return;
         Directory.CreateDirectory(dataDirectory);
         if (File.Exists(Path.Combine(dataDirectory, "model.json")) || Directory.Exists(Path.Combine(dataDirectory, "reports")))
+        {
+            // 已經有資料：只補上新版本新增的內建範例檔（samples/ 底下缺少的檔案），不動使用者的報表與設定
+            var added = 0;
+            var seedSamples = Path.Combine(seed, "samples");
+            if (Directory.Exists(seedSamples))
+            {
+                foreach (var src in Directory.EnumerateFiles(seedSamples, "*", SearchOption.AllDirectories))
+                {
+                    var dest = Path.Combine(dataDirectory, Path.GetRelativePath(seed, src));
+                    if (File.Exists(dest)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    File.Copy(src, dest);
+                    added++;
+                }
+            }
+            if (added > 0) logger.LogInformation("已補上 {Count} 個新的內建範例檔到 {DataDirectory}", added, dataDirectory);
             return;
+        }
 
         foreach (var src in Directory.EnumerateFiles(seed, "*", SearchOption.AllDirectories))
         {

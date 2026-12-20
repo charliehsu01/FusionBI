@@ -7,6 +7,9 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="DuckDB.NET.Data.Full" Version="1.*" />
+    <!-- 後台資料庫（選用）：本機 SQLite 或遠端 SQL Server，用 ADO.NET 直接存取 -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.*" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FusionBI.UnitTests" />

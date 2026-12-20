@@ -1,28 +1,33 @@
 # FusionBI
 
-Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP Toolbox for Databases、Tableau MCP、其他 MCP server），在 **DuckDB** 中跨來源融合；用自然語言**問答**或讓 AI **組合報表**（Azure OpenAI 或 Anthropic Claude）。報表存檔後依規格**固定產生**，不再經過 AI。
+Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP Toolbox for Databases、Tableau MCP、其他 MCP server），在 **DuckDB** 中跨來源融合；用自然語言**問答**或讓 AI **組合報表**（OpenAI、Azure OpenAI、Azure AI Foundry 或 Anthropic Claude）。報表存檔後依規格**固定產生**，不再經過 AI。
 
 ![架構](docs/architecture.svg)
+
+**分工**：MCP 負責取資料（每個資料集 = 一張資料表）→ DuckDB 在記憶體中負責跨來源融合與計算 → 報表負責呈現；LLM 只輔助寫 SQL 與選圖，不設定 AI 也能完整使用。完整說明見 **[docs/architecture.md](docs/architecture.md)**。
 
 ## 功能
 
 | 區域 | 功能 |
 |---|---|
-| 報表畫布 | 多頁面、12 欄格線、11 種視覺效果（直條 / 堆疊 / 橫條 / 折線 / 區域 / 圓形 / 環圈 / 散佈 / 卡片 / 資料表 / 交叉分析篩選器）、焦點模式、匯出 CSV、閱讀 / 編輯模式 |
+| 報表畫布 | 多頁面、12 欄格線、15 種視覺效果（直條 / 堆疊 / 橫條 / 折線 / 區域 / 圓形 / 環圈 / 散佈 / 熱力圖 / 甘特圖 / 卡片 / 資料表 / 交叉分析篩選器 / **HTML 區塊**：用範本自由排版 KPI 卡片、排行榜、直條、進度條、熱度格子、時間軸等，在沙箱中顯示、不能執行 script / **文字方塊**：自訂文字的標題、標籤、註解，可調字級、粗體、對齊、顏色與背景，畫布上雙擊直接修改，可用 `{{start_date}}` 帶入參數）、焦點模式、匯出 CSV、閱讀 / 編輯模式 |
+| 自訂資料集 | 每個使用者都能上傳 **CSV / Excel（.xlsx）** 當資料集：自動判斷編碼（UTF-8 / Big5）、分隔符號、標題在哪一列；Excel 可選工作表，日期格式會正確轉換。匯入前先預覽，可改欄位名稱、型別（文字 / 數字 / 日期 / 是非）或不匯入；前導 0 的代碼（員編、郵遞區號）保持文字，民國日期、千分位、金額符號、百分比自動辨識。之後可以「取代」或「附加」新資料。權限：預設只有自己（和管理員）看得到，可以分享給指定的人；管理員可以設成全體共用。上傳的資料集和 MCP 來源一樣可以融合、做報表、給 Copilot 用；沒有權限的人執行報表時會看到清楚的提示。單檔上限與每人空間在「設定 → 一般」調整（預設 50 MB / 500 MB） |
+| 內建組件 | **熱力圖**（列 × 欄 × 值，單色漸層或正負兩色、自訂顏色與範圍、依合計排序、點格子交叉篩選）與**甘特圖**（工作起訖、分組泳道、進度、狀態上色、里程碑、前置工作箭頭、今天線、日 / 週 / 月 / 季刻度、上下捲動與縮放）。每個組件有自己的欄位角色與專屬設定，屬性面板由後端的組件登錄表（`VisualComponents`）自動產生，AI 也依同一份定義產生；報表畫面與匯出的 HTML 共用同一份繪圖程式（`web/src/visuals`）。範例報表「組件示範：熱力圖與甘特圖」 |
+| 報表主題 | 「常用 → 主題」：預設組合（深色、海洋、森林、暖陽、極簡）、頁面 / 卡片背景、文字、強調色、圖表配色、卡片圓角；即時套用，隨報表儲存，發佈與匯出的 HTML 也會套用。HTML 區塊可用 `var(--fb-accent)` 等主題變數 |
 | 篩選 | 報表參數、報表層級篩選、交叉分析篩選器、**點選圖表交叉篩選**，篩選會沿模型關聯傳遞（一 → 多） |
 | 視覺效果窗格 | 切換類型、SQL 編輯、X / Y / 圖例欄位、交叉篩選欄位、格式、版面 |
-| 資料窗格 | 報表資料表與欄位、tool 參數（JSON）、報表參數、從 MCP 目錄加入資料 |
-| Copilot | **問資料**：AI 自行查目錄 → 向多個 MCP 來源取資料 → DuckDB 融合 → 回答並附圖表，可釘選到報表。**建立 / 修改報表**：產生規格並自動試跑、修正 |
-| 資料檢視 | 瀏覽所有 MCP 資料集、預覽資料、在結果上跑 SQL |
-| 模型檢視 | 圖形化顯示資料集與跨來源關聯、設定欄位說明與指標定義（AI 會讀取） |
-| 設定 | 資料來源（Streamable HTTP / 舊版 SSE / stdio、測試連線）、AI 模型（Azure OpenAI / Claude，測試連線）、快取與上限 |
+| 資料窗格 | 報表資料表與欄位、tool 參數、報表參數、從 MCP 目錄加入資料（同一個資料集可換參數加入多次） |
+| Copilot | **焦點詢問**：從圖表的 ✨、資料點右鍵或反白文字帶入聚焦內容再提問。**問資料**：AI 自行查目錄 → 向多個 MCP 來源取資料 → DuckDB 融合 → 回答並附圖表，可釘選到報表。**建立 / 修改報表**：產生規格並自動試跑、修正。**參考圖片**：貼上、拖曳或選擇截圖（最多 4 張），AI 會照圖片的版面、圖表類型與配色設計報表（需要能看圖的模型，例如 GPT-4o / GPT-4.1 / GPT-5 或 Claude；圖片只用於當次對話，不會存檔） |
+| 工具 | 瀏覽所有 MCP 資料集、依參數表單填寫 tool 參數、預覽資料、在結果上跑 SQL |
+| 治理 | 圖形化顯示資料集與跨來源關聯、設定欄位說明與指標定義（AI 會讀取）；**匯入定義**（Excel / CSV 資料字典、FusionBI YAML、dbt schema.yml、Toolbox tools.yaml，先預覽差異再合併或覆蓋）、匯出 Excel 範本 / YAML |
+| 設定 | 資料來源（Streamable HTTP / 舊版 SSE / stdio、測試連線）、AI 模型（OpenAI / Azure OpenAI / Azure AI Foundry / Claude，測試連線含工具呼叫檢查）、快取與上限 |
 
 ## 快速開始
 
 需要：**.NET 10 SDK**、**Node.js 22+**（前端與 MCP server 都用到 npx）。
 
 ```bash
-cp .env.example .env    # 填入 ANTHROPIC_API_KEY 或 Azure OpenAI（也可以之後在設定頁填）
+cp .env.example .env    # 填入 OPENAI_API_KEY、ANTHROPIC_API_KEY 或 Azure OpenAI（也可以之後在設定頁填）
 bash dev.sh             # 啟動（macOS / Linux；Windows 用 ./dev.ps1）
 bash restart.sh         # 先停止舊的程序再啟動
 bash stop.sh            # 停止
@@ -53,15 +58,17 @@ Windows 可雙擊 `restart.bat`，停止本專案的舊程序並重新啟動前�
 
 ### 內建的範例資料來源（demo 用）
 
-系統內建三個範例資料來源，**全部在伺服器本機執行，不需要網路與任何帳號**，標示「🔒 內建範例」：不能修改或刪除，不需要時可以停用。
+系統內建四個範例資料來源，**全部在伺服器本機執行，不需要網路與任何帳號**，標示「🔒 內建範例」：不能修改或刪除，不需要時可以停用。
 
 | 資料來源 | 怎麼運作 | 說明 |
 |---|---|---|
 | **Google MCP Toolbox（本機 SQLite 銷售資料庫）** | 真正的 MCP server，FusionBI 以 `npx @toolbox-sdk/server --stdio` 在本機啟動 | 查詢本機的 `data/samples/toolbox/sales.db`（設定檔 `tools.yaml`）。tools：`get_orders`、`list_products`、`sales_by_month`。第一次啟動時 npx 需要下載套件 |
 | **Tableau CRM 客戶（本機模擬資料）** | 讀取本機 JSON 檔，模擬 Tableau 的資料 | `data/samples/tableau/`，用來示範跨來源融合；要接真正的 Tableau 見下方「練習 Tableau MCP」 |
+| **Tableau MCP 模擬伺服器（Superstore，官方回傳格式）** | 以 `node data/samples/tableau-mcp/server.mjs` 在本機啟動的 MCP server，tool 名稱、參數與回傳格式和官方 tableau-mcp 相同 | 不需要 Tableau 帳號就能練習：`query-datasource`（VizQL：維度、彙總、日期函數、篩選、排序）把一個資料來源拆成多個資料集，以及 `get-view-data` 的三種回傳格式。搭配範例報表「Tableau MCP 範例：拆解與融合」 |
 | **政府開放資料（本機 CSV / JSON 資料夾）** | 讀取本機資料夾，每個檔案就是一個資料集 | 把 [政府資料開放平臺](https://data.gov.tw/) 下載的 CSV 放進 `data/opendata/` |
 
-範例報表把 Toolbox 的訂單、產品和模擬 Tableau 的客戶在 DuckDB 中 JOIN，點選圖表或交叉分析篩選器會連動篩選。
+範例報表「銷售總覽」把 Toolbox 的訂單、產品和模擬 Tableau 的客戶在 DuckDB 中 JOIN，點選圖表或交叉分析篩選器會連動篩選；
+「Tableau MCP 範例：拆解與融合」示範用 `query-datasource` 把一個 Tableau 資料來源拆成多張表、和另一個資料來源（業績目標）JOIN 算達成率，以及讀取工作簿檢視。
 
 正式的資料來源（公司資料庫的 MCP Toolbox、Tableau Cloud / Server、其他 MCP server）由**系統管理員**在「設定 → 資料來源 → 新增資料來源」設定；一般員工只能使用，看不到連線網址與金鑰。
 
@@ -69,30 +76,33 @@ Windows 可雙擊 `restart.bat`，停止本專案的舊程序並重新啟動前�
 
 AI 只是輔助，所有融合都能手動完成：
 
-- **模型關聯**：「模型」頁用下拉選單把不同來源的欄位連起來；篩選會沿關聯傳遞。
+- **模型關聯**：「治理」頁用下拉選單把不同來源的欄位連起來；篩選會沿關聯傳遞。
 - **合併資料表**：報表「資料」窗格 →「合併」：選左右兩張表、JOIN 方式（內部 / 左外部 / 右外部 / 完整外部 / 上下附加）、對應鍵與輸出欄位，產生一張新的資料表（DuckDB VIEW），可預覽。
 - **欄位模式視覺效果**：「視覺效果」窗格選「欄位模式」：選資料表、類別（可依日/月/季/年分組）、值與彙總方式（加總 / 平均 / 計數 / 相異計數 / 最小 / 最大）、排序與前 N 筆，自動產生 SQL。
 - 進階使用者可切到「SQL 模式」直接寫 DuckDB SQL。
 
 ### 練習 Tableau MCP
 
+先用內建的「Tableau MCP 模擬伺服器」熟悉流程（不需帳號），再接真正的 Tableau：
 依 [docs/tableau-setup.md](docs/tableau-setup.md)：申請免費的 Tableau Developer 沙箱或 Tableau Cloud 試用 → 建立 PAT → 把密碼放進 `.env` → 在設定頁用「Tableau MCP（本機啟動）」範本連線。
 
 ### 接上你自己的資料
 
 - **Google MCP Toolbox**：用「Google MCP Toolbox（本機啟動）」範本指向你的 `tools.yaml`，或用 HTTP 範本連到 `http://127.0.0.1:5000/mcp`。
-- **模型**：在「模型」頁把不同來源的資料集用欄位連起來，並寫下指標定義（AI 會讀取）。
+- **資料模型**：在「治理」頁把不同來源的資料集用欄位連起來，並寫下指標定義（AI 會讀取）。
 
 ## 敏感資料與環境變數
 
-- 設定頁中的金鑰、PAT 會加密後存到 `data/settings.json`（**已列入 .gitignore**，金鑰環 `data/keys/` 也是）。
+- 設定頁中的金鑰、PAT 會加密後存到後台資料庫 `data/fusionbi.db`（**已列入 .gitignore**，金鑰環也在裡面）。
 - 更建議的做法：把密碼放在專案根目錄的 **`.env`**（已 ignore，範本見 `.env.example`），設定頁只填 **`${變數名稱}`**，例如 Tableau 的 `PAT_VALUE` 填 `${TABLEAU_PAT_VALUE}`。
-- AI 金鑰留空時會自動讀取 `ANTHROPIC_API_KEY`、`AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` / `AZURE_OPENAI_DEPLOYMENT`。
+- AI 金鑰留空時會自動讀取 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` / `AZURE_OPENAI_DEPLOYMENT`。
+- **OpenAI**：填 platform.openai.com 的 API 金鑰與模型（預設 `gpt-6.2-sol`；也可以選 `gpt-6.3-astra`、`gpt-6.1-terra`、`gpt-6-luna` 或自行輸入）。API 位址可改成相容 OpenAI 的內部閘道；組織 / 專案識別碼選填。環境變數 `OPENAI_API_KEY` / `OPENAI_MODEL` / `OPENAI_BASE_URL`。
+- **Azure AI Foundry**：端點貼 Foundry 資源網址（`https://{資源}.services.ai.azure.com`），選模型類型（GPT / DeepSeek / Llama 等走 OpenAI 相容，Claude 走 Anthropic）與部署名稱。驗證可用 API 金鑰，或 Microsoft Entra ID（服務主體，或在 Azure 上執行時用受控識別），環境變數 `AZURE_FOUNDRY_ENDPOINT` / `AZURE_FOUNDRY_API_KEY` / `AZURE_FOUNDRY_MODEL`、`AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET`。
 - MCP 參數中的 `{dataDir}` 代表 data 資料夾的絕對路徑。
 
 ## 發佈與常駐顯示
 
-報表本身就是一份 JSON 規格（`data/reports/{id}.json`），存檔後每次開啟都依規格固定產生。在報表功能區按「**發佈 / 常駐**」：
+報表本身就是一份 JSON 規格（存在後台資料庫；`data/reports/` 裡的是範例），存檔後每次開啟都依規格固定產生。在報表功能區按「**發佈 / 常駐**」：
 
 | 方式 | 網址 / 檔案 | 說明 |
 |---|---|---|
@@ -103,16 +113,21 @@ AI 只是輔助，所有融合都能手動完成：
 ## 運作方式
 
 ```
-建立 / 修改報表（只有這一步用 AI）
-  自然語言 → LLM（tool calling）→ 報表規格 → 驗證 → 試跑 → 錯誤回饋給 LLM 修正 → 存成 data/reports/{id}.json
+① MCP 取資料
+  資料來源（MCP server）→ 資料集（tool）＋參數 ＝ 一張資料表
+  目錄（欄位、範例）存在磁碟快取；取回的資料快取 5 分鐘；報表參數往下傳成 tool 參數
 
-開啟報表（不經過 AI，結果固定）
-  規格 ──► 依 datasets 平行呼叫各 MCP tool（有快取）
-       ──► 全部載入一個記憶體內 DuckDB：__raw_{name}（原始）與 {name}（篩選後）
-       ──► 套用篩選，沿關聯傳遞到「多」端
-       ──► SET enable_external_access = false
-       ──► 每個視覺效果執行自己的 SQL（跨來源 JOIN 在這裡）
+② DuckDB 融合計算（記憶體內，每次查詢建立、查完丟棄）
+  載入 __raw_{name}（原始）與 {name}（篩選後，篩選沿關聯傳遞到「多」端）
+  → 合併資料表 / 衍生表（JOIN、UNION）→ SET enable_external_access = false
+  → 每個視覺效果執行自己的 SELECT
+
+③ 報表：依規格固定產生，開啟時不經過 AI
+
+LLM（選用）：讀目錄與資料模型 → 產生 SQL、圖表類型、X / Y 與報表規格 → 系統驗證並試跑，錯誤回饋給 LLM 修正
 ```
+
+詳細流程圖、各層職責與設計取捨見 [docs/architecture.md](docs/architecture.md)。
 
 報表規格範例（節錄）：
 
@@ -150,13 +165,13 @@ FusionBI.sln
 │   │   ├── Mcp/                  MCP client（Streamable HTTP、舊版 HTTP+SSE、stdio）與連線池
 │   │   ├── Connectors/           Google Toolbox、Tableau、一般 MCP、範例資料
 │   │   ├── Fusion/               DuckDB 融合引擎
-│   │   ├── Llm/                  Azure OpenAI、Anthropic Claude（統一 tool calling）
-│   │   └── Persistence/          JSON 檔案儲存（原子寫入）、Data Protection 加密機密
+│   │   ├── Llm/                  OpenAI、Azure OpenAI、Foundry、Anthropic Claude（統一 tool calling）
+│   │   └── Persistence/          後台資料庫（SQLite / SQL Server）、Data Protection 加密機密
 │   └── FusionBI.Api/             ASP.NET Core Minimal API、ProblemDetails、健康檢查、提供前端
 ├── web/                          Vue 3 + TypeScript + Pinia + Vue Router + ECharts
 ├── tests/FusionBI.UnitTests/     xUnit
-├── data/                         模型、報表、範例資料（settings.json / keys / snapshots 不進版控）
-├── docs/                         架構圖、Tableau 練習手順
+├── data/                         範例報表、模型與資料；fusionbi.db（後台資料庫，不進版控）
+├── docs/                         架構說明與架構圖、IIS 部署、Entra ID、Tableau 練習手順
 ├── Dockerfile / docker-compose.yml
 └── .github/workflows/ci.yml
 ```
@@ -187,6 +202,8 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 
 - **IIS（Windows Server）**：`bash publish-iis.sh`（Mac）或 `.\publish-iis.ps1`（Windows）產生 `publish/FusionBI-iis.zip`，完整步驟見 [docs/iis-deploy.md](docs/iis-deploy.md)。
 - **Docker**：`docker compose up -d --build`，開 http://localhost:8080 。資料保存在 `fusionbi-data` volume。
+
+後台資料預設存在資料夾中的**本機 SQLite**（`fusionbi.db`），也可以在「設定 → 資料庫」改成**遠端 SQL Server**；舊版存成 JSON 檔的資料，第一次啟動會自動匯入（說明見 [docs/architecture.md](docs/architecture.md#改用-sqlite--sql-server)）。
 
 資料位置：本機開發用專案的 `data/`；正式環境（IIS）預設是**站台資料夾裡的 `App_Data`**（`appsettings.Production.json`，IIS 預設禁止從網址存取）。部署包不含 `App_Data`，覆蓋更新不會動到報表、設定與帳號；第一次啟動時資料夾若是空的，會自動放入範例資料。
 

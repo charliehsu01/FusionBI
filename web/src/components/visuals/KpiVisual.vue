@@ -26,7 +26,7 @@ const items = computed(() => {
 <style scoped>
 .kpi { flex: 1; display: flex; align-items: center; justify-content: center; gap: 24px; }
 .item { text-align: center; }
-.value { font-size: 34px; font-weight: 600; color: #252423; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; line-height: 1.1; }
+.value { font-size: 34px; font-weight: 600; color: var(--rt-accent, #252423); font-variant-numeric: tabular-nums; letter-spacing: -0.5px; line-height: 1.1; }
 .value.secondary { font-size: 22px; }
-.label { font-size: 12px; color: var(--fg-2); margin-top: 2px; }
+.label { font-size: 12px; color: var(--rt-text-2, var(--fg-2)); margin-top: 2px; }
 </style>

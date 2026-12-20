@@ -107,7 +107,7 @@ powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1 -Deploy "D:\FusionBI"
 部署包裡沒有 `App_Data`，覆蓋時不會動到資料。
 
 > ⚠️ 資料和程式在同一個資料夾：**不要整個刪掉站台資料夾重裝**；用 Web Deploy 時不要勾「刪除目的地的其他檔案」。
-> 備份：定期複製 `D:\FusionBI\App_Data`（含 `keys`，少了它已儲存的金鑰會無法解密）。
+> 備份：定期複製 `D:\FusionBI\App_Data`，重點是 `fusionbi.db`（後台資料庫，含加密金鑰環）。複製前先停掉應用程式集區，或連同 `fusionbi.db-wal` 一起複製。
 
 ### 搬到另一台主機（資料要保留）
 
@@ -115,18 +115,20 @@ powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1 -Deploy "D:\FusionBI"
 
 | 內容 | 說明 | 一定要帶 |
 |---|---|---|
-| `settings.json` | 資料來源連線、AI 設定、Entra ID 設定（金鑰已加密） | ✅ |
-| `keys\` | 解密上面那些金鑰、登入 cookie 用的金鑰環 | ✅ 少了它金鑰全部要重填，所有人也要重新登入 |
-| `users.json` | 帳號（密碼是雜湊，不是明碼） | ✅ |
-| `reports\`、`model.json` | 報表與資料模型（欄位說明、關聯） | ✅ |
-| `opendata\`、`samples\`、`snapshots\` | 本機檔案資料、範例、發佈的快照 | 有用到就帶 |
+| `fusionbi.db`（和 `-wal`、`-shm`） | 後台資料庫：資料來源連線、AI 設定（金鑰已加密）、帳號、報表、資料模型、快照、加密金鑰環 | ✅ |
+| `database.json` | 改用 SQL Server 時才有：連線設定 | 有就帶 |
+| `opendata\`、`samples\` | 本機檔案資料、範例 | 有用到就帶 |
 | `cache\` | MCP 目錄快取 | 不用，會自動重建 |
 
 步驟：舊主機停掉應用程式集區 → 複製整個 `App_Data`（和站台資料夾裡的 `.env`，如果有用）→ 新主機照上面步驟部署好程式 → 把 `App_Data` 放進新站台資料夾、設定權限（`icacls` 那一步）→ 啟動。
 
+> 改用 **SQL Server** 的話：報表、帳號、設定與金鑰環都在資料庫裡，新主機只要帶 `App_Data\database.json`（或設定環境變數 `FUSIONBI_DB_PROVIDER=sqlServer`、`FUSIONBI_DB_CONNECTION`），指到同一個資料庫即可。
+>
+> **從舊版升級**：舊版把資料存成 `App_Data` 裡的 JSON 檔（`settings.json`、`users.json`、`keys\`、`reports\`…）。新版第一次啟動時會自動匯入 `fusionbi.db`，原本的檔案保留當備份，不用手動處理。
+>
 > 金鑰環沒有綁定機器，所以直接複製就能在新主機解密。也因此 `App_Data` 要當機密資料保管，不要放進 git 或公開分享。
 >
-> 本機開發（`bash restart.sh`）用的是專案裡的 `data\` 資料夾，內容一樣。其中 `settings.json`、`users.json`、`keys\` 不在 git 裡，換電腦 clone 之後要另外複製這三個。
+> 本機開發（`bash restart.sh`）用的是專案裡的 `data\` 資料夾，內容一樣。`fusionbi.db` 不在 git 裡，換電腦 clone 之後要另外複製它。
 
 ## 七、疑難排解
 
@@ -137,7 +139,10 @@ powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1 -Deploy "D:\FusionBI"
 | 存檔、刪除報表回 405 | WebDAV 攔截 PUT / DELETE；部署包的 `web.config` 已移除 WebDAV，若被改過請加回 `<remove name="WebDAVModule" />` |
 | stdio MCP 連不上（找不到 npx） | 伺服器沒裝 Node.js，或裝完沒有重啟 IIS（PATH 沒更新），或應用程式集區沒有「載入使用者設定檔」 |
 | HTTP 類型的 MCP 連不上，錯誤是 HTTP 405 / 404 | 對方可能是只支援舊版 SSE 的 MCP server：連線方式改選「SSE（舊版 HTTP+SSE）」，網址通常結尾是 `/sse`（選 HTTP 時系統也會自動改用 SSE 重試一次） |
-| 登入後馬上被登出 | 多台伺服器負載平衡時，資料資料夾（含 `keys`）必須共用：把 `Storage:DataDirectory` 指到共用位置 |
+| 登入後馬上被登出 | 多台伺服器負載平衡時，資料資料夾（含 `keys`）必須共用：把 `Storage:DataDirectory` 指到共用位置，或改用 SQL Server（設定 → 資料庫） |
+| 啟動失敗，log 寫「無法使用後台資料庫」 | 資料庫連不上或帳號權限不足（第一次要能建立資料表）。修正連線，或刪除 `App_Data\database.json` 改回預設的本機 SQLite |
+| 上傳 CSV / Excel 失敗，HTTP 404.13 | 檔案超過 IIS 的請求大小上限。部署包的 `web.config` 是 200 MB（`requestLimits maxAllowedContentLength`）；如果在「設定 → 一般」把單檔上限調到更大，這裡也要一起調大 |
+| 上傳的自訂資料集在哪裡 | 說明與權限在後台資料庫，資料本身壓縮存在 `App_Data\uploads\`。備份時連同這個資料夾一起備份；多台伺服器時這個資料夾也要共用 |
 | 掛在虛擬目錄時畫面空白 | 確認是用「新增應用程式」（不是「新增虛擬目錄」），而且應用程式集區是 `FusionBI` |
 
 ## 其他部署方式

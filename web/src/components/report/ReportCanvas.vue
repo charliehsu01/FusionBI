@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, provide, ref } from 'vue'
 import VisualHost from '@/components/visuals/VisualHost.vue'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
 import { useReportStore } from '@/stores/report'
-import type { Scalar, WidgetSpec } from '@/api/types'
+import type { PointEvent, Scalar, WidgetSpec } from '@/api/types'
+import { THEME_KEY, themeVars } from '@/utils/theme'
 
 const report = useReportStore()
+
+// 報表主題：CSS 變數放在畫面最外層（含放大檢視），圖表透過 inject 取得配色
+const theme = computed(() => report.spec?.theme ?? undefined)
+provide(THEME_KEY, theme)
+const themeStyle = computed(() => themeVars(theme.value))
 const focused = ref<WidgetSpec>()
 const editable = computed(() => report.mode === 'edit')
 
@@ -74,6 +80,36 @@ function startMove(e: PointerEvent, w: WidgetSpec) {
   }, () => { moving.value = undefined })
 }
 
+// ── 問 Copilot：整張圖、資料點，或反白的文字 ──
+function ask(w: WidgetSpec, p?: PointEvent) {
+  report.askCopilot({
+    visualIds: [w.id],
+    point: p ? { visualId: w.id, category: p.category, series: p.series, value: p.value } : undefined,
+  })
+}
+
+/** 反白文字後出現的「問 Copilot」按鈕 */
+const selection = ref<{ text: string; visualId?: string; x: number; y: number }>()
+function onMouseUp() {
+  // 等瀏覽器完成選取
+  setTimeout(() => {
+    const sel = window.getSelection()
+    const text = sel?.toString().replace(/\s+/g, ' ').trim() ?? ''
+    if (!sel || !text || text.length > 500 || !sel.rangeCount) { selection.value = undefined; return }
+    const node = sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement
+    if (!node?.closest('.canvas')) { selection.value = undefined; return }
+    const rect = sel.getRangeAt(0).getBoundingClientRect()
+    selection.value = { text, visualId: node.closest<HTMLElement>('[data-widget-id]')?.dataset.widgetId, x: rect.right, y: rect.bottom }
+  })
+}
+function askSelection() {
+  const s = selection.value
+  if (!s) return
+  report.askCopilot({ visualIds: s.visualId ? [s.visualId] : [], text: s.text })
+  selection.value = undefined
+  window.getSelection()?.removeAllRanges()
+}
+
 function select(w: WidgetSpec) {
   if (!editable.value) return
   report.selectedId = w.id
@@ -82,7 +118,11 @@ function select(w: WidgetSpec) {
 </script>
 
 <template>
-  <div class="canvas" @mousedown.self="report.selectedId = undefined">
+  <div class="canvas" :class="{ themed: !!theme }" :style="themeStyle" @mousedown.self="report.selectedId = undefined" @mouseup="onMouseUp" @scroll="selection = undefined">
+    <Teleport to="body">
+      <button v-if="selection" class="ask-selection" :style="{ left: selection.x + 'px', top: selection.y + 6 + 'px' }"
+              @mousedown.prevent @click="askSelection"><Icon name="sparkle" :size="13" /> 問 Copilot</button>
+    </Teleport>
     <div class="page" @mousedown.self="report.selectedId = undefined">
       <ErrorHint v-if="report.runError" :error="report.runError" />
       <ErrorHint v-for="d in report.result?.datasets.filter(d => d.error) ?? []" :key="d.name"
@@ -111,6 +151,8 @@ function select(w: WidgetSpec) {
             @remove="report.removeWidget(w.id)"
             @duplicate="report.duplicateWidget(w.id)"
             @focus="focused = w"
+            :askable="!report.snapshot"
+            @ask="p => ask(w, p)"
           />
           <template v-if="editable">
             <div class="rh rh-x" title="拖拉調整寬度" @pointerdown="startResize($event, w, 'x')" />
@@ -141,10 +183,11 @@ function select(w: WidgetSpec) {
     </div>
 
     <Teleport to="body">
-      <div v-if="focused" class="focus-overlay" @mousedown.self="focused = undefined">
+      <div v-if="focused" class="focus-overlay" :style="themeStyle" @mousedown.self="focused = undefined">
         <div class="focus-box">
           <button class="btn back" @click="focused = undefined"><Icon name="left" /> 返回報表</button>
           <VisualHost :widget="focused" :result="report.results[focused.id]" :loading="report.running" class="focus-visual"
+                      :askable="!report.snapshot" @ask="p => { ask(focused!, p); focused = undefined }"
                       @pick="v => pick(focused!, v)" />
         </div>
       </div>
@@ -154,7 +197,7 @@ function select(w: WidgetSpec) {
 
 <style scoped>
 .canvas { flex: 1; overflow: auto; background: #EAEAEA; padding: 20px; min-width: 0; }
-.page { background: #fff; min-height: calc(100% - 4px); max-width: 1400px; margin: 0 auto; padding: 14px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+.page { background: var(--rt-bg, #fff); color: var(--rt-text, inherit); min-height: calc(100% - 4px); max-width: 1400px; margin: 0 auto; padding: 14px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 70px; gap: 12px; }
 @media (max-width: 1100px) { .grid > * { grid-column: span 12 !important; } }
 .cell { position: relative; min-width: 0; min-height: 0; display: flex; }
@@ -183,7 +226,11 @@ function select(w: WidgetSpec) {
 .empty p { font-size: 13px; line-height: 1.6; }
 .row { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
 .focus-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 90; display: flex; padding: 32px; }
-.focus-box { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.focus-box { background: var(--rt-bg, #fff); flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .back { align-self: flex-start; }
 .focus-visual { flex: 1; }
+</style>
+<style>
+.ask-selection { position: fixed; z-index: 200; display: flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid #C8B6E2; background: #fff; color: #5C2E91; font: inherit; font-size: 12px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.15); border-radius: 3px; }
+.ask-selection:hover { background: #F7F4FB; }
 </style>

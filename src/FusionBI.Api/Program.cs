@@ -21,6 +21,8 @@ builder.Services
 
 builder.Services.ConfigureHttpJsonOptions(o => FusionJson.Configure(o.SerializerOptions));
 builder.Services.AddProblemDetails();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<FusionBI.Application.Uploads.IUserContext, FusionBI.Api.Infrastructure.HttpUserContext>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddHealthChecks().AddCheck<StorageHealthCheck>("storage");
 
@@ -57,6 +59,25 @@ SpaHost.SeedDataDirectory(app.Environment.ContentRootPath,
     app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FusionBI.Infrastructure.Persistence.StorageOptions>>().Value.DataDirectory,
     app.Logger);
 
+// 後台資料庫（SQLite / SQL Server）：建立資料表；資料庫還是空的就把資料夾裡的資料（範例、舊版的 JSON）匯入
+{
+    var storage = app.Services.GetRequiredService<FusionBI.Infrastructure.Persistence.IDocumentStorage>();
+    var db = app.Services.GetRequiredService<FusionBI.Infrastructure.Persistence.DatabaseConfig>();
+    try
+    {
+        await FusionBI.Infrastructure.Persistence.DatabaseInitializer.InitializeAsync(storage,
+            app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FusionBI.Infrastructure.Persistence.StorageOptions>>().Value.DataDirectory,
+            app.Logger);
+        app.Logger.LogInformation("後台資料：{Provider}（設定來源：{Source}）", db.Provider, db.Source);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogCritical(ex, "無法使用後台資料庫 {Provider}（{Connection}）。請檢查連線，或刪除資料夾中的 database.json 改回預設的本機 SQLite。",
+            db.Provider, FusionBI.Infrastructure.Persistence.DatabaseConfigLoader.Mask(db));
+        throw;
+    }
+}
+
 // 第一次啟動：建立預設管理員（帳密可在 .env 用 FUSIONBI_ADMIN_USERNAME / FUSIONBI_ADMIN_PASSWORD 覆寫）。
 // Demo 模式關閉時，第一次登入會強制修改密碼。
 {
@@ -88,6 +109,7 @@ api.MapSystemEndpoints();
 api.MapSettingsEndpoints();
 api.MapSourceEndpoints();
 api.MapCatalogEndpoints();
+api.MapUploadEndpoints();
 api.MapReportEndpoints();
 api.MapAiEndpoints();
 

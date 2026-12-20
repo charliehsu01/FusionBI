@@ -10,12 +10,21 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "codemirror": "^6.0.2",
     "echarts": "^6.1.0",
+    "js-yaml": "^4.3.3",
     "pinia": "^4.1.0",
+    "read-excel-file": "^9.3.29",
     "vue": "^3.5.47",
-    "vue-router": "^5.7.1"
+    "vue-router": "^5.7.1",
+    "write-excel-file": "^4.1.18"
   },
   "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.1",
     "typescript": "^6.0.3",

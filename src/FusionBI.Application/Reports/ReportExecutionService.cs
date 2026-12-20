@@ -15,7 +15,11 @@ public sealed record RunOptions(
 
 public sealed record DatasetRunInfo(string Name, string Source, string Tool, int RowCount, bool FromCache, long ElapsedMs, string? Error);
 
-public sealed record VisualResult(string Id, IReadOnlyList<ColumnInfo> Columns, IReadOnlyList<JsonObject> Rows, bool Truncated, string? Error);
+public sealed record VisualResult(string Id, IReadOnlyList<ColumnInfo> Columns, IReadOnlyList<JsonObject> Rows, bool Truncated, string? Error)
+{
+    /// <summary>HTML 區塊：套上資料後的完整 iframe 文件（沙箱中顯示）。</summary>
+    public string? Html { get; init; }
+}
 
 public sealed record RunResult(
     DateTimeOffset RanAt,
@@ -60,6 +64,8 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
         var preErrors = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var w in widgets)
         {
+            // 文字區塊、沒有 SQL 的 HTML 區塊（純文字說明）不必查詢
+            if (w.Type == WidgetType.Text || (w.Type == WidgetType.Html && string.IsNullOrWhiteSpace(w.Sql))) continue;
             var sql = w.Type == WidgetType.Slicer && string.IsNullOrWhiteSpace(w.Sql) ? SlicerSql(w) : w.Sql;
             if (sql is null) { preErrors[w.Id] = "slicer 需要 field（dataset.field）。"; continue; }
             var sqlParams = ParameterResolver.SqlParameters(sql, parameters, out var missing);
@@ -76,7 +82,9 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
         var byId = fusion.Results.ToDictionary(r => r.Id, StringComparer.Ordinal);
         var visuals = widgets.Select(w =>
             preErrors.TryGetValue(w.Id, out var err) ? new VisualResult(w.Id, [], [], false, err)
-            : byId.TryGetValue(w.Id, out var r) ? new VisualResult(w.Id, r.Columns, r.Rows, r.Truncated, r.Error)
+            : byId.TryGetValue(w.Id, out var r) ? WithHtml(w, new VisualResult(w.Id, r.Columns, r.Rows, r.Truncated, r.Error ?? RoleError(w, r.Columns)), spec.Theme)
+            : w.Type == WidgetType.Html && string.IsNullOrWhiteSpace(w.Sql) ? WithHtml(w, new VisualResult(w.Id, [], [], false, null), spec.Theme)
+            : w.Type == WidgetType.Text ? new VisualResult(w.Id, [], [], false, null)
             : new VisualResult(w.Id, [], [], false, "未執行")).ToList();
 
         return new RunResult(
@@ -108,6 +116,15 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
             usedViews.Select(v => new FusionView(v.Name, v.Sql)).ToList()), ct);
         return (fusion.Results[0], infos);
     }
+
+    /// <summary>內建組件：roles 指到的欄位必須在查詢結果裡（AI 產生時會把這個錯誤回饋給它修正）。</summary>
+    private static string? RoleError(WidgetSpec w, IReadOnlyList<ColumnInfo> columns) =>
+        VisualComponents.Find(w.Type) is { } c && columns.Count > 0 ? VisualComponents.MissingColumns(c, w, columns.Select(x => x.Name)) : null;
+
+    /// <summary>HTML 區塊：把範本套上查詢結果。</summary>
+    private static VisualResult WithHtml(WidgetSpec w, VisualResult r, ReportTheme? theme) =>
+        w.Type != WidgetType.Html || r.Error is not null ? r
+            : r with { Html = HtmlTemplate.Document(HtmlTemplate.Render(w.Html ?? "", r.Rows).Html, theme) };
 
     /// <summary>
     /// 找出 SQL 引用到的資料集（會展開引用到的衍生表）。比對的是名稱是否以完整識別字出現，

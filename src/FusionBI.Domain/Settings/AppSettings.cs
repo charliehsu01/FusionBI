@@ -79,6 +79,12 @@ public sealed class GeneralSettings
     /// 正式上線請關閉。
     /// </summary>
     public bool DemoMode { get; set; } = true;
+
+    /// <summary>自訂資料集：單一上傳檔案的大小上限（MB）。</summary>
+    public int UploadMaxFileMb { get; set; } = 50;
+
+    /// <summary>自訂資料集：每位使用者上傳檔案的總空間（MB）；管理員不受限。</summary>
+    public int UploadQuotaMbPerUser { get; set; } = 500;
 }
 
 public sealed class LlmSettings
@@ -86,12 +92,51 @@ public sealed class LlmSettings
     public LlmProvider Provider { get; set; } = LlmProvider.None;
     public AzureOpenAiSettings AzureOpenAi { get; set; } = new();
     public AnthropicSettings Anthropic { get; set; } = new();
+    public AzureFoundrySettings AzureFoundry { get; set; } = new();
+    public OpenAiSettings OpenAi { get; set; } = new();
     /// <summary>選填；推理模型（o 系列、gpt-5）不接受 temperature，留空即不送。</summary>
     public double? Temperature { get; set; }
     public int MaxOutputTokens { get; set; } = 8192;
 }
 
-public enum LlmProvider { None, AzureOpenAi, Anthropic }
+public enum LlmProvider { None, AzureOpenAi, Anthropic, AzureFoundry, OpenAi }
+
+/// <summary>Foundry 上的模型用哪一種 API：OpenAI 系列與 DeepSeek、Grok、Llama 等走 OpenAI v1；Claude 走 Anthropic Messages。</summary>
+public enum FoundryProtocol { OpenAiV1, AnthropicMessages }
+
+public enum AzureAuthMode
+{
+    /// <summary>API 金鑰。</summary>
+    ApiKey,
+    /// <summary>Microsoft Entra ID：服務主體（租用戶 / 用戶端識別碼 + 密碼），或在 Azure 上執行時使用受控識別。</summary>
+    EntraId,
+}
+
+/// <summary>
+/// Microsoft Foundry（Azure AI Foundry）上部署的模型。
+/// 端點填資源網址即可（https://{name}.services.ai.azure.com），系統依協定接上 /openai/v1 或 /anthropic。
+/// </summary>
+public sealed class AzureFoundrySettings
+{
+    public string Endpoint { get; set; } = "";
+    public FoundryProtocol Protocol { get; set; } = FoundryProtocol.OpenAiV1;
+    /// <summary>部署名稱（Foundry 上建立部署時取的名字）。</summary>
+    public string Model { get; set; } = "";
+    public AzureAuthMode AuthMode { get; set; } = AzureAuthMode.ApiKey;
+    public string? ApiKey { get; set; }
+    /// <summary>Entra ID：服務主體的租用戶識別碼；留空且在 Azure 上執行時改用受控識別。</summary>
+    public string? TenantId { get; set; }
+    public string? ClientId { get; set; }
+    public string? ClientSecret { get; set; }
+    /// <summary>Entra ID 權杖範圍；留空使用 https://ai.azure.com/.default。</summary>
+    public string? TokenScope { get; set; }
+
+    public string EffectiveTokenScope => string.IsNullOrWhiteSpace(TokenScope) ? "https://ai.azure.com/.default" : TokenScope!;
+
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(Endpoint) && !string.IsNullOrWhiteSpace(Model) &&
+        (AuthMode == AzureAuthMode.EntraId || !string.IsNullOrWhiteSpace(ApiKey));
+}
 
 public sealed class AzureOpenAiSettings
 {
@@ -101,6 +146,26 @@ public sealed class AzureOpenAiSettings
     public string ApiVersion { get; set; } = "2024-10-21";
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Endpoint) && !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(Deployment);
+}
+
+/// <summary>
+/// OpenAI 官方 API（platform.openai.com 的 API 金鑰）。
+/// BaseUrl 也可以改成其他相容 OpenAI Chat Completions 的服務（例如公司內部的 API 閘道）。
+/// </summary>
+public sealed class OpenAiSettings
+{
+    public const string DefaultBaseUrl = "https://api.openai.com/v1";
+    public const string DefaultModel = "gpt-6.2-sol";
+
+    public string? ApiKey { get; set; }
+    public string Model { get; set; } = DefaultModel;
+    public string BaseUrl { get; set; } = DefaultBaseUrl;
+    /// <summary>選填：OpenAI 組織識別碼（org-…），帳號屬於多個組織時用來指定計費對象。</summary>
+    public string? Organization { get; set; }
+    /// <summary>選填：OpenAI 專案識別碼（proj_…）。</summary>
+    public string? Project { get; set; }
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(Model);
 }
 
 public sealed class AnthropicSettings

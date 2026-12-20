@@ -10,6 +10,9 @@ public static partial class SpecValidator
     [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,63}$")]
     public static partial Regex Slug();
 
+    [GeneratedRegex("^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")]
+    public static partial Regex Color();
+
     /// <param name="knownSources">已設定的資料來源 id；null 表示不檢查。</param>
     /// <param name="forExecution">
     /// true：只檢查執行必要的部分（編輯中的草稿可以先跑，x / y 未設定的視覺效果由前端自動選欄位）。
@@ -28,6 +31,8 @@ public static partial class SpecValidator
             if (!Identifier().IsMatch(p.Name)) errors.Add($"參數名稱「{p.Name}」不合法。");
             else if (!paramNames.Add(p.Name)) errors.Add($"參數「{p.Name}」重複。");
         }
+
+        if (spec.Theme is { } theme) ValidateTheme(theme, errors);
 
         if (spec.Datasets.Count == 0) errors.Add("至少需要一個 dataset。");
         var datasets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -71,12 +76,44 @@ public static partial class SpecValidator
         var label = $"視覺效果「{(string.IsNullOrWhiteSpace(w.Title) ? w.Id : w.Title)}」";
         if (string.IsNullOrWhiteSpace(w.Id) || !ids.Add(w.Id)) errors.Add($"{label} 的 id 空白或重複。");
 
-        if (w.Type == WidgetType.Slicer)
+        if (w.SlicerStyle is { } ss)
+        {
+            if (ss.Layout is not null && !SlicerStyle.Layouts.Contains(ss.Layout)) errors.Add($"{label} 的排列方式只能是 {string.Join("、", SlicerStyle.Layouts)}。");
+            if (ss.Sort is not null && !SlicerStyle.Sorts.Contains(ss.Sort)) errors.Add($"{label} 的排序只能是 {string.Join("、", SlicerStyle.Sorts)}。");
+        }
+
+        if (w.Type == WidgetType.Text)
+        {
+            if ((w.Text?.Length ?? 0) > 5000) errors.Add($"{label}（文字）內容不能超過 5000 字。");
+            if (w.TextStyle is { } ts)
+            {
+                if (ts.Size is < TextStyle.MinSize or > TextStyle.MaxSize) errors.Add($"{label} 的字級需介於 {TextStyle.MinSize}–{TextStyle.MaxSize}。");
+                if (ts.Align is not (null or "left" or "center" or "right")) errors.Add($"{label} 的對齊方式只能是 left、center、right。");
+                if (ts.VAlign is not (null or "top" or "middle" or "bottom")) errors.Add($"{label} 的垂直對齊只能是 top、middle、bottom。");
+                if (ts.Color is not null && !ReportTheme.IsColor(ts.Color)) errors.Add($"{label} 的文字顏色「{ts.Color}」不是有效的顏色（請用 #RRGGBB）。");
+                if (ts.Background is not (null or "card" or "accent") && !ReportTheme.IsColor(ts.Background))
+                    errors.Add($"{label} 的背景「{ts.Background}」無效（可用 card、accent 或 #RRGGBB）。");
+            }
+        }
+        else if (w.Type == WidgetType.Html)
+        {
+            if (string.IsNullOrWhiteSpace(w.Html)) errors.Add($"{label}（HTML 區塊）缺少 html 範本。");
+            if (!string.IsNullOrWhiteSpace(w.Sql) && !SqlGuard.IsSingleSelect(w.Sql))
+                errors.Add($"{label} 的 SQL 只能是單一 SELECT / WITH 查詢。");
+        }
+        else if (w.Type == WidgetType.Slicer)
         {
             if (!ValidateFieldRef(w.Field, label, datasets, errors) && string.IsNullOrWhiteSpace(w.Field))
                 errors.Add($"{label}（slicer）需要 field，例如 \"customers.region\"。");
             if (!string.IsNullOrWhiteSpace(w.Sql) && !SqlGuard.IsSingleSelect(w.Sql))
                 errors.Add($"{label} 的 SQL 只能是單一 SELECT / WITH 查詢。");
+        }
+        else if (VisualComponents.Find(w.Type) is { } component)
+        {
+            if (string.IsNullOrWhiteSpace(w.Sql)) errors.Add($"{label} 缺少 SQL。");
+            else if (!SqlGuard.IsSingleSelect(w.Sql)) errors.Add($"{label} 的 SQL 只能是單一 SELECT / WITH 查詢。");
+            VisualComponents.Validate(component, w, label, errors, forExecution);
+            if (!string.IsNullOrWhiteSpace(w.Field)) ValidateFieldRef(w.Field, label, datasets, errors);
         }
         else
         {
@@ -110,6 +147,24 @@ public static partial class SpecValidator
             return false;
         }
         return true;
+    }
+
+    private static void ValidateTheme(ReportTheme theme, List<string> errors)
+    {
+        void Check(string? value, string label)
+        {
+            if (value is not null && !ReportTheme.IsColor(value)) errors.Add($"主題的{label}「{value}」不是有效的顏色（請用 #RRGGBB）。");
+        }
+        Check(theme.Background, "背景色");
+        Check(theme.Card, "卡片顏色");
+        Check(theme.Text, "文字顏色");
+        Check(theme.Accent, "強調色");
+        if (theme.Palette is { } palette)
+        {
+            if (palette.Count > 12) errors.Add("主題配色最多 12 色。");
+            foreach (var c in palette) Check(c, "配色");
+        }
+        if (theme.Radius is < 0 or > 24) errors.Add("主題圓角需介於 0–24。");
     }
 }
 

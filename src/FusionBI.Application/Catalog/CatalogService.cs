@@ -21,6 +21,7 @@ public sealed class CatalogService(
     IModelStore modelStore,
     IConnectorRegistry connectors,
     ICatalogCacheStore cacheStore,
+    Uploads.UploadService uploads,
     ILogger<CatalogService> logger)
 {
     private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(30);
@@ -42,6 +43,13 @@ public sealed class CatalogService(
         {
             Datasets = s.Datasets.Where(d => model.Find(s.SourceId, d.Key)?.Hidden != true).Select(d => Annotate(d, model)).ToList(),
         }).ToList();
+
+        // 自訂資料集（上傳的 CSV / Excel）：依目前使用者的權限列出，不快取
+        var mine = await uploads.CatalogAsync(ct);
+        visible.Add(mine with
+        {
+            Datasets = mine.Datasets.Where(d => model.Find(mine.SourceId, d.Key)?.Hidden != true).Select(d => Annotate(d, model)).ToList(),
+        });
 
         return new Abstractions.Catalog(visible, model.Relationships, model.Notes);
     }

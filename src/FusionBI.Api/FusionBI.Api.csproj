@@ -8,7 +8,7 @@
   -->
   <ItemGroup>
     <None Include="..\..\data\**\*"
-          Exclude="..\..\data\settings.json;..\..\data\users.json;..\..\data\keys\**;..\..\data\snapshots\**;..\..\data\**\*.tmp"
+          Exclude="..\..\data\settings.json;..\..\data\users.json;..\..\data\keys\**;..\..\data\snapshots\**;..\..\data\cache\**;..\..\data\database.json;..\..\data\*.db;..\..\data\*.db-*;..\..\data\**\*.tmp"
           LinkBase="seed-data"
           CopyToOutputDirectory="Never"
           CopyToPublishDirectory="PreserveNewest" />

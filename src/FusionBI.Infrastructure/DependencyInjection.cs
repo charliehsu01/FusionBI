@@ -24,25 +24,36 @@ public static class DependencyInjection
                 Directory.CreateDirectory(o.DataDirectory);
             });
 
-        // 機密加密金鑰存在 data/keys（正式環境建議改用 Azure Key Vault / 憑證保護）
         var dataDir = Path.GetFullPath(Path.Combine(env.ContentRootPath,
             configuration.GetSection(StorageOptions.Section)["DataDirectory"] ?? "data"));
-        services.AddDataProtection()
-            .SetApplicationName("FusionBI")
-            .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "keys")));
+
+        // 後台資料存在哪裡：本機 SQLite（預設，資料夾中的 fusionbi.db）或 SQL Server（設定見 database.json / 環境變數）
+        var db = DatabaseConfigLoader.Load(configuration, dataDir);
+        IDocumentStorage storage = new SqlDocumentStorage(db);
+        services.AddSingleton(db);
+        services.AddSingleton(storage);
+
+        // 機密加密金鑰存在資料庫（多台伺服器共用同一個 SQL Server 時，加密的金鑰與登入 cookie 都能互通）
+        services.AddDataProtection().SetApplicationName("FusionBI");
+        services.Configure<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>(o => o.XmlRepository = new DocumentXmlRepository(storage));
 
         services.AddHttpClient("mcp");
+        // MCP tool 回傳下載連結（例如 Tableau MCP 的 S3 預先簽署網址）時用來下載資料檔：不帶 cookie（.NET 不會從 https 轉址到 http）
+        services.AddHttpClient(McpResultReader.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(3))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, AllowAutoRedirect = true, MaxAutomaticRedirections = 3 });
+        services.AddSingleton<McpResultReader>();
         services.AddHttpClient("llm", c => c.Timeout = TimeSpan.FromMinutes(5));
         services.AddHttpClient("entra", c => c.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<Auth.EntraIdClient>();
 
         // 持久化
-        services.AddSingleton<ISettingsStore, FileSettingsStore>();
-        services.AddSingleton<IModelStore, FileModelStore>();
+        services.AddSingleton<ISettingsStore, SettingsStore>();
+        services.AddSingleton<IModelStore, ModelStore>();
         services.AddSingleton<ICatalogCacheStore, FileCatalogCacheStore>();
-        services.AddSingleton<IReportRepository, FileReportRepository>();
-        services.AddSingleton<Application.Reports.ISnapshotStore, FileSnapshotStore>();
-        services.AddSingleton<Application.Users.IUserStore, FileUserStore>();
+        services.AddSingleton<IReportRepository, ReportRepository>();
+        services.AddSingleton<Application.Reports.ISnapshotStore, SnapshotStore>();
+        services.AddSingleton<Application.Users.IUserStore, UserStore>();
+        services.AddSingleton<Application.Uploads.IUploadStore, UploadStore>();
 
         // MCP 與資料來源 connectors（新增類型：實作 IDataSourceConnector 並在此註冊）
         services.AddSingleton<McpClientPool>();
@@ -55,6 +66,7 @@ public static class DependencyInjection
         // 融合引擎與 LLM
         services.AddSingleton<IFusionEngine, DuckDbFusionEngine>();
         services.AddSingleton<ILlmClientFactory, LlmClientFactory>();
+        services.AddSingleton<AzureTokenProvider>();
 
         return services;
     }

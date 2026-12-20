@@ -10,15 +10,24 @@ namespace FusionBI.Infrastructure.Connectors;
 
 /// <summary>
 /// Tableau MCP（github.com/tableau/tableau-mcp）：
-///   - 目錄：list-datasources → 每個已發佈資料來源用 get-datasource-metadata 取欄位
-///   - 取資料：query-datasource（VizQL Data Service），結果 { data: [...] }
-/// 也可以在報表中直接呼叫其他回傳表格的 tool（例如 get-view-data 回傳 CSV）。
+///   - 已發佈資料來源：list-datasources → get-datasource-metadata 取欄位；取資料用 query-datasource（VizQL Data Service），
+///     同一個資料來源可以用不同的欄位 / 彙總 / 篩選拆成多個資料集（前端的「Tableau 查詢建構器」）。
+///   - 工作簿檢視：list-views（+ list-workbooks 取名稱）→ 每張工作表是一個資料集，用 get-view-data 取它背後的資料（CSV）。
+///     需要 Tableau MCP 開放這兩個 tool（INCLUDE_TOOLS）。
 /// </summary>
-public sealed class TableauConnector(McpClientPool pool, ILogger<TableauConnector> logger) : IDataSourceConnector
+public sealed class TableauConnector(McpClientPool pool, McpResultReader reader, ILogger<TableauConnector> logger) : IDataSourceConnector
 {
     public const string QueryTool = "query-datasource";
     public const string ListTool = "list-datasources";
     public const string MetadataTool = "get-datasource-metadata";
+    public const string ViewDataTool = "get-view-data";
+    public const string ListViewsTool = "list-views";
+    public const string ListWorkbooksTool = "list-workbooks";
+    public const string DatasourceGroup = "已發佈資料來源";
+    public const string ViewGroup = "工作簿檢視";
+
+    /// <summary>每次描述目錄最多讀取幾個工作表的資料（推斷欄位）。</summary>
+    private const int MaxViews = 40;
 
     /// <summary>每次描述目錄最多讀取幾個資料來源的欄位（避免大型站台一次打太多 API）。</summary>
     private const int MaxDatasources = 40;
@@ -43,7 +52,8 @@ public sealed class TableauConnector(McpClientPool pool, ILogger<TableauConnecto
     public async Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct)
     {
         var result = await pool.UseAsync(connection, c => c.CallToolAsync(tool, args, ct), ct);
-        return RowParser.FromToolResult(result);
+        // get-view-data 可能回傳 JSON 字串包的 CSV、多工作表陣列，或（Tableau MCP 設定了 S3 時）CSV 下載連結
+        return await reader.ReadRowsAsync(result, tool, ct);
     }
 
     public async Task<SourceCatalog> DescribeAsync(DataSourceConnection connection, SemanticModel model, CancellationToken ct)
@@ -69,7 +79,95 @@ public sealed class TableauConnector(McpClientPool pool, ILogger<TableauConnecto
             }
         }));
 
-        return new SourceCatalog(connection.Id, connection.Name, Kind, datasets);
+        var tools = (await ListToolsAsync(connection, ct)).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var views = tools.Contains(ListViewsTool) && tools.Contains(ViewDataTool)
+            ? await DescribeViewsAsync(connection, model, tools.Contains(ListWorkbooksTool), ct)
+            : [];
+
+        return new SourceCatalog(connection.Id, connection.Name, Kind, [.. datasets, .. views]);
+    }
+
+    /// <summary>工作簿中的每張工作表（view）當成一個資料集，資料用 get-view-data 取得。</summary>
+    private async Task<IReadOnlyList<CatalogDataset>> DescribeViewsAsync(
+        DataSourceConnection connection, SemanticModel model, bool canListWorkbooks, CancellationToken ct)
+    {
+        List<JsonObject> viewRows;
+        try
+        {
+            var r = await pool.UseAsync(connection, c => c.CallToolAsync(ListViewsTool, new JsonObject { ["limit"] = 500 }, ct), ct);
+            viewRows = RowParser.FromToolResult(r);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "讀取 Tableau 工作簿檢視清單失敗");
+            return [];
+        }
+
+        var workbookNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (canListWorkbooks)
+        {
+            try
+            {
+                var r = await pool.UseAsync(connection, c => c.CallToolAsync(ListWorkbooksTool, new JsonObject(), ct), ct);
+                foreach (var w in RowParser.FromToolResult(r))
+                    if (Str(w, "id", "luid") is { } id && Str(w, "name") is { } name) workbookNames[id] = name;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "讀取 Tableau 工作簿名稱失敗，改用識別碼顯示");
+            }
+        }
+
+        var views = viewRows
+            .Select(v => (Id: Str(v, "id", "luid", "viewId"), Name: Str(v, "name"),
+                          Workbook: v["workbook"] is JsonObject wb ? Str(wb, "name") ?? (Str(wb, "id") is { } wid && workbookNames.TryGetValue(wid, out var n) ? n : Str(wb, "id")) : null))
+            .Where(v => !string.IsNullOrEmpty(v.Id))
+            .Take(MaxViews)
+            .ToList();
+
+        using var gate = new SemaphoreSlim(4, 4);
+        return await Task.WhenAll(views.Select(async v =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var key = "view:" + v.Id;
+                var annotation = model.Find(connection.Id, key);
+                var display = $"{v.Workbook ?? "工作簿"} / {v.Name ?? v.Id}";
+                var description = annotation?.Description ?? $"Tableau 工作表「{v.Name}」背後的資料（和畫面上的圖表相同的彙總結果）";
+                var args = annotation?.SampleArgs?.DeepClone() as JsonObject ?? new JsonObject { ["viewId"] = v.Id };
+                var schema = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
+                    {
+                        ["viewFilters"] = new JsonObject
+                        {
+                            ["type"] = "object",
+                            ["description"] = "選填：工作表篩選，例如 {\"Region\": \"East\"}（欄位名稱用 Tableau 上的名稱）",
+                        },
+                    },
+                };
+                try
+                {
+                    var rows = await FetchAsync(connection, ViewDataTool, args, ct);
+                    var fields = RowParser.InferFields(rows)
+                        .Select(f => annotation?.FieldDescriptions.TryGetValue(f.Name, out var d) == true ? f with { Description = d } : f)
+                        .ToList();
+                    return new CatalogDataset(connection.Id, key, display, description, ViewDataTool, args, schema,
+                        fields, rows.Take(3).ToList(), null, null, ViewGroup);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    return new CatalogDataset(connection.Id, key, display, description, ViewDataTool, args, schema,
+                        [], [], null, "讀取工作表資料失敗：" + ex.Message, ViewGroup);
+                }
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }));
     }
 
     private async Task<CatalogDataset> DescribeDatasourceAsync(
@@ -88,14 +186,14 @@ public sealed class TableauConnector(McpClientPool pool, ILogger<TableauConnecto
 
             var defaultArgs = annotation?.SampleArgs?.DeepClone() as JsonObject ?? BuildDefaultQuery(luid, fields);
             return new CatalogDataset(connection.Id, luid, displayName, description, QueryTool, defaultArgs, null,
-                fields.Select(f => f.Field).ToList(), [], Hint);
+                fields.Select(f => f.Field).ToList(), [], Hint, null, DatasourceGroup);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "讀取 Tableau 資料來源 {Name} 的欄位失敗", name);
             return new CatalogDataset(connection.Id, luid, displayName, description, QueryTool,
                 new JsonObject { ["datasourceLuid"] = luid, ["query"] = new JsonObject { ["fields"] = new JsonArray() } },
-                null, [], [], Hint, "讀取欄位失敗：" + ex.Message);
+                null, [], [], Hint, "讀取欄位失敗：" + ex.Message, DatasourceGroup);
         }
     }
 

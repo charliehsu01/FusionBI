@@ -1,0 +1,388 @@
+{
+  "version": 2,
+  "id": "tableau-demo",
+  "title": "Tableau MCP 範例：拆解與融合",
+  "description": "用內建的 Tableau MCP 模擬伺服器示範：query-datasource 把一個資料來源拆成多個資料集並和業績目標融合；get-view-data 的三種官方回傳格式。",
+  "parameters": [
+    {
+      "name": "start_date",
+      "type": "date",
+      "label": "開始日期",
+      "default": "2026-01-01"
+    },
+    {
+      "name": "end_date",
+      "type": "date",
+      "label": "結束日期",
+      "default": "2026-12-31"
+    }
+  ],
+  "datasets": [
+    {
+      "name": "region_month",
+      "source": "demo-tableau-mcp",
+      "tool": "query-datasource",
+      "args": {
+        "datasourceLuid": "2d935df8-fe7e-4fd8-bb14-35eb4ba31d45",
+        "query": {
+          "fields": [
+            {
+              "fieldCaption": "Region",
+              "fieldAlias": "region"
+            },
+            {
+              "fieldCaption": "Order Date",
+              "function": "TRUNC_MONTH",
+              "fieldAlias": "month"
+            },
+            {
+              "fieldCaption": "Sales",
+              "function": "SUM",
+              "fieldAlias": "sales"
+            },
+            {
+              "fieldCaption": "Profit",
+              "function": "SUM",
+              "fieldAlias": "profit"
+            }
+          ],
+          "filters": [
+            {
+              "field": {
+                "fieldCaption": "Order Date"
+              },
+              "filterType": "QUANTITATIVE_DATE",
+              "quantitativeFilterType": "RANGE",
+              "minDate": "{{start_date}}",
+              "maxDate": "{{end_date}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "category_sales",
+      "source": "demo-tableau-mcp",
+      "tool": "query-datasource",
+      "args": {
+        "datasourceLuid": "2d935df8-fe7e-4fd8-bb14-35eb4ba31d45",
+        "query": {
+          "fields": [
+            {
+              "fieldCaption": "Category",
+              "fieldAlias": "category"
+            },
+            {
+              "fieldCaption": "Sub-Category",
+              "fieldAlias": "sub_category"
+            },
+            {
+              "fieldCaption": "Sales",
+              "function": "SUM",
+              "fieldAlias": "sales"
+            },
+            {
+              "fieldCaption": "Profit",
+              "function": "SUM",
+              "fieldAlias": "profit"
+            }
+          ],
+          "filters": [
+            {
+              "field": {
+                "fieldCaption": "Order Date"
+              },
+              "filterType": "QUANTITATIVE_DATE",
+              "quantitativeFilterType": "RANGE",
+              "minDate": "{{start_date}}",
+              "maxDate": "{{end_date}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "top_customers",
+      "source": "demo-tableau-mcp",
+      "tool": "query-datasource",
+      "args": {
+        "datasourceLuid": "2d935df8-fe7e-4fd8-bb14-35eb4ba31d45",
+        "query": {
+          "fields": [
+            {
+              "fieldCaption": "Customer Name",
+              "fieldAlias": "customer"
+            },
+            {
+              "fieldCaption": "Segment",
+              "fieldAlias": "segment"
+            },
+            {
+              "fieldCaption": "Region",
+              "fieldAlias": "region"
+            },
+            {
+              "fieldCaption": "Order ID",
+              "function": "COUNTD",
+              "fieldAlias": "orders"
+            },
+            {
+              "fieldCaption": "Sales",
+              "function": "SUM",
+              "fieldAlias": "sales",
+              "sortDirection": "DESC",
+              "sortPriority": 1
+            },
+            {
+              "fieldCaption": "Profit",
+              "function": "SUM",
+              "fieldAlias": "profit"
+            }
+          ],
+          "filters": [
+            {
+              "field": {
+                "fieldCaption": "Order Date"
+              },
+              "filterType": "QUANTITATIVE_DATE",
+              "quantitativeFilterType": "RANGE",
+              "minDate": "{{start_date}}",
+              "maxDate": "{{end_date}}"
+            },
+            {
+              "field": {
+                "fieldCaption": "Customer Name"
+              },
+              "filterType": "TOP",
+              "howMany": 10,
+              "direction": "TOP",
+              "fieldToMeasure": {
+                "fieldCaption": "Sales",
+                "function": "SUM"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "targets",
+      "source": "demo-tableau-mcp",
+      "tool": "query-datasource",
+      "args": {
+        "datasourceLuid": "ba1da5d9-e92b-4ff2-ad91-4238265d877c",
+        "query": {
+          "fields": [
+            {
+              "fieldCaption": "Region",
+              "fieldAlias": "region"
+            },
+            {
+              "fieldCaption": "Target Month",
+              "fieldAlias": "month"
+            },
+            {
+              "fieldCaption": "Sales Target",
+              "function": "SUM",
+              "fieldAlias": "target"
+            }
+          ],
+          "filters": [
+            {
+              "field": {
+                "fieldCaption": "Target Month"
+              },
+              "filterType": "QUANTITATIVE_DATE",
+              "quantitativeFilterType": "RANGE",
+              "minDate": "{{start_date}}",
+              "maxDate": "{{end_date}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "view_region",
+      "source": "demo-tableau-mcp",
+      "tool": "get-view-data",
+      "args": {
+        "viewId": "4d18c547-bbb1-4187-ae5a-7f78b35adf2d"
+      }
+    },
+    {
+      "name": "view_dashboard",
+      "source": "demo-tableau-mcp",
+      "tool": "get-view-data",
+      "args": {
+        "viewId": "c3b0e1f2-6a4d-4c4e-9a51-2f1f6b9d0a10"
+      }
+    },
+    {
+      "name": "view_orders",
+      "source": "demo-tableau-mcp",
+      "tool": "get-view-data",
+      "args": {
+        "viewId": "e7a9d3c1-2b4f-4f6a-8c1d-9b0e3f5a7c21"
+      }
+    }
+  ],
+  "filters": [],
+  "pages": [
+    {
+      "id": "p1",
+      "name": "已發佈資料來源",
+      "widgets": [
+        {
+          "id": "kpi_sales",
+          "type": "kpi",
+          "title": "銷售額",
+          "format": "currency",
+          "width": 3,
+          "height": 2,
+          "sql": "SELECT SUM(sales) AS sales FROM region_month",
+          "y": [
+            "sales"
+          ]
+        },
+        {
+          "id": "kpi_margin",
+          "type": "kpi",
+          "title": "利潤率",
+          "format": "percent",
+          "width": 3,
+          "height": 2,
+          "sql": "SELECT SUM(profit) / NULLIF(SUM(sales), 0) AS margin FROM region_month",
+          "y": [
+            "margin"
+          ]
+        },
+        {
+          "id": "kpi_attain",
+          "type": "kpi",
+          "title": "目標達成率",
+          "format": "percent",
+          "width": 3,
+          "height": 2,
+          "sql": "SELECT SUM(a.sales) / NULLIF(SUM(t.target), 0) AS attainment FROM region_month a JOIN targets t ON a.region = t.region AND CAST(a.month AS DATE) = CAST(t.month AS DATE)",
+          "y": [
+            "attainment"
+          ]
+        },
+        {
+          "id": "slicer_region",
+          "type": "slicer",
+          "title": "區域",
+          "width": 3,
+          "height": 2,
+          "field": "region_month.region"
+        },
+        {
+          "id": "line_target",
+          "type": "line",
+          "title": "每月銷售額 vs. 目標（兩個 Tableau 資料來源 JOIN）",
+          "format": "currency",
+          "width": 8,
+          "height": 4,
+          "sql": "SELECT CAST(a.month AS DATE) AS 月份, SUM(a.sales) AS 銷售額, SUM(t.target) AS 目標\nFROM region_month a\nLEFT JOIN targets t ON a.region = t.region AND CAST(a.month AS DATE) = CAST(t.month AS DATE)\nGROUP BY 1 ORDER BY 1",
+          "x": "月份",
+          "y": [
+            "銷售額",
+            "目標"
+          ]
+        },
+        {
+          "id": "hbar_category",
+          "type": "hbar",
+          "title": "子類別銷售額 Top 10",
+          "format": "currency",
+          "width": 4,
+          "height": 4,
+          "sql": "SELECT category || ' / ' || sub_category AS 類別, sales AS 銷售額 FROM category_sales ORDER BY sales DESC LIMIT 10",
+          "x": "類別",
+          "y": [
+            "銷售額"
+          ]
+        },
+        {
+          "id": "table_customers",
+          "type": "table",
+          "title": "前 10 大客戶（VizQL TOP 篩選）",
+          "width": 12,
+          "height": 4,
+          "sql": "SELECT customer AS 客戶, segment AS 客群, region AS 區域, orders AS 訂單數, sales AS 銷售額, profit AS 利潤, profit / NULLIF(sales, 0) AS 利潤率 FROM top_customers ORDER BY sales DESC"
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "name": "工作簿檢視",
+      "widgets": [
+        {
+          "id": "html_formats",
+          "type": "html",
+          "title": "get-view-data 的三種官方回傳格式",
+          "width": 12,
+          "height": 2,
+          "html": "<div class=\"grid-3\"><div class=\"card\"><b>CSV 包成 JSON 字串</b><div class=\"muted small\">官方預設。「銷售分析 / 各區績效」：$1,234、12.5% 這類格式化文字會自動轉成數字。</div></div><div class=\"card\"><b>多工作表陣列（all-data）</b><div class=\"muted small\">REST API 3.30+。「營運總覽」儀表板：每張工作表合併成一張表並加上 sheet 欄位，失敗的工作表略過。</div></div><div class=\"card\"><b>S3 下載連結（resource_link）</b><div class=\"muted small\">Tableau MCP 設定 MCP_S3_BUCKET 時。「訂單明細」：自動下載 CSV 再解析。</div></div></div>"
+        },
+        {
+          "id": "bar_view_region",
+          "type": "bar",
+          "title": "各區績效（CSV 包成 JSON 字串）",
+          "format": "currency",
+          "width": 6,
+          "height": 4,
+          "sql": "SELECT \"Region\", \"Sales\", \"Profit\" FROM view_region ORDER BY \"Sales\" DESC",
+          "x": "Region",
+          "y": [
+            "Sales",
+            "Profit"
+          ]
+        },
+        {
+          "id": "table_view_region",
+          "type": "table",
+          "title": "各區績效：原始欄位",
+          "width": 6,
+          "height": 4,
+          "sql": "SELECT * FROM view_region"
+        },
+        {
+          "id": "hbar_view_category",
+          "type": "hbar",
+          "title": "營運總覽 › 類別營收（sheet = 類別營收）",
+          "format": "currency",
+          "width": 6,
+          "height": 4,
+          "sql": "SELECT \"Sub-Category\" AS 子類別, \"Sales\" AS 銷售額 FROM view_dashboard WHERE sheet = '類別營收' ORDER BY \"Sales\" DESC",
+          "x": "子類別",
+          "y": [
+            "銷售額"
+          ]
+        },
+        {
+          "id": "donut_view_segment",
+          "type": "donut",
+          "title": "營運總覽 › 客群訂單數（sheet = 客群訂單數）",
+          "width": 6,
+          "height": 4,
+          "sql": "SELECT \"Segment\" AS 客群, \"Number of Orders\" AS 訂單數 FROM view_dashboard WHERE sheet = '客群訂單數'",
+          "x": "客群",
+          "y": [
+            "訂單數"
+          ]
+        },
+        {
+          "id": "table_view_orders",
+          "type": "table",
+          "title": "訂單明細（S3 下載連結 → 自動下載 CSV），銷售額前 100 筆",
+          "width": 12,
+          "height": 5,
+          "sql": "SELECT * FROM view_orders ORDER BY \"Sales\" DESC LIMIT 100"
+        }
+      ]
+    }
+  ],
+  "relationships": [],
+  "views": []
+}

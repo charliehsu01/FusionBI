@@ -15,10 +15,13 @@ public sealed class DatasetLoader(
     IConnectorRegistry connectors,
     ISettingsStore settingsStore,
     IMemoryCache cache,
+    Uploads.UploadService uploads,
     ILogger<DatasetLoader> logger)
 {
     public async Task<DatasetLoadResult> LoadAsync(string name, string sourceId, string tool, JsonObject args, bool refresh, CancellationToken ct)
     {
+        if (sourceId == Domain.Uploads.UploadSource.Id) return await LoadUploadAsync(name, tool, ct);
+
         var settings = await settingsStore.GetAsync(ct);
         var connection = settings.Sources.FirstOrDefault(s => s.Id == sourceId);
         if (connection is null)
@@ -54,6 +57,28 @@ public sealed class DatasetLoader(
         {
             logger.LogWarning(ex, "載入 {Dataset}（{Source}/{Tool}）失敗", name, connection.Name, tool);
             return new(name, sourceId, tool, [], false, sw.ElapsedMilliseconds, ex.Message);
+        }
+    }
+
+    /// <summary>自訂資料集：每次都檢查目前使用者有沒有權限，資料依「最後更新時間」快取。</summary>
+    private async Task<DatasetLoadResult> LoadUploadAsync(string name, string id, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var meta = await uploads.GetAsync(id, ct);
+            if (meta is null) await uploads.LoadRowsAsync(id, ct); // 丟出「找不到」或「沒有權限」的說明
+            var key = $"upload|{id}|{meta!.UpdatedAt.UtcTicks}";
+            if (cache.TryGetValue(key, out IReadOnlyList<JsonObject>? cached) && cached is not null)
+                return new(name, Domain.Uploads.UploadSource.Id, id, cached, true, 0, null);
+            var rows = await uploads.LoadRowsAsync(id, ct);
+            cache.Set(key, rows, new MemoryCacheEntryOptions { SlidingExpiration = TimeSpan.FromMinutes(30), Size = rows.Count + 1 });
+            logger.LogInformation("已載入自訂資料集 {Dataset}（{Name}）{Rows} 列，耗時 {Ms} ms", name, meta.Name, rows.Count, sw.ElapsedMilliseconds);
+            return new(name, Domain.Uploads.UploadSource.Id, id, rows, false, sw.ElapsedMilliseconds, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return new(name, Domain.Uploads.UploadSource.Id, id, [], false, sw.ElapsedMilliseconds, ex.Message);
         }
     }
 }

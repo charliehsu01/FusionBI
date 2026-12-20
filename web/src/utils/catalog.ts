@@ -22,7 +22,10 @@ export function datasetColumns(catalog: Catalog | undefined, ds: DatasetSpec): s
 
 /** 從目錄資料集建立報表 dataset（使用預設參數）。 */
 export function datasetFromCatalog(d: CatalogDataset, existingNames: string[]): DatasetSpec {
-  let base = (d.name || d.key).toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
+  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
+  // 名稱是中文時英數會被濾光，改用識別碼（例如 Tableau 檢視的 view:xxx）
+  let base = d.suggestedName ? slug(d.suggestedName) : slug(d.name || '')
+  if (!/[a-z]/.test(base)) base = slug(d.key) || base
   if (!/^[a-z_]/.test(base)) base = 'ds_' + base
   base = base.slice(0, 40) || 'data'
   let name = base
@@ -35,6 +38,7 @@ export const kindLabel: Record<string, string> = {
   tableau: 'Tableau MCP',
   genericMcp: 'MCP Server',
   mock: '本機檔案',
+  upload: '自訂資料集',
 }
 
 export const kindIcon: Record<string, string> = {
@@ -42,4 +46,5 @@ export const kindIcon: Record<string, string> = {
   tableau: 'tableau',
   genericMcp: 'mcp',
   mock: 'database',
+  upload: 'upload',
 }

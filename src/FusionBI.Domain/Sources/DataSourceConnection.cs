@@ -5,8 +5,10 @@ public static class BuiltInSources
 {
     public const string Toolbox = "demo-toolbox";
     public const string Tableau = "demo-tableau";
+    public const string TableauMcp = "demo-tableau-mcp";
     public const string OpenData = "opendata-files";
-    public static readonly IReadOnlySet<string> Ids = new HashSet<string>([Toolbox, Tableau, OpenData]);
+    public const string Projects = "demo-projects";
+    public static readonly IReadOnlySet<string> Ids = new HashSet<string>([Toolbox, Tableau, TableauMcp, Projects, OpenData]);
 
     /// <summary>舊版預設、已移除的線上範例（id → 端點）。設定檔中若仍是原始設定，啟動時自動移除。</summary>
     public static readonly IReadOnlyDictionary<string, string> Retired = new Dictionary<string, string>
@@ -64,6 +66,8 @@ public enum DataSourceKind
     GenericMcp,
     /// <summary>開發用：讀取本機 JSON 範例資料。</summary>
     Mock,
+    /// <summary>使用者上傳的 CSV / Excel（不是設定頁的連線，只出現在目錄中）。</summary>
+    Upload,
 }
 
 public enum McpTransportKind

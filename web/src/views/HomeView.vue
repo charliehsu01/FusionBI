@@ -71,7 +71,7 @@ async function remove(id: string, title: string) {
       </button>
       <button v-else class="tile" @click="router.push({ name: 'data' })">
         <Icon name="data" :size="28" />
-        <b>探索資料</b>
+        <b>工具</b>
         <span>瀏覽系統管理員已設定好的 MCP 資料集，先預覽內容再做報表</span>
       </button>
     </section>

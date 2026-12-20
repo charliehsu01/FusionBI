@@ -3,28 +3,43 @@ import { computed, ref, watch } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import FieldBuilder from './FieldBuilder.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
+import HtmlBlockEditor from './HtmlBlockEditor.vue'
+import TextBlockEditor from './TextBlockEditor.vue'
+import ComponentBuilder from './ComponentBuilder.vue'
+import ComponentRoles from './ComponentRoles.vue'
+import ComponentOptions from './ComponentOptions.vue'
+import { isComponent, useComponents } from '@/utils/components'
 import { useReportStore } from '@/stores/report'
 import type { WidgetType } from '@/api/types'
+import { visualTypeGroups } from '@/utils/visualTypes'
 
 const report = useReportStore()
 const tab = ref<'build' | 'format'>('build')
 const editMode = ref<'fields' | 'sql'>('fields')
 
-const types: { type: WidgetType; label: string }[] = [
-  { type: 'bar', label: '群組直條圖' },
-  { type: 'stacked', label: '堆疊直條圖' },
-  { type: 'hbar', label: '橫條圖' },
-  { type: 'line', label: '折線圖' },
-  { type: 'area', label: '區域圖' },
-  { type: 'pie', label: '圓形圖' },
-  { type: 'donut', label: '環圈圖' },
-  { type: 'scatter', label: '散佈圖' },
-  { type: 'kpi', label: '卡片' },
-  { type: 'table', label: '資料表' },
-  { type: 'slicer', label: '交叉分析篩選器' },
-]
+// 依用途分類，HTML 自由排版放最後
 
 const w = computed(() => report.selected)
+
+// ── 交叉分析篩選器的排列方式 ──
+const slicerLayouts = [
+  { value: 'vertical', label: '直式', icon: 'slicer', hint: '一個值一行的清單，選項多時可以捲動、搜尋' },
+  { value: 'horizontal', label: '橫向', icon: 'tiles', hint: '橫向排成按鈕，適合放在報表上方一整排（高度 1 就夠）' },
+  { value: 'dropdown', label: '下拉', icon: 'dropdown', hint: '收成下拉選單，最省空間' },
+] as const
+function setSlicer(key: 'layout' | 'sort' | 'single', value: string | boolean) {
+  const cur = { ...(w.value!.slicerStyle ?? {}) } as Record<string, unknown>
+  const isDefault = (key === 'layout' && value === 'vertical') || (key === 'sort' && value === 'data') || (key === 'single' && value === false)
+  if (isDefault) delete cur[key]
+  else cur[key] = value
+  w.value!.slicerStyle = Object.keys(cur).length ? cur : null
+  // 改成橫向或下拉時高度通常 1 格就夠
+  if (key === 'layout' && value !== 'vertical' && w.value!.height > 2) w.value!.height = 1
+}
+const components = useComponents()
+/** 內建組件（熱力圖、甘特圖）的定義：有自己的欄位角色與設定 */
+const comp = computed(() => (isComponent(w.value?.type) ? components.find(w.value!.type) : undefined))
+const isComp = computed(() => isComponent(w.value?.type))
 // 有欄位模式設定、或是新建立的視覺效果 → 欄位模式；手寫 / AI 產生的 SQL → SQL 模式
 watch(() => w.value?.id, () => {
   editMode.value = w.value && !w.value.query && w.value.sql && !/^SELECT \* FROM \w+ LIMIT 100$/.test(w.value.sql) ? 'sql' : 'fields'
@@ -42,7 +57,7 @@ function toggleY(c: string) {
   w.value.y = y.includes(c) ? y.filter(x => x !== c) : [...y, c]
 }
 
-const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.value.type))
+const needsX = computed(() => w.value && !isComp.value && !['kpi', 'table', 'slicer', 'html', 'text'].includes(w.value.type))
 </script>
 
 <template>
@@ -52,17 +67,22 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
       <button class="btn-icon" title="關閉" @click="report.pane = null"><Icon name="right" /></button>
     </div>
     <div class="pane-body">
-      <div class="types">
-        <button
-          v-for="t in types"
-          :key="t.type"
-          class="type"
-          :class="{ on: w?.type === t.type }"
-          :title="(w ? '變更為' : '新增') + t.label"
-          @click="pickType(t.type)"
-        >
-          <Icon :name="t.type" :size="20" />
-        </button>
+      <div class="type-groups">
+        <div v-for="g in visualTypeGroups" :key="g.name" class="tg">
+          <span class="tg-name">{{ g.name }}</span>
+          <div class="tg-items">
+            <button
+              v-for="t in g.types"
+              :key="t.type"
+              class="type"
+              :class="{ on: w?.type === t.type }"
+              :title="(w ? '變更為' : '新增') + t.label"
+              @click="pickType(t.type)"
+            >
+              <Icon :name="t.type" :size="20" />
+            </button>
+          </div>
+        </div>
       </div>
 
       <template v-if="w">
@@ -73,16 +93,28 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
 
         <template v-if="tab === 'build'">
           <label class="field">
-            <span>標題</span>
+            <span>{{ w.type === 'text' ? '名稱（只在清單中顯示）' : '標題' }}</span>
             <input v-model="w.title" />
           </label>
 
+          <TextBlockEditor v-if="w.type === 'text'" :key="w.id" :widget="w" />
+          <template v-else>
+          <HtmlBlockEditor v-if="w.type === 'html'" :key="w.id" :widget="w" />
+          <div v-if="w.type === 'html'" class="muted small data-hint">資料來源（範本中的 <code v-pre>{{欄位}}</code> 取自這個查詢的結果，純文字說明可以清空查詢）：</div>
           <div v-if="w.type !== 'slicer'" class="modes">
             <button :class="{ on: editMode === 'fields' }" @click="editMode = 'fields'">欄位模式</button>
             <button :class="{ on: editMode === 'sql' }" @click="editMode = 'sql'">SQL 模式</button>
           </div>
 
-          <FieldBuilder v-if="editMode === 'fields' && w.type !== 'slicer'" :key="w.id" :widget="w" />
+          <template v-if="isComp && editMode === 'fields'">
+            <ComponentBuilder v-if="comp" :key="w.id" :widget="w" :def="comp" />
+            <div v-else-if="components.error.value" class="comp-err small">
+              {{ components.error.value }}
+              <button class="btn sm" @click="components.reload()">重試</button>
+            </div>
+            <div v-else class="muted small"><span class="spinner sm" /> 讀取組件定義…</div>
+          </template>
+          <FieldBuilder v-else-if="editMode === 'fields' && w.type !== 'slicer'" :key="w.id" :widget="w" />
 
           <template v-else-if="w.type !== 'slicer' || w.sql">
             <label class="field">
@@ -95,6 +127,8 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
             </div>
           </template>
 
+          <ComponentRoles v-if="comp && editMode === 'sql'" :widget="w" :def="comp" :columns="columns" />
+
           <div v-if="needsX && editMode === 'sql'" class="well">
             <h4>X 軸 / 類別</h4>
             <select v-model="w.x">
@@ -103,7 +137,7 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
             </select>
           </div>
 
-          <div v-if="w.type !== 'table' && w.type !== 'slicer' && editMode === 'sql'" class="well">
+          <div v-if="!isComp && w.type !== 'table' && w.type !== 'slicer' && w.type !== 'html' && editMode === 'sql'" class="well">
             <h4>{{ w.type === 'kpi' ? '欄位' : 'Y 軸 / 值' }}</h4>
             <div v-if="!columns.length" class="muted small">先執行查詢以取得欄位</div>
             <label v-for="c in columns.filter(c => c !== w!.x && c !== w!.series)" :key="c" class="check">
@@ -119,15 +153,35 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
             </select>
           </div>
 
-          <div class="well">
+          <div v-if="w.type !== 'html'" class="well">
             <h4>{{ w.type === 'slicer' ? '篩選欄位' : '交叉篩選欄位' }}</h4>
             <FieldSelect :model-value="w.field" :placeholder="w.type === 'slicer' ? '選擇要篩選的欄位…' : '（不啟用交叉篩選）'" @update:model-value="v => (w!.field = v)" />
             <p class="muted small">{{ w.type === 'slicer' ? '交叉分析篩選器會列出此欄位的值。' : '設定後，點選此視覺效果中的類別即可篩選整份報表（會依模型關聯傳遞）。' }}</p>
           </div>
+          </template>
         </template>
 
         <template v-else>
-          <label class="field">
+          <p v-if="comp" class="muted small comp-desc">{{ comp.description }}</p>
+          <ComponentOptions v-if="comp" :widget="w" :def="comp" />
+          <div v-if="w.type === 'slicer'" class="slicer-opts">
+            <span class="opt-label">排列方式</span>
+            <div class="seg">
+              <button v-for="o in slicerLayouts" :key="o.value" :class="{ on: (w.slicerStyle?.layout ?? 'vertical') === o.value }" :title="o.hint" @click="setSlicer('layout', o.value)">
+                <Icon :name="o.icon" :size="14" /> {{ o.label }}
+              </button>
+            </div>
+            <p class="muted small">{{ slicerLayouts.find(o => o.value === (w!.slicerStyle?.layout ?? 'vertical'))?.hint }}</p>
+            <label class="field"><span>值的順序</span>
+              <select :value="w.slicerStyle?.sort ?? 'data'" @change="setSlicer('sort', ($event.target as HTMLSelectElement).value)">
+                <option value="data">照查詢結果</option>
+                <option value="asc">由小到大（A → Z）</option>
+                <option value="desc">由大到小（Z → A）</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" :checked="!!w.slicerStyle?.single" @change="setSlicer('single', ($event.target as HTMLInputElement).checked)" /> 一次只能選一個</label>
+          </div>
+          <label v-if="w.type !== 'text' && w.type !== 'gantt'" class="field">
             <span>數值格式</span>
             <select v-model="w.format">
               <option :value="undefined">自動</option>
@@ -171,7 +225,12 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
 </template>
 
 <style scoped>
-.types { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin-bottom: 12px; }
+/* 兩欄對齊的格子：每格一個分類，標題在上、圖示在下，大小一致 */
+.type-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.tg { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tg-name { font-size: 11px; color: var(--fg-3); line-height: 1; }
+.tg-items { display: grid; grid-template-columns: repeat(3, 32px); gap: 2px; }
+.tg-items .type { width: 32px; height: 32px; aspect-ratio: auto; }
 .type { aspect-ratio: 1; border: 1px solid transparent; background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #252423; border-radius: 2px; }
 .type:hover { background: #F3F2F1; border-color: #C8C6C4; }
 .type.on { background: #DEECF9; border-color: var(--accent); color: var(--accent); }
@@ -184,6 +243,16 @@ const needsX = computed(() => w.value && !['kpi', 'table', 'slicer'].includes(w.
 .well { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 4px; }
 .well h4 { margin: 0 0 2px; font-size: 12px; font-weight: 600; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 0; }
+.comp-desc { margin: 0 0 6px; }
+.slicer-opts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.opt-label { font-size: 12px; color: var(--fg-2); }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.seg button { border: none; background: #fff; padding: 5px 4px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: #DEECF9; color: var(--accent); font-weight: 600; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.check input { width: auto; margin: 0; }
+.comp-err { color: var(--danger); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 0; }
 .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
 .list { list-style: none; padding: 0; margin: 8px 0; }
 .list li { display: flex; align-items: center; gap: 8px; padding: 5px 6px; font-size: 12px; cursor: pointer; }

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace FusionBI.Infrastructure.Llm;
 
-public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory httpFactory, ILoggerFactory loggerFactory) : ILlmClientFactory
+public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory httpFactory, ILoggerFactory loggerFactory, AzureTokenProvider tokens) : ILlmClientFactory
 {
     public async Task<ILlmClient?> CreateAsync(CancellationToken ct)
     {
@@ -18,12 +18,14 @@ public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory
         {
             LlmProvider.AzureOpenAi when s.AzureOpenAi.IsConfigured => Create(s),
             LlmProvider.Anthropic when s.Anthropic.IsConfigured => Create(s),
+            LlmProvider.AzureFoundry when s.AzureFoundry.IsConfigured => Create(s),
+            LlmProvider.OpenAi when s.OpenAi.IsConfigured => Create(s),
             _ => null,
         };
     }
 
     /// <summary>
-    /// 展開 ${ENV} 佔位符；金鑰留空時讀取標準環境變數（ANTHROPIC_API_KEY、AZURE_OPENAI_*）。
+    /// 展開 ${ENV} 佔位符；金鑰留空時讀取標準環境變數（ANTHROPIC_API_KEY、OPENAI_API_KEY、AZURE_OPENAI_*）。
     /// 設定頁選「不使用」但環境變數有金鑰時，自動啟用對應的供應商（方便 demo）。
     /// </summary>
     public static LlmSettings Resolve(LlmSettings s)
@@ -46,11 +48,33 @@ public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory
                 Model = EnvExpander.Expand(s.Anthropic.Model) ?? "claude-sonnet-5-5",
                 BaseUrl = EnvExpander.Expand(s.Anthropic.BaseUrl) ?? "https://api.anthropic.com",
             },
+            AzureFoundry = new AzureFoundrySettings
+            {
+                Endpoint = EnvExpander.ExpandOr(s.AzureFoundry?.Endpoint, "AZURE_FOUNDRY_ENDPOINT") ?? "",
+                Protocol = s.AzureFoundry?.Protocol ?? FoundryProtocol.OpenAiV1,
+                Model = EnvExpander.ExpandOr(s.AzureFoundry?.Model, "AZURE_FOUNDRY_MODEL") ?? "",
+                AuthMode = s.AzureFoundry?.AuthMode ?? AzureAuthMode.ApiKey,
+                ApiKey = EnvExpander.ExpandOr(s.AzureFoundry?.ApiKey, "AZURE_FOUNDRY_API_KEY"),
+                TenantId = EnvExpander.Expand(s.AzureFoundry?.TenantId),
+                ClientId = EnvExpander.Expand(s.AzureFoundry?.ClientId),
+                ClientSecret = EnvExpander.Expand(s.AzureFoundry?.ClientSecret),
+                TokenScope = EnvExpander.Expand(s.AzureFoundry?.TokenScope),
+            },
+            OpenAi = new OpenAiSettings
+            {
+                ApiKey = EnvExpander.ExpandOr(s.OpenAi?.ApiKey, "OPENAI_API_KEY"),
+                Model = EnvExpander.ExpandOr(s.OpenAi?.Model, "OPENAI_MODEL") ?? OpenAiSettings.DefaultModel,
+                BaseUrl = EnvExpander.ExpandOr(s.OpenAi?.BaseUrl, "OPENAI_BASE_URL") ?? OpenAiSettings.DefaultBaseUrl,
+                Organization = EnvExpander.ExpandOr(s.OpenAi?.Organization, "OPENAI_ORG_ID"),
+                Project = EnvExpander.ExpandOr(s.OpenAi?.Project, "OPENAI_PROJECT_ID"),
+            },
         };
         if (r.Provider == LlmProvider.None)
         {
             if (r.Anthropic.IsConfigured) r.Provider = LlmProvider.Anthropic;
+            else if (r.OpenAi.IsConfigured && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY"))) r.Provider = LlmProvider.OpenAi;
             else if (r.AzureOpenAi.IsConfigured) r.Provider = LlmProvider.AzureOpenAi;
+            else if (r.AzureFoundry.IsConfigured && r.AzureFoundry.AuthMode == AzureAuthMode.ApiKey) r.Provider = LlmProvider.AzureFoundry;
         }
         return r;
     }
@@ -60,10 +84,66 @@ public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory
         var s = Resolve(raw);
         return s.Provider switch
         {
-            LlmProvider.AzureOpenAi => new AzureOpenAiClient(httpFactory.CreateClient("llm"), s, loggerFactory.CreateLogger<AzureOpenAiClient>()),
-            LlmProvider.Anthropic => new AnthropicClient(httpFactory.CreateClient("llm"), s, loggerFactory.CreateLogger<AnthropicClient>()),
+            LlmProvider.AzureOpenAi => new OpenAiChatClient(httpFactory.CreateClient("llm"), s,
+                $"{s.AzureOpenAi.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(s.AzureOpenAi.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(s.AzureOpenAi.ApiVersion)}",
+                model: null, (req, _) => { req.Headers.Add("api-key", s.AzureOpenAi.ApiKey); return Task.CompletedTask; },
+                $"Azure OpenAI（{s.AzureOpenAi.Deployment}）", "Azure OpenAI", loggerFactory.CreateLogger<OpenAiChatClient>()),
+            LlmProvider.Anthropic => new AnthropicClient(httpFactory.CreateClient("llm"), s,
+                $"{s.Anthropic.BaseUrl.TrimEnd('/')}/v1/messages", s.Anthropic.Model,
+                (req, _) => { req.Headers.Add("x-api-key", s.Anthropic.ApiKey); return Task.CompletedTask; },
+                $"Anthropic Claude（{s.Anthropic.Model}）", "Anthropic", loggerFactory.CreateLogger<AnthropicClient>()),
+            LlmProvider.AzureFoundry => CreateFoundry(s),
+            LlmProvider.OpenAi => new OpenAiChatClient(httpFactory.CreateClient("llm"), s,
+                OpenAiUrl(s.OpenAi.BaseUrl), s.OpenAi.Model,
+                (req, _) =>
+                {
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", s.OpenAi.ApiKey);
+                    if (!string.IsNullOrWhiteSpace(s.OpenAi.Organization)) req.Headers.Add("OpenAI-Organization", s.OpenAi.Organization);
+                    if (!string.IsNullOrWhiteSpace(s.OpenAi.Project)) req.Headers.Add("OpenAI-Project", s.OpenAi.Project);
+                    return Task.CompletedTask;
+                },
+                $"OpenAI（{s.OpenAi.Model}）", "OpenAI", loggerFactory.CreateLogger<OpenAiChatClient>()),
             _ => throw new LlmNotConfiguredException(),
         };
+    }
+
+    private ILlmClient CreateFoundry(LlmSettings s)
+    {
+        var f = s.AzureFoundry;
+        var root = FoundryRoot(f.Endpoint);
+        Func<HttpRequestMessage, CancellationToken, Task> auth = f.AuthMode == AzureAuthMode.EntraId
+            ? async (req, ct) => req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await tokens.GetTokenAsync(f, ct))
+            : f.Protocol == FoundryProtocol.AnthropicMessages
+                ? (req, _) => { req.Headers.Add("x-api-key", f.ApiKey); return Task.CompletedTask; }
+                : (req, _) => { req.Headers.Add("api-key", f.ApiKey); return Task.CompletedTask; };
+        var name = $"Azure AI Foundry（{f.Model}）";
+        return f.Protocol == FoundryProtocol.AnthropicMessages
+            ? new AnthropicClient(httpFactory.CreateClient("llm"), s, $"{root}/anthropic/v1/messages", f.Model, auth, name, "Azure AI Foundry", loggerFactory.CreateLogger<AnthropicClient>())
+            : new OpenAiChatClient(httpFactory.CreateClient("llm"), s, $"{root}/openai/v1/chat/completions", f.Model, auth, name, "Azure AI Foundry", loggerFactory.CreateLogger<OpenAiChatClient>());
+    }
+
+    /// <summary>
+    /// OpenAI 的 Chat Completions 網址。使用者可能貼上 https://api.openai.com、…/v1 或完整的 …/chat/completions。
+    /// </summary>
+    internal static string OpenAiUrl(string baseUrl)
+    {
+        var b = (string.IsNullOrWhiteSpace(baseUrl) ? OpenAiSettings.DefaultBaseUrl : baseUrl).Trim().TrimEnd('/');
+        if (!Uri.TryCreate(b, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
+            throw new LlmProviderException("OpenAI API 網址不是有效網址，例如 https://api.openai.com/v1");
+        if (b.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase)) return b;
+        // 只填主機（https://api.openai.com）時補上 /v1
+        if (uri.AbsolutePath is "" or "/") b += "/v1";
+        return b + "/chat/completions";
+    }
+
+    /// <summary>
+    /// 使用者可能貼上資源網址、/models、/openai/v1、/anthropic 或專案網址（/api/projects/…），一律取到資源根網址。
+    /// </summary>
+    internal static string FoundryRoot(string endpoint)
+    {
+        if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
+            throw new LlmProviderException("Azure AI Foundry 端點不是有效網址，例如 https://contoso.services.ai.azure.com");
+        return uri.GetLeftPart(UriPartial.Authority);
     }
 }
 
@@ -113,12 +193,16 @@ internal static class LlmHttp
     }
 }
 
-/// <summary>Azure OpenAI Chat Completions（含 function calling）。</summary>
-public sealed class AzureOpenAiClient(HttpClient http, LlmSettings settings, ILogger<AzureOpenAiClient> logger) : ILlmClient
+/// <summary>
+/// OpenAI Chat Completions 協定（含 function calling）：Azure OpenAI 的 deployments 路由，
+/// 以及 Foundry 的 /openai/v1（部署名稱放在 model 欄位）。
+/// </summary>
+public sealed class OpenAiChatClient(
+    HttpClient http, LlmSettings settings, string url, string? model,
+    Func<HttpRequestMessage, CancellationToken, Task> authorize, string displayName, string provider,
+    ILogger<OpenAiChatClient> logger) : ILlmClient
 {
-    private readonly AzureOpenAiSettings _s = settings.AzureOpenAi;
-
-    public string DisplayName => $"Azure OpenAI（{_s.Deployment}）";
+    public string DisplayName => displayName;
 
     public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
     {
@@ -127,6 +211,12 @@ public sealed class AzureOpenAiClient(HttpClient http, LlmSettings settings, ILo
         {
             switch (m.Role)
             {
+                case LlmRole.User when m.Images is { Count: > 0 }:
+                    var parts = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = m.Text ?? "" } };
+                    foreach (var img in m.Images)
+                        parts.Add(new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = img.DataUrl, ["detail"] = "high" } });
+                    messages.Add(new JsonObject { ["role"] = "user", ["content"] = parts });
+                    break;
                 case LlmRole.User:
                     messages.Add(new JsonObject { ["role"] = "user", ["content"] = m.Text ?? "" });
                     break;
@@ -150,6 +240,7 @@ public sealed class AzureOpenAiClient(HttpClient http, LlmSettings settings, ILo
         }
 
         var body = new JsonObject { ["messages"] = messages };
+        if (model is not null) body["model"] = model;
         if (request.Tools.Count > 0)
         {
             body["tools"] = new JsonArray(request.Tools.Select(t => (JsonNode)new JsonObject
@@ -168,15 +259,14 @@ public sealed class AzureOpenAiClient(HttpClient http, LlmSettings settings, ILo
         }
         if (settings.Temperature is double temp) body["temperature"] = temp;
 
-        var url = $"{_s.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(_s.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(_s.ApiVersion)}";
         using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
-        req.Headers.Add("api-key", _s.ApiKey);
+        await authorize(req, ct);
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        var json = await LlmHttp.PostAsync(http, req, "Azure OpenAI", logger, ct);
+        var json = await LlmHttp.PostAsync(http, req, provider, logger, ct);
         var choice = json["choices"]?[0];
         var message = choice?["message"];
         var calls = (message?["tool_calls"] as JsonArray ?? [])
@@ -195,19 +285,21 @@ public sealed class AzureOpenAiClient(HttpClient http, LlmSettings settings, ILo
     }
 }
 
-/// <summary>Anthropic Claude Messages API（含 tool use）。</summary>
-public sealed class AnthropicClient(HttpClient http, LlmSettings settings, ILogger<AnthropicClient> logger) : ILlmClient
+/// <summary>Anthropic Messages 協定（含 tool use）：Anthropic 直連，以及 Foundry 上的 Claude（/anthropic/v1/messages）。</summary>
+public sealed class AnthropicClient(
+    HttpClient http, LlmSettings settings, string url, string model,
+    Func<HttpRequestMessage, CancellationToken, Task> authorize, string displayName, string provider,
+    ILogger<AnthropicClient> logger) : ILlmClient
 {
     private const string ApiVersion = "2023-06-01";
-    private readonly AnthropicSettings _s = settings.Anthropic;
 
-    public string DisplayName => $"Anthropic Claude（{_s.Model}）";
+    public string DisplayName => displayName;
 
     public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
     {
         var body = new JsonObject
         {
-            ["model"] = _s.Model,
+            ["model"] = model,
             ["max_tokens"] = settings.MaxOutputTokens,
             ["system"] = request.System,
             ["messages"] = BuildMessages(request.Messages),
@@ -226,14 +318,14 @@ public sealed class AnthropicClient(HttpClient http, LlmSettings settings, ILogg
         }
         if (settings.Temperature is double temp) body["temperature"] = temp;
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"{_s.BaseUrl.TrimEnd('/')}/v1/messages")
+        using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
-        req.Headers.Add("x-api-key", _s.ApiKey);
+        await authorize(req, ct);
         req.Headers.Add("anthropic-version", ApiVersion);
 
-        var json = await LlmHttp.PostAsync(http, req, "Anthropic", logger, ct);
+        var json = await LlmHttp.PostAsync(http, req, provider, logger, ct);
         var text = new StringBuilder();
         var calls = new List<LlmToolCall>();
         foreach (var block in (json["content"] as JsonArray ?? []).OfType<JsonObject>())
@@ -267,7 +359,7 @@ public sealed class AnthropicClient(HttpClient http, LlmSettings settings, ILogg
         {
             var (role, blocks) = m.Role switch
             {
-                LlmRole.User => ("user", new JsonArray { new JsonObject { ["type"] = "text", ["text"] = string.IsNullOrEmpty(m.Text) ? " " : m.Text } }),
+                LlmRole.User => ("user", UserBlocks(m)),
                 LlmRole.Tool => ("user", new JsonArray
                 {
                     new JsonObject
@@ -296,6 +388,20 @@ public sealed class AnthropicClient(HttpClient http, LlmSettings settings, ILogg
         }
 
         return new JsonArray(result.Select(r => (JsonNode)new JsonObject { ["role"] = r.Role, ["content"] = r.Content }).ToArray());
+    }
+
+    private static JsonArray UserBlocks(LlmMessage m)
+    {
+        var blocks = new JsonArray();
+        // 圖片放在文字前面（Anthropic 建議的順序）
+        foreach (var img in m.Images ?? [])
+            blocks.Add(new JsonObject
+            {
+                ["type"] = "image",
+                ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = img.MediaType, ["data"] = img.Base64 },
+            });
+        blocks.Add(new JsonObject { ["type"] = "text", ["text"] = string.IsNullOrEmpty(m.Text) ? " " : m.Text });
+        return blocks;
     }
 
     private static JsonArray AssistantBlocks(LlmMessage m)

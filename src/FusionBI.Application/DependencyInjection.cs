@@ -14,6 +14,7 @@ public static class DependencyInjection
         services.AddMemoryCache(o => o.SizeLimit = 20_000_000); // 以「列數」計算的快取上限
         services.AddSingleton(TimeProvider.System);
 
+        services.AddSingleton<Uploads.UploadService>();
         services.AddSingleton<DatasetLoader>();
         services.AddSingleton<DataSourceService>();
         services.AddSingleton<CatalogService>();
@@ -23,6 +24,7 @@ public static class DependencyInjection
         services.AddSingleton<Users.UserService>();
         services.AddScoped<ReportAuthoringService>();
         services.AddScoped<AskService>();
+        services.AddScoped<HtmlAssistService>();
         return services;
     }
 }

@@ -14,7 +14,10 @@ if ! dotnet --list-sdks | awk -F. '{ if ($1 >= 10) found=1 } END { exit !found }
   exit 1
 fi
 command -v npm >/dev/null || { echo "❌ 請先安裝 Node.js 22+"; exit 1; }
-[ -d web/node_modules ] || (cd web && npm install)
+# 第一次，或 package.json / package-lock.json 有更新（例如 git pull 之後加了套件）時安裝前端套件
+if [ ! -d web/node_modules ] || [ web/package-lock.json -nt web/node_modules/.package-lock.json ] || [ web/package.json -nt web/node_modules/.package-lock.json ]; then
+  (cd web && npm install)
+fi
 
 # 上一次沒關乾淨的程序還佔著 port 時，先提醒
 for port in 5080 5173; do

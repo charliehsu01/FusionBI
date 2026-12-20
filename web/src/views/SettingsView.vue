@@ -6,12 +6,13 @@ import ErrorHint from '@/components/common/ErrorHint.vue'
 import SourceEditor from '@/components/settings/SourceEditor.vue'
 import UsersPanel from '@/components/settings/UsersPanel.vue'
 import EntraSettings from '@/components/settings/EntraSettings.vue'
+import DatabaseSettings from '@/components/settings/DatabaseSettings.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { kindIcon, kindLabel } from '@/utils/catalog'
-import type { AppSettings, ConnectionTestResult, DataSourceConnection, KeyStatus, LlmProvider } from '@/api/types'
+import type { AppSettings, ConnectionTestResult, DataSourceConnection, KeyStatus, LlmProvider, LlmSettings } from '@/api/types'
 
-type Tab = 'sources' | 'ai' | 'users' | 'sso' | 'general' | 'about'
+type Tab = 'sources' | 'ai' | 'users' | 'sso' | 'database' | 'general' | 'about'
 
 const app = useAppStore()
 const route = useRoute()
@@ -20,7 +21,7 @@ const tab = ref<Tab>((route.query.tab as Tab) ?? 'sources')
 const settings = ref<AppSettings>()
 const editing = ref<DataSourceConnection | 'new'>()
 const tests = ref<Record<string, ConnectionTestResult | 'running'>>({})
-const llmTest = ref<{ ok: boolean; model?: string; reply?: string; error?: string; elapsedMs: number } | 'running'>()
+const llmTest = ref<{ ok: boolean; model?: string; reply?: string; error?: string; toolWarning?: string | null; elapsedMs: number } | 'running'>()
 const health = ref<string>()
 
 watch(tab, t => router.replace({ query: { tab: t } }))
@@ -30,12 +31,57 @@ onMounted(async () => {
   health.value = await fetch('/healthz').then(r => r.text()).catch(() => '無法連線')
 })
 
-const keys = ref<{ anthropic: KeyStatus; azureOpenAi: KeyStatus }>()
+const keys = ref<{ anthropic: KeyStatus; azureOpenAi: KeyStatus; azureFoundry: KeyStatus; openAi?: KeyStatus }>()
 
 async function load() {
   settings.value = await api.settings()
   keys.value = await api.llmKeyStatus().catch(() => undefined)
+  family.value = familyOf(settings.value.llm)
 }
+
+// ── AI 模型：先選三大類（OpenAI / Azure / Claude），再選連線方式 ──
+type Family = 'openai' | 'azure' | 'claude' | 'none'
+const family = ref<Family>('none')
+function familyOf(llm: LlmSettings): Family {
+  switch (llm.provider) {
+    case 'openAi': return 'openai'
+    case 'azureOpenAi': return 'azure'
+    case 'anthropic': return 'claude'
+    // Foundry 上的 Claude 歸在 Claude；其他 Foundry 模型歸在 Azure
+    case 'azureFoundry': return llm.azureFoundry?.protocol === 'anthropicMessages' ? 'claude' : 'azure'
+    default: return 'none'
+  }
+}
+const families: { id: Exclude<Family, 'none'>; title: string; desc: string }[] = [
+  { id: 'openai', title: 'OpenAI', desc: 'GPT 系列，用 platform.openai.com 的 API 金鑰' },
+  { id: 'azure', title: 'Azure', desc: 'Azure OpenAI 或 Azure AI Foundry 上部署的模型' },
+  { id: 'claude', title: 'Claude', desc: 'Anthropic Claude：直接用 API，或透過 Azure AI Foundry' },
+]
+type Option = { provider: LlmProvider; title: string; desc: string }
+const options: Record<'azure' | 'claude', Option[]> = {
+  azure: [
+    { provider: 'azureOpenAi', title: 'Azure OpenAI', desc: '在 Azure OpenAI 資源部署的 GPT 模型（*.openai.azure.com）' },
+    { provider: 'azureFoundry', title: 'Azure AI Foundry', desc: 'Foundry 上的 GPT、DeepSeek、Grok、Llama、Mistral 等（*.services.ai.azure.com）' },
+  ],
+  claude: [
+    { provider: 'anthropic', title: 'Anthropic API', desc: '用 console.anthropic.com 的 API 金鑰直接連線' },
+    { provider: 'azureFoundry', title: '透過 Azure AI Foundry', desc: '公司的 Claude 部署在 Azure AI Foundry 上' },
+  ],
+}
+function chooseFamily(f: Family) {
+  family.value = f
+  if (f === 'none') return setProvider('none')
+  if (f === 'openai') return setProvider('openAi')
+  // 已經在這一類裡就維持原本的連線方式，否則選第一個
+  const current = settings.value && familyOf(settings.value.llm)
+  if (current !== f) chooseOption(options[f][0].provider)
+}
+function chooseOption(p: LlmProvider) {
+  setProvider(p)
+  // Foundry：在 Azure 類別用 OpenAI 相容協定，在 Claude 類別用 Anthropic 協定
+  if (p === 'azureFoundry' && settings.value) settings.value.llm.azureFoundry.protocol = family.value === 'claude' ? 'anthropicMessages' : 'openAiV1'
+}
+const optionOn = (p: LlmProvider) => settings.value?.llm.provider === p
 
 function keyText(k?: KeyStatus) {
   if (!k) return ''
@@ -72,7 +118,12 @@ async function afterSourceChange() {
 }
 
 function setProvider(p: LlmProvider) {
-  if (settings.value) settings.value.llm.provider = p
+  if (settings.value) {
+    settings.value.llm.provider = p
+    // 舊版設定檔沒有 Foundry 區段
+    settings.value.llm.azureFoundry ??= { endpoint: '', protocol: 'openAiV1', model: '', authMode: 'apiKey' }
+    settings.value.llm.openAi ??= { model: 'gpt-6.2-sol', baseUrl: 'https://api.openai.com/v1' }
+  }
 }
 
 async function saveLlm() {
@@ -104,6 +155,13 @@ async function saveGeneral() {
 }
 
 const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+/** OpenAI 目前的模型（可以自己輸入其他名稱） */
+const openAiModels = [
+  { id: 'gpt-6.2-sol', label: '一般用途（建議）' },
+  { id: 'gpt-6.3-astra', label: '最強，適合複雜推理，較貴' },
+  { id: 'gpt-6.1-terra', label: '較快、較便宜' },
+  { id: 'gpt-6-luna', label: '最便宜，適合大量簡單工作' },
+]
 </script>
 
 <template>
@@ -115,6 +173,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
       <button :class="{ on: tab === 'general' }" @click="tab = 'general'"><Icon name="settings" /> 一般</button>
       <button :class="{ on: tab === 'users' }" @click="tab = 'users'"><Icon name="key" /> 使用者</button>
       <button :class="{ on: tab === 'sso' }" @click="tab = 'sso'"><Icon name="plug" /> 單一登入</button>
+      <button :class="{ on: tab === 'database' }" @click="tab = 'database'"><Icon name="table" /> 資料庫</button>
       <button :class="{ on: tab === 'about' }" @click="tab = 'about'"><Icon name="info" /> 關於</button>
     </nav>
 
@@ -164,17 +223,25 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
         <h2>AI 模型</h2>
         <p class="muted">用於自然語言問答（Copilot）與自動組合報表。報表存檔後的執行不會呼叫 AI。</p>
 
+        <div class="step-label"><span class="num">1</span> 選擇 AI 服務</div>
         <div class="providers">
-          <button class="provider" :class="{ on: settings.llm.provider === 'azureOpenAi' }" @click="setProvider('azureOpenAi')">
-            <b>Azure OpenAI</b><span>使用你在 Azure 部署的 GPT 模型</span>
-          </button>
-          <button class="provider" :class="{ on: settings.llm.provider === 'anthropic' }" @click="setProvider('anthropic')">
-            <b>Anthropic Claude</b><span>使用 Claude API（Claude Opus / Sonnet / Haiku）</span>
-          </button>
-          <button class="provider" :class="{ on: settings.llm.provider === 'none' }" @click="setProvider('none')">
-            <b>不使用</b><span>停用 AI 功能</span>
+          <button v-for="f in families" :key="f.id" class="provider" :class="{ on: family === f.id }" @click="chooseFamily(f.id)">
+            <b>{{ f.title }}</b><span>{{ f.desc }}</span>
           </button>
         </div>
+        <button class="link off-ai" :class="{ on: family === 'none' }" @click="chooseFamily('none')">
+          {{ family === 'none' ? '✓ 目前不使用 AI（Copilot 與 AI 建立報表會停用）' : '不使用 AI' }}
+        </button>
+
+        <template v-if="family === 'azure' || family === 'claude'">
+          <div class="step-label"><span class="num">2</span> 連線方式</div>
+          <div class="sub-options">
+            <button v-for="o in options[family]" :key="o.provider" class="sub" :class="{ on: optionOn(o.provider) }" @click="chooseOption(o.provider)">
+              <span class="radio" /><span><b>{{ o.title }}</b><small>{{ o.desc }}</small></span>
+            </button>
+          </div>
+        </template>
+        <div v-if="family !== 'none'" class="step-label"><span class="num">{{ family === 'openai' ? 2 : 3 }}</span> 填寫設定</div>
 
         <div v-if="settings.llm.provider === 'azureOpenAi'" class="card">
           <label class="field"><span>端點</span><input v-model="settings.llm.azureOpenAi.endpoint" placeholder="https://你的資源.openai.azure.com" /></label>
@@ -183,6 +250,50 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
           <div class="grid2">
             <label class="field"><span>部署名稱</span><input v-model="settings.llm.azureOpenAi.deployment" placeholder="例如 gpt-4.1" /></label>
             <label class="field"><span>API 版本</span><input v-model="settings.llm.azureOpenAi.apiVersion" /></label>
+          </div>
+        </div>
+
+        <div v-if="settings.llm.provider === 'azureFoundry' && settings.llm.azureFoundry" class="card">
+          <label class="field"><span>端點（Foundry 資源網址）</span><input v-model="settings.llm.azureFoundry.endpoint" placeholder="https://你的資源.services.ai.azure.com" /></label>
+          <small class="muted">貼上 Foundry 入口網站顯示的網址即可，後面的 /models、/openai/v1、/anthropic 會自動處理。</small>
+          <label class="field"><span>部署名稱</span><input v-model="settings.llm.azureFoundry.model" :placeholder="settings.llm.azureFoundry.protocol === 'anthropicMessages' ? '例如 claude-sonnet-5-5' : '例如 gpt-6.2-sol、DeepSeek-V3.2'" /></label>
+          <label class="field"><span>驗證方式</span>
+            <select v-model="settings.llm.azureFoundry.authMode">
+              <option value="apiKey">API 金鑰</option>
+              <option value="entraId">Microsoft Entra ID（服務主體或受控識別，不用金鑰）</option>
+            </select>
+          </label>
+          <template v-if="settings.llm.azureFoundry.authMode === 'apiKey'">
+            <label class="field"><span>API 金鑰</span><input v-model="settings.llm.azureFoundry.apiKey" type="password" placeholder="留空 = 使用 .env 的 AZURE_FOUNDRY_API_KEY" autocomplete="off" /></label>
+            <div v-if="keys?.azureFoundry" class="keyst" :class="keys.azureFoundry.source"><Icon name="key" :size="12" /> {{ keyText(keys.azureFoundry) }}</div>
+          </template>
+          <template v-else>
+            <small class="muted">
+              在 Azure 上執行（App Service、VM）且已開啟受控識別時，下面三欄可以留空。在公司內部的 IIS 上執行時，請建立應用程式註冊（服務主體）並填入；
+              服務主體或受控識別需要在 Foundry 資源上有「Azure AI User」或「Cognitive Services User」角色。
+            </small>
+            <div class="grid2">
+              <label class="field"><span>租用戶識別碼（Tenant ID）</span><input v-model="settings.llm.azureFoundry.tenantId" placeholder="留空 = AZURE_TENANT_ID 或受控識別" /></label>
+              <label class="field"><span>用戶端識別碼（Client ID）</span><input v-model="settings.llm.azureFoundry.clientId" placeholder="留空 = AZURE_CLIENT_ID" /></label>
+            </div>
+            <label class="field"><span>用戶端密碼（Client secret 的「值」）</span><input v-model="settings.llm.azureFoundry.clientSecret" type="password" placeholder="留空 = AZURE_CLIENT_SECRET 或受控識別" autocomplete="off" /></label>
+          </template>
+        </div>
+
+        <div v-if="settings.llm.provider === 'openAi' && settings.llm.openAi" class="card">
+          <label class="field"><span>API 金鑰</span><input v-model="settings.llm.openAi.apiKey" type="password" placeholder="sk-…（留空 = 使用 .env 的 OPENAI_API_KEY）" autocomplete="off" /></label>
+          <div v-if="keys?.openAi" class="keyst" :class="keys.openAi.source"><Icon name="key" :size="12" /> {{ keyText(keys.openAi) }}</div>
+          <div class="grid2">
+            <label class="field"><span>模型</span>
+              <input v-model="settings.llm.openAi.model" list="openai-models" placeholder="gpt-6.2-sol" />
+              <datalist id="openai-models"><option v-for="m in openAiModels" :key="m.id" :value="m.id">{{ m.label }}</option></datalist>
+            </label>
+            <label class="field"><span>API 位址</span><input v-model="settings.llm.openAi.baseUrl" placeholder="https://api.openai.com/v1" /></label>
+          </div>
+          <small class="muted">模型清單可以直接輸入其他名稱。API 位址也可以改成公司內部相容 OpenAI 的 API 閘道。</small>
+          <div class="grid2">
+            <label class="field"><span>組織識別碼（選填）</span><input v-model="settings.llm.openAi.organization" placeholder="org-…" /></label>
+            <label class="field"><span>專案識別碼（選填）</span><input v-model="settings.llm.openAi.project" placeholder="proj_…" /></label>
           </div>
         </div>
 
@@ -216,7 +327,10 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
           <button class="btn primary" @click="saveLlm">儲存</button>
         </div>
         <div v-if="llmTest && llmTest !== 'running'" class="result" :class="llmTest.ok ? 'ok' : 'bad'">
-          <template v-if="llmTest.ok">✓ {{ llmTest.model }} 回應：「{{ llmTest.reply }}」（{{ llmTest.elapsedMs }} ms）</template>
+          <template v-if="llmTest.ok">✓ {{ llmTest.model }} 回應：「{{ llmTest.reply }}」（{{ llmTest.elapsedMs }} ms）
+            <div v-if="llmTest.toolWarning" class="toolwarn">⚠ {{ llmTest.toolWarning }}</div>
+            <div v-else class="muted small">工具呼叫（function calling）正常，可以使用 Copilot 與 AI 建立報表。</div>
+          </template>
           <ErrorHint v-else :error="llmTest.error ?? '連線失敗'" />
         </div>
         <p class="muted small"><Icon name="key" :size="12" /> 金鑰加密儲存於伺服器（data/settings.json），不會回傳到瀏覽器。</p>
@@ -225,6 +339,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
       <!-- 一般 -->
       <UsersPanel v-else-if="tab === 'users'" />
       <EntraSettings v-else-if="tab === 'sso'" />
+      <DatabaseSettings v-else-if="tab === 'database'" />
 
       <section v-else-if="tab === 'general'" class="narrow">
         <h2>一般</h2>
@@ -232,6 +347,8 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
           <label class="field"><span>資料快取（秒）：同樣的 tool 與參數在此時間內不重新向資料來源取資料</span><input v-model.number="settings.general.dataCacheSeconds" type="number" min="0" /></label>
           <label class="field"><span>每個視覺效果最多顯示列數</span><input v-model.number="settings.general.maxRowsPerVisual" type="number" min="10" /></label>
           <label class="field"><span>每次 tool 呼叫最多載入列數</span><input v-model.number="settings.general.maxRowsPerDataset" type="number" min="100" /></label>
+          <label class="field"><span>自訂資料集：單一上傳檔案上限（MB）</span><input v-model.number="settings.general.uploadMaxFileMb" type="number" min="1" max="1000" /></label>
+          <label class="field"><span>自訂資料集：每人上傳空間（MB，管理員不受限）</span><input v-model.number="settings.general.uploadQuotaMbPerUser" type="number" min="0" /></label>
           <label class="field"><span>Copilot 每次問答最多工具步驟</span><input v-model.number="settings.general.maxAgentSteps" type="number" min="2" max="30" /></label>
         </div>
         <button class="btn primary" @click="saveGeneral">儲存</button>
@@ -247,7 +364,7 @@ const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
           <ul>
             <li><b>Domain</b>：報表規格、資料來源、語意模型（純模型，無相依）</li>
             <li><b>Application</b>：報表執行、目錄、AI 問答與報表產生（只依賴抽象介面）</li>
-            <li><b>Infrastructure</b>：MCP client（HTTP / stdio）、Toolbox / Tableau connectors、DuckDB 融合引擎、Azure OpenAI / Claude、檔案儲存與金鑰加密</li>
+            <li><b>Infrastructure</b>：MCP client（HTTP / stdio）、Toolbox / Tableau connectors、DuckDB 融合引擎、Azure OpenAI / Claude / Foundry、後台儲存（資料夾 / SQLite / SQL Server）與金鑰加密</li>
             <li><b>Api</b>：ASP.NET Core Minimal API、ProblemDetails、健康檢查</li>
             <li><b>Web</b>：Vue 3 + TypeScript + Pinia + ECharts</li>
           </ul>
@@ -285,7 +402,19 @@ h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .keyst { font-size: 12px; padding: 6px 10px; margin: -4px 0 10px; background: #F3F2F1; color: var(--fg-2); display: flex; gap: 6px; align-items: center; font-family: ui-monospace, Menlo, monospace; }
 .keyst.env, .keyst.settings { background: #DFF6DD; color: #0B5A08; }
 .keyst.missing { background: #FDE7E9; color: #A4262C; }
-.providers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+.providers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 6px; }
+.provider b { font-size: 16px; }
+.step-label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin: 18px 0 8px; }
+.step-label .num { width: 20px; height: 20px; border-radius: 50%; background: #252423; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.off-ai { border: none; background: none; padding: 2px 0; font: inherit; font-size: 12px; color: var(--fg-2); cursor: pointer; text-decoration: underline; }
+.off-ai.on { color: #8A6100; text-decoration: none; }
+.sub-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.sub { display: flex; gap: 10px; align-items: flex-start; text-align: left; border: 1px solid var(--line); background: #fff; padding: 10px 12px; cursor: pointer; font: inherit; }
+.sub b { display: block; font-size: 13px; }
+.sub small { display: block; font-size: 12px; color: var(--fg-2); margin-top: 2px; line-height: 1.5; }
+.sub .radio { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #8A8886; flex-shrink: 0; margin-top: 2px; }
+.sub.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: #F3F9FF; }
+.sub.on .radio { border: 4px solid var(--accent); }
 .provider { border: 1px solid var(--line); background: #fff; padding: 14px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; }
 .provider span { font-size: 12px; color: var(--fg-2); }
 .provider.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: #F3F9FF; }
@@ -298,4 +427,5 @@ h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .result.bad { background: #FDE7E9; white-space: pre-wrap; }
 .about { font-size: 13px; line-height: 1.7; }
 .about ul { margin: 0; padding-left: 20px; }
+.toolwarn { margin-top: 6px; color: #8A6100; background: #FFF4CE; padding: 6px 8px; font-size: 12px; }
 </style>

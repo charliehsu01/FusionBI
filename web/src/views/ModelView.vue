@@ -4,9 +4,15 @@ import Icon from '@/components/common/Icon.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { kindIcon } from '@/utils/catalog'
+import { useAuthStore } from '@/stores/auth'
+import ModelImportDialog from '@/components/model/ModelImportDialog.vue'
+import { exportExcel, exportYaml } from '@/utils/modelImport'
 import type { CatalogDataset, DatasetAnnotation, Relationship, SemanticModel } from '@/api/types'
 
 const app = useAppStore()
+const auth = useAuthStore()
+const showImport = ref(false)
+const showExport = ref(false)
 const model = ref<SemanticModel>({ relationships: [], datasets: [], notes: '' })
 const savedJson = ref('')
 const selected = ref<CatalogDataset>()
@@ -143,16 +149,51 @@ async function save() {
   }
 }
 
+/** 匯入完成：換成存好的模型 */
+function onImported(saved: SemanticModel) {
+  model.value = saved
+  model.value.relationships ??= []
+  model.value.datasets ??= []
+  savedJson.value = normalized(model.value)
+  if (selected.value) select(selected.value)
+  void layout()
+}
+
+const stamp = () => new Date().toISOString().slice(0, 10)
+
+async function doExport(kind: 'excel' | 'yaml') {
+  showExport.value = false
+  if (kind === 'excel') {
+    await exportExcel(model.value, app.catalog, `FusionBI-資料字典-${stamp()}.xlsx`)
+    return
+  }
+  const blob = new Blob([exportYaml(model.value, app.catalog)], { type: 'text/yaml;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `FusionBI-定義檔-${stamp()}.yaml`
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
 const cardLabel = (c: string) => ({ manyToOne: '多對一 (*:1)', oneToOne: '一對一 (1:1)', oneToMany: '一對多 (1:*)', manyToMany: '多對多 (*:*)' }[c] ?? c)
 </script>
 
 <template>
   <div class="model-view">
+    <ModelImportDialog v-if="showImport" :model="model" @close="showImport = false" @applied="onImported" />
     <div class="toolbar">
-      <h1>資料模型</h1>
-      <span class="muted small">語意層：定義跨資料來源的關聯、欄位說明與隱藏欄位。所有報表共用；篩選會沿關聯傳遞，Copilot 也依這裡的定義理解資料。</span>
+      <h1>治理</h1>
+      <span class="muted small">資料治理（語意層）：定義跨資料來源的關聯、欄位說明與隱藏欄位。所有報表共用；篩選會沿關聯傳遞，Copilot 也依這裡的定義理解資料。</span>
       <div class="spacer" />
       <button class="btn" :disabled="app.catalogLoading" @click="app.loadCatalog(true).then(layout)"><Icon name="refresh" :size="12" /> 重新整理</button>
+      <button v-if="auth.isAdmin" class="btn" title="上傳資料字典或定義檔，一次匯入說明、關聯與指標" @click="showImport = true"><Icon name="upload" :size="12" /> 匯入定義</button>
+      <div class="export">
+        <button class="btn" @click="showExport = !showExport"><Icon name="download" :size="12" /> 匯出</button>
+        <div v-if="showExport" class="menu" @mouseleave="showExport = false">
+          <button @click="doExport('excel')"><b>Excel 資料字典</b><span>所有資料集與欄位，可當範本填寫後匯入</span></button>
+          <button @click="doExport('yaml')"><b>FusionBI 定義檔（YAML）</b><span>完整定義：說明、關聯、指標、範例參數</span></button>
+        </div>
+      </div>
       <button class="btn primary" :disabled="!dirty" @click="save"><Icon name="save" :size="12" /> 儲存</button>
     </div>
 
@@ -282,4 +323,9 @@ const cardLabel = (c: string) => ({ manyToOne: '多對一 (*:1)', oneToOne: '一
 .check { display: flex; gap: 6px; font-size: 12px; align-items: center; margin: 4px 0 8px; }
 .pad { padding: 16px; }
 .error { color: var(--danger); }
+.export { position: relative; }
+.export .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: #fff; border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.12); width: 300px; }
+.export .menu button { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 8px 12px; border: 0; background: none; cursor: pointer; font: inherit; }
+.export .menu button:hover { background: #F3F2F1; }
+.export .menu span { font-size: 11px; color: var(--fg-2); }
 </style>

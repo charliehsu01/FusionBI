@@ -6,12 +6,15 @@ import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
 import TableVisual from '@/components/visuals/TableVisual.vue'
 import ToolParamForm from '@/components/common/ToolParamForm.vue'
+import TableauQueryBuilder from './TableauQueryBuilder.vue'
 import { argsFromParams, isParamNotice, looksLikeMissingParam, missingParams, toolParams, type ToolParam } from '@/utils/toolParams'
 import { useAppStore } from '@/stores/app'
 import { useReportStore } from '@/stores/report'
 import { useAuthStore } from '@/stores/auth'
 import { api, errorMessage } from '@/api/client'
 import { datasetFromCatalog, kindIcon, kindLabel } from '@/utils/catalog'
+import UploadDialog from '@/components/uploads/UploadDialog.vue'
+import type { UploadedDataset } from '@/api/types'
 import type { CatalogDataset, DatasetSpec, Json, ReportParameter, VisualResult, WidgetSpec } from '@/api/types'
 
 /**
@@ -26,7 +29,12 @@ const router = useRouter()
 const auth = useAuthStore()
 
 interface ParamField { name: string; description?: string; type: string; required: boolean; value: string; asParameter: boolean }
-interface Picked { d: CatalogDataset; name: string; params: ParamField[]; advanced: boolean; argsText: string }
+interface Picked {
+  d: CatalogDataset; name: string; params: ParamField[]; advanced: boolean; argsText: string
+  /** Tableau 查詢建構器產生的參數（同一個資料來源可以加入多個） */
+  customArgs?: Record<string, Json>
+  label?: string
+}
 
 const title = ref(props.mode === 'create' ? '' : report.spec?.title ?? '')
 const search = ref('')
@@ -72,6 +80,27 @@ const sources = computed(() => (app.catalog?.sources ?? []).map(s => ({
 })))
 
 const pickedList = computed(() => Object.values(picked.value))
+const pickedEntries = computed(() => Object.entries(picked.value))
+const takenNames = computed(() => [...(report.spec?.datasets.map(x => x.name) ?? []), ...pickedList.value.map(p => p.name)])
+
+/** Tableau 已發佈資料來源：用查詢建構器挑欄位，而不是整份預設查詢 */
+const isTableauSource = (d?: CatalogDataset) => !!d && d.fetchTool === 'query-datasource' && d.fields.length > 0
+const rightTab = ref<'builder' | 'preview'>('builder')
+let customSeq = 0
+function addCustom(d: CatalogDataset, e: { name: string; label: string; args: Record<string, Json> }) {
+  picked.value = {
+    ...picked.value,
+    [`${keyOf(d)}#${++customSeq}`]: { d, name: e.name, params: [], advanced: false, argsText: '', customArgs: e.args, label: e.label },
+  }
+  app.notify('success', `已加入「${e.name}」，可以再調整欄位加入下一個`)
+}
+/** 查詢建構器的日期篩選是否綁報表參數 */
+const usesDateParams = (p: Picked) => JSON.stringify(p.customArgs ?? {}).includes('{{start_date}}')
+
+function removePicked(key: string) {
+  const { [key]: _, ...rest } = picked.value
+  picked.value = rest
+}
 
 /** 依 inputSchema 產生參數表單；日期類參數預設轉成報表參數（使用者可在報表上調整區間） */
 function paramFields(d: CatalogDataset): ParamField[] {
@@ -119,6 +148,8 @@ function toggle(d: CatalogDataset) {
 async function showPreview(d: CatalogDataset) {
   const k = keyOf(d)
   previewKey.value = k
+  // Tableau 資料來源預設打開查詢建構器，不直接撈整份資料
+  if (isTableauSource(d) && rightTab.value === 'builder') { preview.value = undefined; previewError.value = undefined; needParams.value = false; return }
   preview.value = undefined
   previewError.value = undefined
   if (!previewParams.value[k]) previewParams.value = { ...previewParams.value, [k]: toolParams(d) }
@@ -166,7 +197,15 @@ function finish() {
 
   for (const p of pickedList.value) {
     let args: Record<string, Json>
-    if (p.advanced) {
+    if (p.customArgs) {
+      args = JSON.parse(JSON.stringify(p.customArgs))
+      // 查詢建構器的日期篩選綁報表參數時，補上開始 / 結束日期參數
+      const text = JSON.stringify(args)
+      for (const n of ['start_date', 'end_date']) {
+        if (text.includes(`{{${n}}}`) && !params.some(x => x.name === n))
+          params.push({ name: n, type: 'date', label: n === 'start_date' ? '開始日期' : '結束日期', default: n === 'end_date' ? 'today' : 'year_start' })
+      }
+    } else if (p.advanced) {
       try { args = JSON.parse(p.argsText || '{}') } catch { app.notify('error', `「${p.name}」的參數 JSON 格式錯誤`); return }
     } else {
       args = { ...(p.d.defaultArgs ?? {}) }
@@ -206,6 +245,18 @@ function cancel() {
 }
 
 const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: '', sql: '', width: 12, height: 6 }
+
+// 上傳自己的 CSV / Excel：匯入後自動勾選
+const uploadOpen = ref(false)
+async function onUploaded(ds: UploadedDataset) {
+  uploadOpen.value = false
+  await app.loadCatalog(true)
+  const d = app.catalog?.sources.find(s => s.sourceId === 'uploads')?.datasets.find(x => x.key === ds.id)
+  if (d) {
+    if (!picked.value[keyOf(d)]) toggle(d)
+    void showPreview(d)
+  }
+}
 </script>
 
 <template>
@@ -224,7 +275,9 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
         <div class="search-row">
           <input v-model="search" placeholder="搜尋資料集或欄位名稱" />
           <button class="btn sm" :disabled="app.catalogLoading" title="重新讀取 MCP 目錄" @click="app.loadCatalog(true)"><Icon name="refresh" :size="12" /></button>
+          <button class="btn sm" title="上傳自己的 CSV / Excel 當資料集" @click="uploadOpen = true"><Icon name="upload" :size="12" /> 上傳檔案</button>
         </div>
+        <UploadDialog v-if="uploadOpen" @close="uploadOpen = false" @done="onUploaded" />
         <div v-if="app.catalogLoading" class="muted small"><span class="spinner sm" /> 正在讀取各個 MCP 資料來源…</div>
         <ErrorHint v-if="app.catalogError" :error="app.catalogError" compact />
         <div v-if="app.catalog && !app.catalog.sources.length" class="empty">
@@ -238,20 +291,30 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
             <div class="src-head"><Icon :name="kindIcon[s.kind]" :size="16" /><b>{{ s.sourceName }}</b><span class="tag">{{ kindLabel[s.kind] }}</span><span v-if="s.fetchedAt && !s.loading" class="muted small fetched" title="資料集清單有快取，按上方重新整理可立即更新">{{ ago(s.fetchedAt) }}更新</span></div>
             <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? '正在更新資料集清單…' : '正在讀取資料集（第一次會比較久，讀完會自動出現）…' }}</div>
             <ErrorHint v-else-if="s.error" :error="s.error" compact />
-            <div v-for="d in s.datasets" :key="d.key" class="ds" :class="{ on: !!picked[keyOf(d)], focus: previewKey === keyOf(d) }" @click="showPreview(d)">
+            <template v-for="(d, i) in s.datasets" :key="d.key">
+            <div v-if="d.group && d.group !== s.datasets[i - 1]?.group" class="grp">{{ d.group }}</div>
+            <div class="ds" :class="{ on: !!picked[keyOf(d)] || pickedEntries.some(([k]) => k.startsWith(keyOf(d) + '#')), focus: previewKey === keyOf(d) }" @click="showPreview(d)">
               <input type="checkbox" :checked="!!picked[keyOf(d)]" @click.stop="toggle(d)" />
               <div class="info">
                 <div class="name">{{ d.name }}</div>
                 <div class="muted small desc">{{ d.description || d.fetchTool }}</div>
-                <div class="muted small">{{ d.fields.length ? `${d.fields.length} 個欄位` : isParamNotice(d.error) ? '需要填參數，預覽時可以填寫' : '欄位未知' }}{{ d.error && !isParamNotice(d.error) ? ' · ⚠ ' + d.error : '' }}</div>
+                <div class="muted small">{{ d.fields.length ? `${d.fields.length} 個欄位` : isParamNotice(d.error) ? '需要填參數，預覽時可以填寫' : '欄位未知' }}{{ d.error && !isParamNotice(d.error) ? ' · ⚠ ' + d.error : '' }}{{ isTableauSource(d) ? ' · 可用查詢建構器拆成多個資料集' : '' }}</div>
               </div>
             </div>
+            </template>
           </div>
         </div>
       </div>
 
       <div class="right">
-        <template v-if="previewKey">
+        <template v-if="previewKey && isTableauSource(currentDataset)">
+          <div class="rtabs">
+            <button :class="{ on: rightTab === 'builder' }" @click="rightTab = 'builder'">查詢建構器</button>
+            <button :class="{ on: rightTab === 'preview' }" @click="rightTab = 'preview'; currentDataset && showPreview(currentDataset)">預覽預設查詢</button>
+          </div>
+          <TableauQueryBuilder v-if="rightTab === 'builder'" :dataset="currentDataset!" :taken-names="takenNames" @add="e => addCustom(currentDataset!, e)" />
+        </template>
+        <template v-if="previewKey && (!isTableauSource(currentDataset) || rightTab === 'preview')">
           <div class="muted small">預覽（前 50 列）</div>
           <div v-if="needParams || currentParams.length" class="need" :class="{ on: needParams }">
             <div v-if="needParams" class="need-title"><Icon name="info" :size="14" /> 這個資料集需要先填參數才能預覽</div>
@@ -273,7 +336,7 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
         </div>
         <div class="picked">
           <b class="small">已選擇 {{ pickedList.length }} 個</b>
-          <span v-for="p in pickedList" :key="keyOf(p.d)" class="chip">{{ p.d.name }} <button @click="toggle(p.d)"><Icon name="close" :size="10" /></button></span>
+          <span v-for="[k, p] in pickedEntries" :key="k" class="chip" :title="p.label">{{ p.customArgs ? p.name : p.d.name }} <button @click="removePicked(k)"><Icon name="close" :size="10" /></button></span>
         </div>
       </div>
     </div>
@@ -281,7 +344,7 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
     <!-- 步驟二：設定名稱與參數 -->
     <div v-else class="config">
       <p class="muted small">每個資料集會成為報表中的一張資料表。日期類參數預設會變成報表參數（例如開始 / 結束日期），之後可以在「篩選」窗格調整。</p>
-      <div v-for="p in pickedList" :key="keyOf(p.d)" class="cfg">
+      <div v-for="[k, p] in pickedEntries" :key="k" class="cfg">
         <div class="cfg-head">
           <Icon :name="kindIcon[app.catalog?.sources.find(s => s.sourceId === p.d.source)?.kind ?? 'mock']" :size="14" />
           <b>{{ p.d.name }}</b>
@@ -291,7 +354,10 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
           <input v-model="p.name" :class="{ bad: badNames.includes(p.name) }" />
         </label>
 
-        <template v-if="!p.advanced">
+        <div v-if="p.customArgs" class="muted small">
+          Tableau 查詢：{{ p.label }}{{ usesDateParams(p) ? '（日期依報表的開始 / 結束日期篩選）' : '' }}
+        </div>
+        <template v-else-if="!p.advanced">
           <div v-if="!p.params.length" class="muted small">這個資料集不需要參數。</div>
           <div v-for="f in p.params" :key="f.name" class="param">
             <div class="pname"><code>{{ f.name }}</code><span v-if="f.required" class="req">必填</span></div>
@@ -303,7 +369,7 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
         <label v-else class="field"><span>tool 參數（JSON）</span>
           <textarea v-model="p.argsText" class="code" rows="6" spellcheck="false" />
         </label>
-        <button class="link small" @click="p.advanced = !p.advanced">{{ p.advanced ? '改用表單' : '進階：直接編輯 JSON 參數' }}</button>
+        <button v-if="!p.customArgs" class="link small" @click="p.advanced = !p.advanced">{{ p.advanced ? '改用表單' : '進階：直接編輯 JSON 參數' }}</button>
         <div v-if="p.d.fetchHint && p.advanced" class="muted small hint2">{{ p.d.fetchHint }}</div>
       </div>
       <div v-if="missingRequired.length" class="err small">尚未填寫必填參數：{{ missingRequired.join('、') }}</div>
@@ -366,4 +432,8 @@ const previewWidget: WidgetSpec = { id: 'wizard-preview', type: 'table', title: 
 .need.on { background: #EFF6FC; border-color: #C7E0F4; }
 .need-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; color: #005A9E; }
 .need-actions { display: flex; gap: 8px; }
+.grp { font-size: 11px; font-weight: 600; color: var(--fg-2); padding: 6px 4px 2px; border-bottom: 1px solid var(--line); margin-top: 4px; }
+.rtabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); }
+.rtabs button { border: 0; background: none; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; border-bottom: 2px solid transparent; }
+.rtabs button.on { border-bottom-color: var(--accent); font-weight: 600; }
 </style>

@@ -8,13 +8,15 @@ import FilterBar from '@/components/report/FilterBar.vue'
 import VisualizationsPane from '@/components/panes/VisualizationsPane.vue'
 import DataPane from '@/components/panes/DataPane.vue'
 import CopilotPane from '@/components/copilot/CopilotPane.vue'
+import ThemePane from '@/components/panes/ThemePane.vue'
 import Modal from '@/components/common/Modal.vue'
 import PublishDialog from '@/components/report/PublishDialog.vue'
 import DataSourceWizard from '@/components/report/DataSourceWizard.vue'
 import { useReportStore, blankReport, type RightPane } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/api/client'
-import type { ReportSpec, WidgetType } from '@/api/types'
+import type { ReportSpec } from '@/api/types'
+import { visualTypeGroups } from '@/utils/visualTypes'
 
 const report = useReportStore()
 const app = useAppStore()
@@ -32,6 +34,8 @@ const showWizard = ref(false)
 
 async function init(id: string) {
   loadError.value = undefined
+  // 打開報表一律是編輯狀態；要給人看時再按「閱讀模式」
+  report.mode = 'edit'
   if (report.spec?.id === id && (report.isNew || route.query.draft)) return // AI 草稿已在 store 中
   if (id === 'new') {
     // 建立報表第一步：先從既有的 MCP 資料來源選資料集
@@ -49,6 +53,24 @@ async function init(id: string) {
 
 watch(() => route.params.id as string, id => id && init(id), { immediate: true })
 if (!app.catalog) void app.loadCatalog()
+
+// ── 閱讀模式：收起功能區與側邊窗格，只留報表本身（Esc 或右上角按鈕離開） ──
+let paneBeforeRead: typeof report.pane = null
+function enterRead() {
+  paneBeforeRead = report.pane
+  report.pane = null
+  report.selectedId = undefined
+  report.mode = 'read'
+}
+function exitRead() {
+  report.mode = 'edit'
+  report.pane = paneBeforeRead
+}
+function onReadKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && report.mode === 'read' && !document.querySelector('.overlay, .html-modal')) exitRead()
+}
+window.addEventListener('keydown', onReadKey)
+onBeforeUnmount(() => window.removeEventListener('keydown', onReadKey))
 
 const confirmLeave = () => !report.dirty || confirm('報表有未儲存的變更，確定要離開？')
 onBeforeRouteLeave(confirmLeave)
@@ -100,27 +122,23 @@ function applyJson() {
   }
 }
 
-const insertTypes: { type: WidgetType; label: string }[] = [
-  { type: 'bar', label: '直條圖' }, { type: 'stacked', label: '堆疊' }, { type: 'hbar', label: '橫條圖' },
-  { type: 'line', label: '折線圖' }, { type: 'area', label: '區域圖' }, { type: 'pie', label: '圓形圖' },
-  { type: 'donut', label: '環圈圖' }, { type: 'scatter', label: '散佈圖' }, { type: 'kpi', label: '卡片' },
-  { type: 'table', label: '資料表' }, { type: 'slicer', label: '交叉分析篩選器' },
-]
 </script>
 
 <template>
   <div class="report-view">
     <!-- 功能區（Ribbon） -->
-    <div class="ribbon">
+    <!-- 閱讀模式：只留報表 -->
+    <div v-if="report.mode === 'read' && report.spec" class="read-bar">
+      <Icon name="eye" :size="14" /> <b>閱讀模式</b>
+      <span class="muted small">只顯示報表，可以切換頁面、篩選與點選圖表；按 Esc 或右邊按鈕回到編輯</span>
+      <span class="spacer" />
+      <button class="btn sm primary" @click="exitRead"><Icon name="edit" :size="12" /> 回到編輯</button>
+    </div>
+    <div v-else class="ribbon">
       <div class="ribbon-tabs">
         <button :class="{ on: ribbon === 'home' }" @click="ribbon = 'home'">常用</button>
         <button :class="{ on: ribbon === 'insert' }" @click="ribbon = 'insert'">插入</button>
         <button :class="{ on: ribbon === 'view' }" @click="ribbon = 'view'">檢視</button>
-        <div class="spacer" />
-        <div v-if="report.spec" class="mode-switch">
-          <button :class="{ on: report.mode === 'read' }" @click="report.mode = 'read'"><Icon name="eye" :size="14" /> 閱讀</button>
-          <button :class="{ on: report.mode === 'edit' }" @click="report.mode = 'edit'"><Icon name="edit" :size="14" /> 編輯</button>
-        </div>
       </div>
 
       <div class="ribbon-body">
@@ -143,22 +161,28 @@ const insertTypes: { type: WidgetType; label: string }[] = [
             <span class="group-label">資料 / 模型</span>
           </div>
           <div class="group">
+            <button class="rb big" :class="{ on: report.pane === 'theme' }" :disabled="!report.spec" @click="togglePane('theme')"><Icon name="palette" :size="22" /><span>主題</span></button>
+            <span class="group-label">樣式</span>
+          </div>
+          <div class="group">
             <button class="rb big copilot-btn" :class="{ on: report.pane === 'copilot' }" @click="togglePane('copilot')"><Icon name="sparkle" :size="22" /><span>Copilot</span></button>
             <span class="group-label">AI</span>
           </div>
           <div class="group">
             <button class="rb big" @click="openJson"><Icon name="sql" :size="22" /><span>報表規格</span></button>
             <button class="rb big" :disabled="!report.spec" @click="showPublish = true"><Icon name="focus" :size="22" /><span>發佈 / 常駐</span></button>
+            <button class="rb big" :disabled="!report.spec" title="收起功能區與窗格，只看報表（Esc 回到編輯）" @click="enterRead"><Icon name="eye" :size="22" /><span>閱讀模式</span></button>
             <span class="group-label">分享</span>
           </div>
         </template>
 
         <template v-else-if="ribbon === 'insert'">
-          <div class="group">
-            <button v-for="t in insertTypes" :key="t.type" class="rb big" :disabled="report.mode === 'read'" @click="report.addWidget(t.type)">
-              <Icon :name="t.type" :size="22" /><span>{{ t.label }}</span>
+          <!-- 視覺效果依用途分組，HTML 自由排版放最後 -->
+          <div v-for="g in visualTypeGroups" :key="g.name" class="group">
+            <button v-for="t in g.types" :key="t.type" class="rb big" :disabled="report.mode === 'read'" :title="t.label" @click="report.addWidget(t.type)">
+              <Icon :name="t.type" :size="22" /><span>{{ t.short }}</span>
             </button>
-            <span class="group-label">視覺效果</span>
+            <span class="group-label">{{ g.name }}</span>
           </div>
           <div class="group">
             <button class="rb big" :disabled="report.mode === 'read'" @click="report.addPage()"><Icon name="page" :size="22" /><span>新頁面</span></button>
@@ -170,6 +194,7 @@ const insertTypes: { type: WidgetType; label: string }[] = [
             <button class="rb big" :class="{ on: report.showFilters }" @click="report.showFilters = !report.showFilters"><Icon name="filter" :size="22" /><span>篩選</span></button>
             <button class="rb big" :class="{ on: report.pane === 'visualizations' }" @click="togglePane('visualizations')"><Icon name="viz" :size="22" /><span>視覺效果</span></button>
             <button class="rb big" :class="{ on: report.pane === 'data' }" @click="togglePane('data')"><Icon name="data" :size="22" /><span>資料</span></button>
+            <button class="rb big" :class="{ on: report.pane === 'theme' }" @click="togglePane('theme')"><Icon name="palette" :size="22" /><span>主題</span></button>
             <button class="rb big" :class="{ on: report.pane === 'copilot' }" @click="togglePane('copilot')"><Icon name="sparkle" :size="22" /><span>Copilot</span></button>
             <span class="group-label">顯示窗格</span>
           </div>
@@ -187,14 +212,16 @@ const insertTypes: { type: WidgetType; label: string }[] = [
       </div>
 
 
-      <aside v-if="report.pane" class="side" :class="{ wide: report.pane === 'copilot' }">
+      <aside v-if="report.pane && report.mode !== 'read'" class="side" :class="{ wide: report.pane === 'copilot' }">
         <VisualizationsPane v-if="report.pane === 'visualizations'" />
         <DataPane v-else-if="report.pane === 'data'" />
+        <ThemePane v-else-if="report.pane === 'theme'" />
         <CopilotPane v-else />
       </aside>
-      <div class="rail-right">
+      <div v-if="report.mode !== 'read'" class="rail-right">
         <button :class="{ on: report.pane === 'visualizations' }" title="視覺效果" @click="togglePane('visualizations')"><Icon name="viz" /></button>
         <button :class="{ on: report.pane === 'data' }" title="資料" @click="togglePane('data')"><Icon name="data" /></button>
+        <button :class="{ on: report.pane === 'theme' }" title="報表主題" @click="togglePane('theme')"><Icon name="palette" /></button>
         <button :class="{ on: report.pane === 'copilot' }" title="Copilot" class="ai" @click="togglePane('copilot')"><Icon name="sparkle" /></button>
       </div>
     </div>
@@ -232,9 +259,8 @@ const insertTypes: { type: WidgetType; label: string }[] = [
 .ribbon-tabs > button { border: none; background: none; padding: 6px 12px; font-size: 13px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--fg-1); }
 .ribbon-tabs > button.on { border-bottom-color: var(--brand); font-weight: 600; }
 .spacer { flex: 1; }
-.mode-switch { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
-.mode-switch button { border: none; background: #fff; padding: 3px 10px; font-size: 12px; display: flex; gap: 4px; align-items: center; cursor: pointer; }
-.mode-switch button.on { background: #252423; color: #fff; }
+.read-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; flex-shrink: 0; }
+.read-bar .spacer { flex: 1; }
 .ribbon-body { display: flex; align-items: stretch; height: 74px; padding: 4px 8px 0; overflow-x: auto; }
 .group { display: flex; align-items: flex-start; gap: 2px; padding: 0 8px; border-right: 1px solid #EDEBE9; position: relative; padding-bottom: 16px; }
 .group-label { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--fg-3); }

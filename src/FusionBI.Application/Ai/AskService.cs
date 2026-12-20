@@ -12,14 +12,48 @@ namespace FusionBI.Application.Ai;
 
 public sealed record ChatTurn(string Role, string Content);
 
-public sealed record AskRequest(string Question, IReadOnlyList<ChatTurn>? History = null, ReportSpec? Report = null);
+public sealed record AskRequest(
+    string Question,
+    IReadOnlyList<ChatTurn>? History = null,
+    ReportSpec? Report = null,
+    AskFocus? Focus = null,
+    /// <summary>報表參數目前的值（例如日期區間），查詢時代入資料集參數的 {{name}}。</summary>
+    IReadOnlyDictionary<string, JsonNode?>? Parameters = null,
+    /// <summary>選填：使用者附的圖片（data URL，最多 4 張），例如想對照的圖表或樣式。</summary>
+    IReadOnlyList<string>? Images = null,
+    /// <summary>Agent 模式：AI 判斷使用者想建立 / 修改報表時，可以呼叫 edit_report 交給報表設計流程。</summary>
+    bool AllowEdit = false);
+
+/// <summary>使用者正在看的地方：選取的視覺效果、點選的資料點、反白的文字、目前頁面與篩選。</summary>
+public sealed record AskFocus(
+    string? PageName = null,
+    IReadOnlyList<FocusVisual>? Visuals = null,
+    FocusPoint? Point = null,
+    string? SelectedText = null,
+    /// <summary>目前生效的篩選（人看得懂的文字，例如「region = 北區」）。</summary>
+    IReadOnlyList<string>? Filters = null);
+
+/// <summary>視覺效果與它目前畫面上的結果（前端已經算好，不必重查）。</summary>
+public sealed record FocusVisual(
+    string Id,
+    string? Title,
+    string Type,
+    string Sql,
+    string? X = null,
+    IReadOnlyList<string>? Y = null,
+    IReadOnlyList<string>? Columns = null,
+    IReadOnlyList<JsonNode?>? Rows = null,
+    int? TotalRows = null);
+
+public sealed record FocusPoint(string? VisualId, string? Category, string? Series, JsonNode? Value);
 
 public sealed record AgentStep(string Tool, string Summary, bool IsError, long ElapsedMs);
 
 /// <summary>AI 回答附帶的視覺效果：可直接「釘選到報表」。</summary>
 public sealed record AskVisual(WidgetSpec Widget, IReadOnlyList<DatasetSpec> Datasets, VisualResult Result);
 
-public sealed record AskResponse(string Answer, AskVisual? Visual, IReadOnlyList<AgentStep> Steps, string Model, int InputTokens, int OutputTokens);
+/// <param name="EditInstruction">Agent 模式下 AI 決定要修改報表時的完整需求；前端接著呼叫報表設計（generate-report）。</param>
+public sealed record AskResponse(string Answer, AskVisual? Visual, IReadOnlyList<AgentStep> Steps, string Model, int InputTokens, int OutputTokens, string? EditInstruction = null);
 
 /// <summary>
 /// 自然語言問答（類似 Power BI Copilot / Q&A）：
@@ -37,29 +71,49 @@ public sealed class AskService(
 
     public async Task<AskResponse> AskAsync(AskRequest request, CancellationToken ct)
     {
+        var images = LlmImage.Parse(request.Images);
         var llm = await llmFactory.CreateAsync(ct) ?? throw new LlmNotConfiguredException();
         var settings = await settingsStore.GetAsync(ct);
         var catalog = await catalogService.GetAsync(false, ct);
 
-        var system = BuildSystemPrompt(catalog, request.Report);
+        var system = BuildSystemPrompt(catalog, request.Report, request.Focus, request.Parameters) + (request.AllowEdit ? EditRules : "");
         var messages = new List<LlmMessage>();
         foreach (var turn in (request.History ?? []).TakeLast(12))
             messages.Add(turn.Role == "assistant" ? LlmMessage.Assistant(turn.Content) : LlmMessage.User(turn.Content));
-        messages.Add(LlmMessage.User(request.Question));
+        messages.Add(LlmMessage.User(images.Count > 0
+            ? request.Question + $"\n\n（附上 {images.Count} 張圖片供參考。圖片中的數字只是參考，回答的數字一律以查詢結果為準。）"
+            : request.Question, images));
 
-        var tools = Tools();
+        var tools = Tools(request.AllowEdit);
         var steps = new List<AgentStep>();
         AskVisual? visual = null;
         int inTokens = 0, outTokens = 0;
 
         for (var step = 0; step < settings.General.MaxAgentSteps; step++)
         {
-            var response = await llm.CompleteAsync(new LlmRequest(system, messages, tools), ct);
+            LlmResponse response;
+            try
+            {
+                response = await llm.CompleteAsync(new LlmRequest(system, messages, tools), ct);
+            }
+            catch (LlmProviderException ex) when (images.Count > 0 && step == 0)
+            {
+                throw LlmProviderException.WithImageHint(ex);
+            }
             inTokens += response.Usage?.InputTokens ?? 0;
             outTokens += response.Usage?.OutputTokens ?? 0;
 
             if (response.ToolCalls.Count == 0)
                 return new AskResponse(response.Text ?? "（沒有回應）", visual, steps, llm.DisplayName, inTokens, outTokens);
+
+            // Agent 模式：要改報表就交給報表設計流程（前端會接著執行並套用）
+            if (request.AllowEdit && response.ToolCalls.FirstOrDefault(c => c.Name == EditTool) is { } edit)
+            {
+                var instruction = edit.Arguments["instruction"]?.GetValue<string>();
+                if (string.IsNullOrWhiteSpace(instruction)) instruction = request.Question;
+                steps.Add(new AgentStep(EditTool, "修改報表：" + FusionJson.Truncate(instruction, 80), false, 0));
+                return new AskResponse(response.Text ?? "", visual, steps, llm.DisplayName, inTokens, outTokens, instruction);
+            }
 
             messages.Add(LlmMessage.Assistant(response.Text, response.ToolCalls));
             foreach (var call in response.ToolCalls)
@@ -69,7 +123,7 @@ public sealed class AskService(
                 var isError = false;
                 try
                 {
-                    (result, var shown) = await ExecuteToolAsync(call, catalog, settings.General.MaxRowsPerVisual, ct);
+                    (result, var shown) = await ExecuteToolAsync(call, catalog, request, settings.General.MaxRowsPerVisual, ct);
                     if (shown is not null) visual = shown;
                     steps.Add(new AgentStep(call.Name, Summarize(call), false, sw.ElapsedMilliseconds));
                 }
@@ -90,9 +144,11 @@ public sealed class AskService(
             inTokens + (final.Usage?.InputTokens ?? 0), outTokens + (final.Usage?.OutputTokens ?? 0));
     }
 
-    private async Task<(string Result, AskVisual? Visual)> ExecuteToolAsync(LlmToolCall call, Abstractions.Catalog catalog, int maxRows, CancellationToken ct)
+    private async Task<(string Result, AskVisual? Visual)> ExecuteToolAsync(LlmToolCall call, Abstractions.Catalog catalog, AskRequest request, int maxRows, CancellationToken ct)
     {
         var args = call.Arguments;
+        // 沿用報表目前的參數值與衍生表，讓追問的查詢和畫面上看到的是同一份資料
+        var views = request.Report?.Views ?? [];
         switch (call.Name)
         {
             case "get_dataset_details":
@@ -114,7 +170,7 @@ public sealed class AskService(
                 var datasets = ParseDatasets(args);
                 var sql = Required(args, "sql");
                 if (!SqlGuard.IsSingleSelect(sql)) throw new ToolInputException("sql 只能是單一 SELECT / WITH。");
-                var (result, infos) = await executor.QueryAsync(new AdHocQuery(datasets, sql), maxRows, ct);
+                var (result, infos) = await executor.QueryAsync(new AdHocQuery(datasets, sql, request.Parameters, views), maxRows, ct);
                 return (FusionJson.Serialize(new
                 {
                     datasets = infos.Select(i => new { i.Name, rows = i.RowCount, i.Error }),
@@ -134,12 +190,26 @@ public sealed class AskService(
                              ?? throw new ToolInputException("缺少 visual。");
                 if (string.IsNullOrWhiteSpace(widget.Id)) widget.Id = "qa-" + Guid.NewGuid().ToString("N")[..6];
                 if (widget.Height <= 0) widget.Height = 4;
-                if (string.IsNullOrWhiteSpace(widget.Sql) || !SqlGuard.IsSingleSelect(widget.Sql))
+                if (widget.Type is WidgetType.Slicer or WidgetType.Text) throw new ToolInputException("show_visual 不支援 slicer 與 text。");
+                var isHtml = widget.Type == WidgetType.Html;
+                if (isHtml && string.IsNullOrWhiteSpace(widget.Html)) throw new ToolInputException("type = html 時必須提供 html 範本。");
+                if (!(isHtml && string.IsNullOrWhiteSpace(widget.Sql)) && (string.IsNullOrWhiteSpace(widget.Sql) || !SqlGuard.IsSingleSelect(widget.Sql)))
                     throw new ToolInputException("visual.sql 必須是單一 SELECT / WITH。");
 
-                var (result, _) = await executor.QueryAsync(new AdHocQuery(datasets, widget.Sql), maxRows, ct);
-                if (result.Error is not null) throw new ToolInputException("圖表 SQL 執行失敗：" + result.Error);
+                QueryResult result = new(widget.Id, [], [], false, null);
+                if (!string.IsNullOrWhiteSpace(widget.Sql))
+                {
+                    (result, _) = await executor.QueryAsync(new AdHocQuery(datasets, widget.Sql, request.Parameters, views), maxRows, ct);
+                    if (result.Error is not null) throw new ToolInputException("圖表 SQL 執行失敗：" + result.Error);
+                }
                 var visualResult = new VisualResult(widget.Id, result.Columns, result.Rows, result.Truncated, null);
+                if (isHtml)
+                {
+                    var rendered = HtmlTemplate.Render(widget.Html!, result.Rows);
+                    visualResult = visualResult with { Html = HtmlTemplate.Document(rendered.Html, request.Report?.Theme) };
+                    if (rendered.Warnings.Count > 0)
+                        return ($"HTML 區塊已顯示，但範本有問題：{string.Join("；", rendered.Warnings)}。請修正後重新呼叫 show_visual。", new AskVisual(widget, datasets, visualResult));
+                }
                 return ($"圖表已顯示給使用者（{result.Rows.Count} 列）。請接著用文字回答。", new AskVisual(widget, datasets, visualResult));
             }
 
@@ -174,10 +244,46 @@ public sealed class AskService(
         _ => call.Name,
     };
 
-    private static string BuildSystemPrompt(Abstractions.Catalog catalog, ReportSpec? report)
+    /// <summary>使用者選取的內容：問題通常就是針對這裡，回答要先扣住它。</summary>
+    internal static string FocusContext(AskFocus? focus)
+    {
+        if (focus is null) return "";
+        var hasVisuals = focus.Visuals is { Count: > 0 };
+        if (!hasVisuals && focus.Point is null && string.IsNullOrWhiteSpace(focus.SelectedText)) return "";
+
+        var sb = new System.Text.StringBuilder("\n# 使用者目前聚焦的內容（這次的問題針對這裡）\n");
+        if (!string.IsNullOrWhiteSpace(focus.PageName)) sb.AppendLine($"- 頁面：{focus.PageName}");
+        if (focus.Filters is { Count: > 0 }) sb.AppendLine($"- 目前生效的篩選：{string.Join("；", focus.Filters)}（畫面上的數字已套用；重新查詢時請在 SQL 加上相同條件）");
+        foreach (var v in focus.Visuals ?? [])
+        {
+            sb.AppendLine($"\n## 視覺效果「{v.Title}」（{v.Type}{(v.X is null ? "" : $"，X = {v.X}")}{(v.Y is { Count: > 0 } ? $"，Y = {string.Join(", ", v.Y)}" : "")}）");
+            sb.AppendLine("SQL：");
+            sb.AppendLine("```sql\n" + FusionJson.Truncate(v.Sql, 3000) + "\n```");
+            if (v.Rows is { Count: > 0 })
+            {
+                var more = v.TotalRows is int total && total > v.Rows.Count ? $"（共 {total} 列，以下是前 {v.Rows.Count} 列）" : "";
+                sb.AppendLine($"畫面上的結果{more}，欄位 {string.Join(", ", v.Columns ?? [])}：");
+                sb.AppendLine("```json\n" + FusionJson.Truncate(FusionJson.Serialize(v.Rows), 6000) + "\n```");
+            }
+        }
+        if (focus.Point is { } p)
+            sb.AppendLine($"\n- 使用者點選的資料點：類別「{p.Category}」{(p.Series is null ? "" : $"、數列「{p.Series}」")}、值 {p.Value?.ToJsonString()}");
+        if (!string.IsNullOrWhiteSpace(focus.SelectedText))
+            sb.AppendLine($"\n- 使用者反白的文字：「{FusionJson.Truncate(focus.SelectedText!, 500)}」");
+        sb.AppendLine("""
+
+回答方式：先直接回應聚焦的內容（例如解釋這個點為什麼高或低、這段文字代表什麼）。
+需要更細的資料（下鑽、拆解、和前期比較）時，用 run_query 以同樣的 datasets 加上條件或維度重新查詢，數字以查詢結果為準；
+畫面上的結果可以直接引用，不必重查。適合用圖呈現時呼叫 show_visual。
+""");
+        return sb.ToString();
+    }
+
+    private static string BuildSystemPrompt(Abstractions.Catalog catalog, ReportSpec? report, AskFocus? focus, IReadOnlyDictionary<string, JsonNode?>? parameters)
     {
         var reportContext = report is null ? "" :
-            $"\n# 使用者目前開啟的報表（可沿用其中的 datasets）\n```json\n{FusionJson.Truncate(FusionJson.Serialize(new { report.Title, report.Datasets, report.Parameters }), 8000)}\n```\n";
+            $"\n# 使用者目前開啟的報表（可沿用其中的 datasets；衍生表 views 可以直接在 SQL 中查詢）\n```json\n{FusionJson.Truncate(FusionJson.Serialize(new { report.Title, report.Datasets, report.Views, report.Parameters, currentParameterValues = parameters }), 8000)}\n```\n";
+        reportContext += FocusContext(focus);
 
         return $$$"""
 你是企業 BI 分析助理（類似 Power BI Copilot）。使用者用自然語言提問，你要從多個 MCP 資料來源
@@ -192,7 +298,8 @@ public sealed class AskService(
    不要貼 SQL，除非使用者要求。
 
 {{{SpecSchema.Rules}}}
-- show_visual 的 visual.type 可為 {{{SpecSchema.VisualTypes}}}（不含 slicer）。
+- show_visual 的 visual.type 可為 {{{SpecSchema.VisualTypes}}}（不含 slicer、text）。
+- 使用者要求用 HTML（「用 html」「HTML 區塊」等）呈現時，show_visual 必須用 type = html，填 html 範本（語法見 visual 的 html 說明），不可改用 bar 等一般圖表。
 
 # 可用資料（目錄）
 {{{CatalogService.Describe(catalog, includeSamples: true)}}}
@@ -200,11 +307,34 @@ public sealed class AskService(
 """;
     }
 
-    private static IReadOnlyList<LlmToolDefinition> Tools()
+    private const string EditTool = "edit_report";
+
+    private const string EditRules = """
+
+## 修改報表（Agent 模式）
+使用者要求建立、新增、刪除、修改報表內容時（例如「加一張各區營收的圖」「把這張改成熱力圖」「換深色主題」「新增一頁」「改標題」），
+不要用 show_visual 代替，直接呼叫 edit_report，把需求完整寫進 instruction：要改哪個視覺效果（用標題稱呼）、改成什麼、資料怎麼算。
+使用者聚焦的視覺效果就是要修改的對象。只是問資料、要解釋或分析時，照一般方式查詢與回答，不要呼叫 edit_report。
+""";
+
+    private static IReadOnlyList<LlmToolDefinition> Tools(bool allowEdit = false)
     {
         var datasetsSchema = new JsonObject { ["type"] = "array", ["items"] = SpecSchema.Dataset(), ["description"] = "要載入 DuckDB 的資料集" };
+        IReadOnlyList<LlmToolDefinition> edit = allowEdit
+            ? [new(EditTool, "使用者要建立或修改報表時呼叫：把需求交給報表設計流程，系統會產生新的報表規格、試跑後套用到畫面。",
+                new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
+                    {
+                        ["instruction"] = new JsonObject { ["type"] = "string", ["description"] = "完整的修改需求（繁體中文），包含要改的視覺效果標題、改成什麼、資料怎麼算" },
+                    },
+                    ["required"] = new JsonArray("instruction"),
+                })]
+            : [];
         return
         [
+            .. edit,
             new("get_dataset_details", "取得某個資料集的完整欄位、inputSchema、預設參數與範例資料。",
                 new JsonObject
                 {

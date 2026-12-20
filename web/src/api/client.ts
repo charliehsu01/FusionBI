@@ -1,9 +1,9 @@
 import { withBase } from '@/utils/base'
 import type {
+  VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
   AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
-  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole,
-} from './types'
+  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme } from './types'
 
 /** 後端回傳的 RFC 7807 ProblemDetails。 */
 export class ApiError extends Error {
@@ -18,11 +18,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const form = body instanceof FormData
   const res = await fetch(withBase(url), {
     method,
     signal,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    // 上傳檔案用表單；自訂標頭讓後端確認是 App 自己送的（跨站表單帶不了）
+    headers: body === undefined ? undefined : form ? { 'X-FusionBI-Upload': '1' } : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   })
   if (res.status === 204) return undefined as T
   const text = await res.text()
@@ -35,7 +37,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   if (!res.ok) {
     // 登入過期或帳號被停用：通知 App 回到登入頁（登入相關 API 自己處理）
     if (res.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event('fusionbi:unauthorized'))
-    if (res.status === 403) throw new ApiError(403, data?.title === '請先修改密碼' ? data.detail : '這個功能只有系統管理員可以使用，請聯絡管理員。')
+    if (res.status === 403) throw new ApiError(403, (data?.title === '請先修改密碼' || data?.title === '沒有權限') && data.detail ? data.detail : '這個功能只有系統管理員可以使用，請聯絡管理員。')
     const errors: string[] = data?.errors ?? []
     throw new ApiError(res.status, data?.detail ?? data?.title ?? `HTTP ${res.status}`, errors)
   }
@@ -46,6 +48,7 @@ const get = <T>(url: string) => request<T>('GET', url)
 const post = <T>(url: string, body?: unknown, signal?: AbortSignal) => request<T>('POST', url, body, signal)
 const put = <T>(url: string, body: unknown) => request<T>('PUT', url, body)
 const del = (url: string) => request<void>('DELETE', url)
+const patch = <T>(url: string, body: unknown) => request<T>('PATCH', url, body)
 const enc = encodeURIComponent
 
 export interface RunPayload {
@@ -73,10 +76,15 @@ export const api = {
   // 設定
   settings: () => get<AppSettings>('/api/settings/'),
   saveLlm: (s: LlmSettings) => put<LlmSettings>('/api/settings/llm', s),
-  llmKeyStatus: () => get<{ anthropic: KeyStatus; azureOpenAi: KeyStatus }>('/api/settings/llm/key-status'),
-  testLlm: (s: LlmSettings) => post<{ ok: boolean; model?: string; reply?: string; error?: string; elapsedMs: number }>('/api/settings/llm/test', s),
+  llmKeyStatus: () => get<{ anthropic: KeyStatus; azureOpenAi: KeyStatus; azureFoundry: KeyStatus; openAi?: KeyStatus }>('/api/settings/llm/key-status'),
+  testLlm: (s: LlmSettings) => post<{ ok: boolean; model?: string; reply?: string; error?: string; toolWarning?: string | null; elapsedMs: number }>('/api/settings/llm/test', s),
   saveGeneral: (s: GeneralSettings) => put<GeneralSettings>('/api/settings/general', s),
   saveEntra: (s: EntraIdSettings) => put<EntraIdSettings>('/api/settings/entra', s),
+  databaseStatus: () => get<DatabaseStatus>('/api/settings/database'),
+  testDatabase: (body: { provider: DatabaseProvider; connectionString: string }) =>
+    post<{ ok: boolean; message: string }>('/api/settings/database/test', body),
+  saveDatabase: (body: { provider: DatabaseProvider; connectionString: string; copyData: boolean }) =>
+    put<{ ok: boolean; message: string; copied?: number; restartRequired?: boolean }>('/api/settings/database', body),
   testEntra: (s: EntraIdSettings) => post<{ ok: boolean; message: string; redirectUri: string }>('/api/settings/entra/test', s),
 
   // 資料來源
@@ -95,8 +103,27 @@ export const api = {
 
   // 報表
   reports: () => get<ReportSummary[]>('/api/reports/'),
+  visualComponents: () => get<VisualComponentDef[]>('/api/visuals'),
+
+  // ── 自訂資料集（上傳的 CSV / Excel） ──
+  uploads: () => get<{ items: UploadInfo[]; quota: UploadQuota }>('/api/uploads/'),
+  uploadShareTargets: () => get<ShareTarget[]>('/api/uploads/share-targets'),
+  uploadPreview: (file: File, options: { sheet?: string; headerRow?: number; encoding?: string } = {}) => {
+    const f = new FormData()
+    f.append('file', file)
+    if (options.sheet) f.append('sheet', options.sheet)
+    if (options.headerRow) f.append('headerRow', String(options.headerRow))
+    if (options.encoding) f.append('encoding', options.encoding)
+    return post<UploadPreview>('/api/uploads/preview', f)
+  },
+  uploadRepreview: (token: string, options: { sheet?: string | null; headerRow?: number; encoding?: string | null }) =>
+    post<UploadPreview>(`/api/uploads/preview/${enc(token)}`, options),
+  uploadCommit: (body: UploadCommit) => post<UploadedDataset>('/api/uploads/', body),
+  uploadUpdate: (id: string, body: { name?: string; tableName?: string; description?: string; visibility?: UploadVisibility; sharedWith?: string[] }) =>
+    patch<UploadedDataset>(`/api/uploads/${enc(id)}`, body),
+  uploadDelete: (id: string) => del(`/api/uploads/${enc(id)}`),
   report: (id: string) => get<ReportSpec>(`/api/reports/${enc(id)}`),
-  saveReport: (spec: ReportSpec) => put<ReportSpec>(`/api/reports/${enc(spec.id)}`, spec),
+  saveReport: (spec: ReportSpec, force = false) => put<ReportSpec>(`/api/reports/${enc(spec.id)}${force ? '?force=true' : ''}`, spec),
   deleteReport: (id: string) => del(`/api/reports/${enc(id)}`),
   runSaved: (id: string, p: RunPayload, signal?: AbortSignal) => post<RunResult>(`/api/reports/${enc(id)}/run`, p, signal),
   runDraft: (spec: ReportSpec, p: RunPayload, signal?: AbortSignal) => post<RunResult>('/api/reports/run-draft', { spec, ...p }, signal),
@@ -108,11 +135,19 @@ export const api = {
   snapshot: (id: string) => get<ReportSnapshot>(`/api/reports/${enc(id)}/snapshot`),
   exportHtmlUrl: (id: string, refresh = false) => withBase(`/api/reports/${enc(id)}/export.html${refresh ? '?refresh=true' : ''}`),
 
+  renderHtml: (html: string, rows: unknown[], theme?: ReportTheme | null) =>
+    post<{ html: string; warnings: string[] }>('/api/reports/render-html', { html, rows, theme }),
+
   // AI
-  ask: (question: string, history: ChatTurn[], report?: ReportSpec, signal?: AbortSignal) =>
-    post<AskResponse>('/api/ai/ask', { question, history, report }, signal),
-  generateReport: (prompt: string, baseSpec?: ReportSpec) =>
-    post<GenerateReportResult>('/api/ai/generate-report', { prompt, baseSpec }),
+  /** allowEdit：Agent 模式，AI 可以決定改報表（回傳 editInstruction） */
+  ask: (question: string, history: ChatTurn[], report?: ReportSpec, signal?: AbortSignal, focus?: AskFocus, parameters?: Record<string, Scalar>, images?: string[], allowEdit = false) =>
+    post<AskResponse>('/api/ai/ask', { question, history, report, focus, parameters, images, allowEdit }, signal),
+  /** images：參考樣式的截圖（data URL） */
+  generateReport: (prompt: string, baseSpec?: ReportSpec, images?: string[]) =>
+    post<GenerateReportResult>('/api/ai/generate-report', { prompt, baseSpec, images }),
+  /** 用一句話請 AI 修改 HTML 區塊的範本 */
+  editHtml: (body: { html?: string | null; instruction: string; columns?: ColumnInfo[]; rows?: Row[]; theme?: ReportTheme | null; title?: string; images?: string[] }, signal?: AbortSignal) =>
+    post<{ html: string; summary?: string; warnings: string[]; model: string }>('/api/ai/edit-html', body, signal),
 }
 
 export function errorMessage(e: unknown): string {

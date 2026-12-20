@@ -41,7 +41,7 @@ const presets: Preset[] = [
         { name: 'AUTH', value: 'pat', secret: false },
         { name: 'PAT_NAME', value: '', secret: false },
         { name: 'PAT_VALUE', value: '${TABLEAU_PAT_VALUE}', secret: true },
-        { name: 'INCLUDE_TOOLS', value: 'list-datasources,get-datasource-metadata,query-datasource,list-views,get-view-data', secret: false },
+        { name: 'INCLUDE_TOOLS', value: 'list-datasources,get-datasource-metadata,query-datasource,list-workbooks,list-views,get-view-data', secret: false },
       ],
     }),
   },

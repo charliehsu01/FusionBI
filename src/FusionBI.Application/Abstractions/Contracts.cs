@@ -26,7 +26,11 @@ public sealed record CatalogDataset(
     IReadOnlyList<CatalogField> Fields,
     IReadOnlyList<JsonObject> SampleRows,
     string? FetchHint = null,
-    string? Error = null);
+    string? Error = null,
+    /// <summary>選填：同一個來源內的分組，例如 Tableau 的「已發佈資料來源」與「工作簿檢視」。</summary>
+    string? Group = null,
+    /// <summary>選填：加進報表時建議的資料表名稱（自訂資料集用使用者取的英文名稱）。</summary>
+    string? SuggestedName = null);
 
 public sealed record SourceCatalog(
     string SourceId,
@@ -150,14 +154,50 @@ public enum LlmRole { User, Assistant, Tool }
 
 public sealed record LlmToolCall(string Id, string Name, JsonObject Arguments);
 
+/// <summary>附在使用者訊息上的圖片（例如參考的報表樣式截圖）。</summary>
+public sealed record LlmImage(string MediaType, string Base64)
+{
+    public const int MaxCount = 4;
+    public const int MaxBytes = 5 * 1024 * 1024;
+    private static readonly string[] Allowed = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+    public string DataUrl => $"data:{MediaType};base64,{Base64}";
+
+    /// <summary>解析前端送來的 data URL（data:image/png;base64,...），格式或大小不符時丟 ArgumentException。</summary>
+    public static IReadOnlyList<LlmImage> Parse(IReadOnlyList<string>? dataUrls)
+    {
+        if (dataUrls is null || dataUrls.Count == 0) return [];
+        if (dataUrls.Count > MaxCount) throw new ArgumentException($"一次最多附 {MaxCount} 張圖片。");
+        var list = new List<LlmImage>();
+        foreach (var url in dataUrls)
+        {
+            const string prefix = "data:";
+            var comma = url?.IndexOf(',') ?? -1;
+            var header = comma > 0 ? url![..comma] : "";
+            if (!header.StartsWith(prefix, StringComparison.Ordinal) || !header.EndsWith(";base64", StringComparison.Ordinal))
+                throw new ArgumentException("圖片格式不正確（需要 data URL）。");
+            var type = header[prefix.Length..^";base64".Length].ToLowerInvariant();
+            if (!Allowed.Contains(type)) throw new ArgumentException("只支援 PNG、JPEG、WebP、GIF 圖片。");
+            var data = url![(comma + 1)..];
+            if ((long)data.Length * 3 / 4 > MaxBytes) throw new ArgumentException("單張圖片不能超過 5 MB。");
+            if (data.Length == 0 || !Convert.TryFromBase64String(data, new byte[data.Length * 3 / 4 + 3], out _))
+                throw new ArgumentException("圖片內容不是有效的 base64。");
+            list.Add(new LlmImage(type, data));
+        }
+        return list;
+    }
+}
+
 public sealed record LlmMessage(
     LlmRole Role,
     string? Text,
     IReadOnlyList<LlmToolCall>? ToolCalls = null,
     string? ToolCallId = null,
-    bool IsError = false)
+    bool IsError = false,
+    IReadOnlyList<LlmImage>? Images = null)
 {
-    public static LlmMessage User(string text) => new(LlmRole.User, text);
+    public static LlmMessage User(string text, IReadOnlyList<LlmImage>? images = null) =>
+        new(LlmRole.User, text, Images: images is { Count: > 0 } ? images : null);
     public static LlmMessage Assistant(string? text, IReadOnlyList<LlmToolCall>? calls = null) => new(LlmRole.Assistant, text, calls);
     public static LlmMessage ToolResult(string callId, string content, bool isError = false) => new(LlmRole.Tool, content, null, callId, isError);
 }
@@ -188,6 +228,11 @@ public interface ILlmClientFactory
     ILlmClient Create(LlmSettings settings);
 }
 
-public sealed class LlmNotConfiguredException() : InvalidOperationException("尚未設定 AI 模型。請到「設定 → AI 模型」選擇 Azure OpenAI 或 Anthropic Claude 並填入金鑰。");
+public sealed class LlmNotConfiguredException() : InvalidOperationException("尚未設定 AI 模型。請到「設定 → AI 模型」選擇 OpenAI、Azure OpenAI、Azure AI Foundry 或 Anthropic Claude 並填入金鑰。");
 
-public sealed class LlmProviderException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class LlmProviderException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>有附圖片時呼叫失敗：多半是模型不支援看圖，補上提示。</summary>
+    public static LlmProviderException WithImageHint(LlmProviderException ex) =>
+        new("附上的圖片可能不被目前的 AI 模型支援（需要能看圖的模型，例如 GPT-4o / GPT-4.1 / GPT-5 或 Claude）。原始錯誤：" + ex.Message, ex);
+}

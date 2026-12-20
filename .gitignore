@@ -6,6 +6,11 @@
 data/settings.json
 data/users.json
 data/keys/
+# 後台資料庫設定（可能含 SQL Server 密碼）與 SQLite 資料庫檔
+data/database.json
+data/*.db
+data/*.db-wal
+data/*.db-shm
 # 發佈的快照含實際業務資料
 data/snapshots/
 src/FusionBI.Api/appsettings.*.local.json
@@ -39,3 +44,5 @@ App_Data/
 
 # MCP 目錄快取（含少量範例資料列，自動重建）
 data/cache/
+# 使用者上傳的自訂資料集（CSV / Excel 匯入後的資料）
+data/uploads/

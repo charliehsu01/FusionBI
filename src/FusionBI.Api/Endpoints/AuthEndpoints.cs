@@ -307,6 +307,8 @@ public static class AuthEndpoints
             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return;
         }
+        // 讓後面的服務（例如自訂資料集的擁有者名稱）不必再查一次帳號
+        context.HttpContext.Items[CurrentUserKey] = user;
         if (user.MustChangePassword)
         {
             // 只有需要改密碼的帳號才讀設定（大部分請求不用多讀檔）
@@ -317,6 +319,7 @@ public static class AuthEndpoints
     }
 
     private const string MustChangeKey = "fusionbi:must-change-password";
+    public const string CurrentUserKey = "fusionbi:current-user";
 
     /// <summary>
     /// 預設 / 初始密碼還沒改之前，只允許呼叫登入相關 API（後端強制，不只靠前端彈窗）。

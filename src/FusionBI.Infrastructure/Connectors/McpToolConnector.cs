@@ -11,7 +11,7 @@ namespace FusionBI.Infrastructure.Connectors;
 /// Google MCP Toolbox for Databases（以及一般 MCP server）：每個 tool = 一個資料集。
 /// tools.yaml 中定義的參數化 SQL tool 就是受控的資料存取點。
 /// </summary>
-public class McpToolConnector(McpClientPool pool, ILogger<McpToolConnector> logger) : IDataSourceConnector
+public class McpToolConnector(McpClientPool pool, McpResultReader reader, ILogger<McpToolConnector> logger) : IDataSourceConnector
 {
     private static readonly SemaphoreSlim SampleGate = new(4, 4);
 
@@ -23,7 +23,7 @@ public class McpToolConnector(McpClientPool pool, ILogger<McpToolConnector> logg
     public async Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct)
     {
         var result = await pool.UseAsync(connection, c => c.CallToolAsync(tool, args, ct), ct);
-        return RowParser.FromToolResult(result);
+        return await reader.ReadRowsAsync(result, tool, ct);
     }
 
     public async Task<SourceCatalog> DescribeAsync(DataSourceConnection connection, SemanticModel model, CancellationToken ct)
@@ -79,7 +79,7 @@ public class McpToolConnector(McpClientPool pool, ILogger<McpToolConnector> logg
 }
 
 /// <summary>任何回傳表格資料的 MCP server（行為與 Toolbox 相同）。</summary>
-public sealed class GenericMcpConnector(McpClientPool pool, ILogger<McpToolConnector> logger) : McpToolConnector(pool, logger)
+public sealed class GenericMcpConnector(McpClientPool pool, McpResultReader reader, ILogger<McpToolConnector> logger) : McpToolConnector(pool, reader, logger)
 {
     public override DataSourceKind Kind => DataSourceKind.GenericMcp;
 }

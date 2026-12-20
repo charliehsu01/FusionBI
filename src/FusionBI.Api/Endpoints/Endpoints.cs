@@ -8,6 +8,7 @@ using FusionBI.Application.Common;
 using FusionBI.Application.Reports;
 using FusionBI.Application.Settings;
 using FusionBI.Application.Sources;
+using FusionBI.Infrastructure.Persistence;
 using FusionBI.Domain.Modeling;
 using FusionBI.Domain.Reports;
 using FusionBI.Domain.Settings;
@@ -66,12 +67,80 @@ public static class SettingsEndpoints
                 var client = factory.Create(merged);
                 var r = await client.CompleteAsync(new LlmRequest(
                     "你是連線測試程式。", [LlmMessage.User("請只回覆兩個字：成功")], []), ct);
-                return Results.Ok(new { ok = true, model = client.DisplayName, reply = r.Text, elapsedMs = sw.ElapsedMilliseconds });
+
+                // Copilot 與 AI 建立報表都靠工具呼叫（function calling），不是每個模型都支援，順便測一下
+                string? toolWarning = null;
+                try
+                {
+                    var schema = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["type"] = "object",
+                        ["properties"] = new System.Text.Json.Nodes.JsonObject { ["text"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "string" } },
+                        ["required"] = new System.Text.Json.Nodes.JsonArray("text"),
+                    };
+                    var t = await client.CompleteAsync(new LlmRequest(
+                        "你是連線測試程式。一定要呼叫 echo 工具。",
+                        [LlmMessage.User("請呼叫 echo 工具，text 填「ok」。")],
+                        [new LlmToolDefinition("echo", "回傳文字", schema)]), ct);
+                    if (t.ToolCalls.Count == 0) toolWarning = "這個模型沒有呼叫工具，Copilot 與 AI 建立報表可能無法正常運作。建議改用支援工具呼叫（function calling）的模型。";
+                }
+                catch (LlmProviderException ex)
+                {
+                    toolWarning = "這個模型不支援工具呼叫（function calling），Copilot 與 AI 建立報表無法使用：" + ex.Message;
+                }
+                return Results.Ok(new { ok = true, model = client.DisplayName, reply = r.Text, toolWarning, elapsedMs = sw.ElapsedMilliseconds });
             }
             catch (Exception ex) when (ex is LlmProviderException or LlmNotConfiguredException or HttpRequestException or TaskCanceledException)
             {
                 return Results.Ok(new { ok = false, error = ex.Message, elapsedMs = sw.ElapsedMilliseconds });
             }
+        });
+
+        // 後台資料庫：本機 SQLite（預設）/ SQL Server。切換後需要重新啟動服務才會生效。
+        g.MapGet("/database", (DatabaseConfig active, IConfiguration config, Microsoft.Extensions.Options.IOptions<StorageOptions> storage) =>
+        {
+            var dir = storage.Value.DataDirectory;
+            var configured = DatabaseConfigLoader.Load(config, dir);
+            return Results.Ok(new
+            {
+                provider = active.Provider,
+                source = active.Source,
+                connection = DatabaseConfigLoader.Mask(active),
+                configured = new { provider = configured.Provider, source = configured.Source, connection = DatabaseConfigLoader.Mask(configured) },
+                restartRequired = configured.Provider != active.Provider || configured.ConnectionString != active.ConnectionString,
+                lockedByEnvironment = active.Source == "environment",
+                dataDirectory = dir,
+            });
+        });
+        g.MapPost("/database/test", async (DatabaseRequest body, Microsoft.Extensions.Options.IOptions<StorageOptions> storage, CancellationToken ct) =>
+            Results.Ok(await DatabaseConfigLoader.TestAsync(body.Provider, body.ConnectionString ?? "", storage.Value.DataDirectory, ct)));
+        g.MapPut("/database", async (DatabaseRequest body, DatabaseConfig active, IDocumentStorage current,
+            Microsoft.Extensions.Options.IOptions<StorageOptions> storage, ILoggerFactory loggers, CancellationToken ct) =>
+        {
+            var dir = storage.Value.DataDirectory;
+            if (active.Source == "environment")
+                return Results.Ok(new { ok = false, message = "目前由環境變數 FUSIONBI_DB_PROVIDER / FUSIONBI_DB_CONNECTION 指定資料庫，請改環境變數。" });
+
+            var test = await DatabaseConfigLoader.TestAsync(body.Provider, body.ConnectionString ?? "", dir, ct);
+            if (!test.Ok) return Results.Ok(new { ok = false, message = test.Message });
+
+            var target = DatabaseConfigLoader.Normalize(new DatabaseConfig(body.Provider, EnvExpander.Expand(body.ConnectionString) ?? "", "file"), dir);
+            var copied = 0;
+            try
+            {
+                var targetStorage = new SqlDocumentStorage(target);
+                await targetStorage.EnsureSchemaAsync(ct);
+                var same = target.Provider == active.Provider && target.ConnectionString == active.ConnectionString;
+                if (body.CopyData && !same) copied = await DocumentCopier.CopyAllAsync(current, targetStorage, ct);
+            }
+            catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or IOException or ArgumentException)
+            {
+                return Results.Ok(new { ok = false, message = "建立資料表或複製資料失敗：" + ex.Message });
+            }
+
+            DatabaseConfigLoader.Save(dir, body.Provider, body.ConnectionString ?? "");
+            loggers.CreateLogger("Database").LogWarning("後台資料庫設定已改為 {Provider}，複製了 {Count} 份資料；重新啟動後生效。", body.Provider, copied);
+            return Results.Ok(new { ok = true, copied, restartRequired = true, message = test.Message });
         });
 
         // 金鑰狀態：只回傳來源與遮罩後的提示（前 7 碼 + 末 4 碼），完整金鑰永遠不會送到瀏覽器
@@ -82,6 +151,8 @@ public static class SettingsEndpoints
             {
                 anthropic = KeyStatus.Of(llm.Anthropic.ApiKey, "ANTHROPIC_API_KEY"),
                 azureOpenAi = KeyStatus.Of(llm.AzureOpenAi.ApiKey, "AZURE_OPENAI_API_KEY"),
+                azureFoundry = KeyStatus.Of(llm.AzureFoundry.ApiKey, "AZURE_FOUNDRY_API_KEY"),
+                openAi = KeyStatus.Of(llm.OpenAi?.ApiKey, "OPENAI_API_KEY"),
             });
         });
 
@@ -174,18 +245,28 @@ public static class ReportEndpoints
     {
         var g = api.MapGroup("/reports").WithTags("Reports");
 
+        // 內建組件（熱力圖、甘特圖…）的欄位角色與設定：前端依此自動產生屬性面板
+        api.MapGet("/visuals", () => VisualComponents.All).WithTags("Reports");
+
         g.MapGet("/", (IReportRepository repo, CancellationToken ct) => repo.ListAsync(ct));
 
         g.MapGet("/{id}", async (string id, IReportRepository repo, CancellationToken ct) =>
             await repo.GetAsync(id, ct) is { } spec ? Results.Ok(spec) : Results.NotFound());
 
-        g.MapPut("/{id}", async (string id, ReportSpec spec, IReportRepository repo, ISettingsStore settings, CancellationToken ct) =>
+        g.MapPut("/{id}", async (string id, ReportSpec spec, bool? force, IReportRepository repo, ISettingsStore settings, CancellationToken ct) =>
         {
             spec.Id = id;
             spec.Version = ReportSpec.CurrentVersion;
             var sources = (await settings.GetAsync(ct)).Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
             var errors = SpecValidator.Validate(spec, sources);
             if (errors.Count > 0) return Validation.Problem(errors);
+
+            // 開啟之後別人已經存過：不要默默覆蓋，讓使用者決定
+            if (force != true && spec.SavedAt is { } mine && await repo.GetAsync(id, ct) is { SavedAt: { } theirs } && theirs != mine)
+                return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "報表已被修改",
+                    detail: $"這份報表在你開啟之後，已經在 {theirs.ToLocalTime():yyyy-MM-dd HH:mm} 被修改過。");
+
+            spec.SavedAt = DateTimeOffset.UtcNow;
             await repo.SaveAsync(spec, ct);
             return Results.Ok(spec);
         });
@@ -215,15 +296,16 @@ public static class ReportEndpoints
         g.MapGet("/{id}/export.html", async (string id, bool? refresh, ISnapshotStore store, PublishService publish, IWebHostEnvironment env, CancellationToken ct) =>
         {
             var snap = refresh == true ? await publish.PublishAsync(id, ct) : await store.GetAsync(id, ct) ?? await publish.PublishAsync(id, ct);
-            var vendor = env.WebRootFileProvider.GetFileInfo("vendor/echarts.min.js");
-            string? echarts = null;
-            if (vendor.Exists)
+            async Task<string?> Vendor(string name)
             {
-                await using var stream = vendor.CreateReadStream();
+                var file = env.WebRootFileProvider.GetFileInfo("vendor/" + name);
+                if (!file.Exists) return null;
+                await using var stream = file.CreateReadStream();
                 using var reader = new StreamReader(stream);
-                echarts = await reader.ReadToEndAsync(ct);
+                return await reader.ReadToEndAsync(ct);
             }
-            return Results.File(System.Text.Encoding.UTF8.GetBytes(StandaloneHtml.Render(snap, echarts)), "text/html; charset=utf-8", $"{id}.html");
+            var html = StandaloneHtml.Render(snap, await Vendor("echarts.min.js"), await Vendor("fusion-visuals.js"));
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8", $"{id}.html");
         });
 
         // 執行尚未存檔的規格（編輯中 / AI 草稿預覽）
@@ -232,6 +314,13 @@ public static class ReportEndpoints
             var errors = SpecValidator.Validate(body.Spec, forExecution: true);
             if (errors.Count > 0) return Validation.Problem(errors);
             return Results.Ok(await exec.RunAsync(body.Spec, new RunOptions(body.Parameters, body.Filters, body.PageId, body.Refresh), ct));
+        });
+
+        // HTML 區塊編輯器的即時預覽：把範本套上目前的查詢結果（不重新查詢）
+        g.MapPost("/render-html", (RenderHtmlRequest body) =>
+        {
+            var r = HtmlTemplate.Render(body.Html ?? "", body.Rows ?? []);
+            return Results.Ok(new { html = HtmlTemplate.Document(r.Html, body.Theme), warnings = r.Warnings });
         });
 
         // 單一 SQL 查詢（視覺效果編輯器的 SQL 試跑）
@@ -265,6 +354,14 @@ public static class AiEndpoints
             return Results.Ok(await authoring.GenerateAsync(body, ct));
         });
 
+        // 用一句話請 AI 修改 HTML 區塊的範本
+        g.MapPost("/edit-html", async (EditHtmlRequest body, HtmlAssistService assist, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(body.Instruction)) return Validation.Problem(["請描述想怎麼修改。"]);
+            if (body.Instruction.Length > 2000) return Validation.Problem(["修改需求太長了（最多 2000 字）。"]);
+            return Results.Ok(await assist.EditAsync(body, ct));
+        });
+
         return api;
     }
 }
@@ -296,3 +393,7 @@ public sealed record KeyStatus(string Source, string? EnvVar, string? Hint, int 
         return v.Length <= 12 ? new string('•', v.Length) : $"{v[..7]}…{v[^4..]}";
     }
 }
+
+public sealed record RenderHtmlRequest(string? Html, List<System.Text.Json.Nodes.JsonObject>? Rows, ReportTheme? Theme = null);
+
+public sealed record DatabaseRequest(DatabaseProvider Provider, string? ConnectionString, bool CopyData = true);

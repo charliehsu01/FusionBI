@@ -20,46 +20,34 @@ public sealed class StorageOptions
     public string DataDirectory { get; set; } = "data";
 }
 
-/// <summary>以原子寫入（先寫暫存檔再取代）存放 JSON 的小工具，避免寫到一半當機導致檔案毀損。</summary>
+/// <summary>文件內容與物件之間的轉換（JSON）。</summary>
 internal static class JsonFile
 {
-    public static async Task<T?> ReadAsync<T>(string path, CancellationToken ct) where T : class
-    {
-        if (!File.Exists(path)) return null;
-        await using var stream = File.OpenRead(path);
-        return await JsonSerializer.DeserializeAsync<T>(stream, FusionJson.Options, ct);
-    }
+    public static async Task<T?> ReadAsync<T>(this IDocumentStorage docs, string kind, string id, CancellationToken ct) where T : class =>
+        await docs.GetAsync(kind, id, ct) is { } d ? JsonSerializer.Deserialize<T>(d.Content, FusionJson.Options) : null;
 
-    public static async Task WriteAsync<T>(string path, T value, CancellationToken ct)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temp = path + ".tmp";
-        await using (var stream = File.Create(temp))
-        {
-            await JsonSerializer.SerializeAsync(stream, value, FusionJson.Indented, ct);
-        }
-        File.Move(temp, path, overwrite: true);
-    }
+    public static Task WriteAsync<T>(this IDocumentStorage docs, string kind, string id, T value, CancellationToken ct) =>
+        docs.PutAsync(kind, id, JsonSerializer.Serialize(value, FusionJson.Indented), ct);
 
     public static T Clone<T>(T value) =>
         JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, FusionJson.Options), FusionJson.Options)!;
 }
 
 /// <summary>
-/// 設定存在 data/settings.json。API 金鑰、PAT 等機密以 ASP.NET Core Data Protection 加密後才落地。
+/// 設定。API 金鑰、PAT 等機密以 ASP.NET Core Data Protection 加密後才落地。
 /// </summary>
-public sealed class FileSettingsStore : ISettingsStore
+public sealed class SettingsStore : ISettingsStore
 {
     private const string Prefix = "enc:";
-    private readonly string _path;
+    private readonly IDocumentStorage _docs;
     private readonly IDataProtector _protector;
-    private readonly ILogger<FileSettingsStore> _logger;
+    private readonly ILogger<SettingsStore> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private AppSettings? _cache;
 
-    public FileSettingsStore(IOptions<StorageOptions> options, IDataProtectionProvider protection, ILogger<FileSettingsStore> logger)
+    public SettingsStore(IDocumentStorage docs, IDataProtectionProvider protection, ILogger<SettingsStore> logger)
     {
-        _path = Path.Combine(options.Value.DataDirectory, "settings.json");
+        _docs = docs;
         _protector = protection.CreateProtector("FusionBI.Settings.v1");
         _logger = logger;
     }
@@ -72,7 +60,7 @@ public sealed class FileSettingsStore : ISettingsStore
         {
             if (_cache is null)
             {
-                var stored = await JsonFile.ReadAsync<AppSettings>(_path, ct) ?? DefaultSettings();
+                var stored = await _docs.ReadAsync<AppSettings>(DocKinds.Settings, DocKinds.Main, ct) ?? DefaultSettings();
                 _cache = Transform(Migrate(stored), Unprotect);
             }
             return JsonFile.Clone(_cache);
@@ -88,7 +76,7 @@ public sealed class FileSettingsStore : ISettingsStore
         await _lock.WaitAsync(ct);
         try
         {
-            await JsonFile.WriteAsync(_path, Transform(JsonFile.Clone(settings), Protect), ct);
+            await _docs.WriteAsync(DocKinds.Settings, DocKinds.Main, Transform(JsonFile.Clone(settings), Protect), ct);
             _cache = JsonFile.Clone(settings);
         }
         finally
@@ -101,6 +89,11 @@ public sealed class FileSettingsStore : ISettingsStore
     {
         s.Llm.AzureOpenAi.ApiKey = f(s.Llm.AzureOpenAi.ApiKey);
         s.Llm.Anthropic.ApiKey = f(s.Llm.Anthropic.ApiKey);
+        s.Llm.OpenAi ??= new OpenAiSettings();
+        s.Llm.OpenAi.ApiKey = f(s.Llm.OpenAi.ApiKey);
+        s.Llm.AzureFoundry ??= new AzureFoundrySettings();
+        s.Llm.AzureFoundry.ApiKey = f(s.Llm.AzureFoundry.ApiKey);
+        s.Llm.AzureFoundry.ClientSecret = f(s.Llm.AzureFoundry.ClientSecret);
         s.EntraId.ClientSecret = f(s.EntraId.ClientSecret);
         foreach (var p in s.Sources.SelectMany(src => src.Env.Concat(src.Headers)).Where(p => p.Secret))
             p.Value = f(p.Value);
@@ -126,7 +119,7 @@ public sealed class FileSettingsStore : ISettingsStore
 
     /// <summary>
     /// 舊版設定檔升級：移除已淘汰的線上範例來源（只移除仍是原始端點的，管理員改過的保留），
-    /// 並確保三個內建範例來源存在且維持原始設定（只保留啟用 / 停用狀態）。
+    /// 並確保內建範例來源存在且維持原始設定（只保留啟用 / 停用狀態）。
     /// </summary>
     private static AppSettings Migrate(AppSettings settings)
     {
@@ -150,10 +143,12 @@ public sealed class FileSettingsStore : ISettingsStore
     }
 
     /// <summary>
-    /// 第一次啟動的預設資料來源：三個內建範例，全部在本機執行（不需網路與帳號），不能修改或刪除。
+    /// 第一次啟動的預設資料來源：五個內建範例，全部在本機執行（不需網路與帳號），不能修改或刪除。
     ///   1. 真正的 Google MCP Toolbox server（以 npx 在本機啟動，查詢本機 SQLite 範例資料庫）
     ///   2. 模擬的 Tableau CRM 客戶資料（本機 JSON 檔）
-    ///   3. 政府開放資料（本機 CSV / JSON 資料夾）
+    ///   3. Tableau MCP 模擬伺服器（node 在本機啟動，tool 與回傳格式和官方 tableau-mcp 相同）
+    ///   4. 專案時程（本機 JSON 檔，示範甘特圖）
+    ///   5. 政府開放資料（本機 CSV / JSON 資料夾）
     /// 正式的 MCP 資料來源由管理員在「設定 → 資料來源」新增。
     /// </summary>
     private static AppSettings DefaultSettings() => new() { Sources = BuiltInDefaults() };
@@ -175,35 +170,43 @@ public sealed class FileSettingsStore : ISettingsStore
             },
             new DataSourceConnection
             {
+                Id = BuiltInSources.TableauMcp, Name = "範例：Tableau MCP 模擬伺服器（Superstore，官方回傳格式）",
+                Kind = DataSourceKind.Tableau, Transport = McpTransportKind.Stdio,
+                Command = "node",
+                Args = ["{dataDir}/samples/tableau-mcp/server.mjs"],
+                TimeoutSeconds = 60,
+            },
+            new DataSourceConnection
+            {
+                Id = BuiltInSources.Projects, Name = "範例：專案時程（本機模擬資料，甘特圖用）",
+                Kind = DataSourceKind.Mock, SampleDataPath = "samples/projects",
+            },
+            new DataSourceConnection
+            {
                 Id = BuiltInSources.OpenData, Name = "政府開放資料（本機 CSV / JSON 資料夾）",
                 Kind = DataSourceKind.Mock, SampleDataPath = "opendata",
             },
         ];
 }
 
-public sealed class FileModelStore(IOptions<StorageOptions> options) : IModelStore
+public sealed class ModelStore(IDocumentStorage docs) : IModelStore
 {
-    private readonly string _path = Path.Combine(options.Value.DataDirectory, "model.json");
-
     public async Task<SemanticModel> GetAsync(CancellationToken ct) =>
-        await JsonFile.ReadAsync<SemanticModel>(_path, ct) ?? new SemanticModel();
+        await docs.ReadAsync<SemanticModel>(DocKinds.Model, DocKinds.Main, ct) ?? new SemanticModel();
 
-    public Task SaveAsync(SemanticModel model, CancellationToken ct) => JsonFile.WriteAsync(_path, model, ct);
+    public Task SaveAsync(SemanticModel model, CancellationToken ct) => docs.WriteAsync(DocKinds.Model, DocKinds.Main, model, ct);
 }
 
-/// <summary>MCP 目錄快取存成 data/cache/catalog/{sourceId}.json（可隨時刪除，會自動重建）。</summary>
+/// <summary>MCP 目錄快取一律存在本機資料夾 cache/catalog/（可隨時刪除，會自動重建；不必放進資料庫）。</summary>
 public sealed class FileCatalogCacheStore(IOptions<StorageOptions> options, ILogger<FileCatalogCacheStore> logger) : ICatalogCacheStore
 {
-    private readonly string _dir = Path.Combine(options.Value.DataDirectory, "cache", "catalog");
-
-    private string PathOf(string sourceId) =>
-        Path.Combine(_dir, string.Concat(sourceId.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_')) + ".json");
+    private readonly FileDocumentStorage _files = new(options.Value.DataDirectory);
 
     public async Task<CachedSourceCatalog?> GetAsync(string sourceId, CancellationToken ct)
     {
         try
         {
-            return await JsonFile.ReadAsync<CachedSourceCatalog>(PathOf(sourceId), ct);
+            return await _files.ReadAsync<CachedSourceCatalog>(DocKinds.Catalog, sourceId, ct);
         }
         catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
         {
@@ -216,8 +219,7 @@ public sealed class FileCatalogCacheStore(IOptions<StorageOptions> options, ILog
     {
         try
         {
-            Directory.CreateDirectory(_dir);
-            await JsonFile.WriteAsync(PathOf(sourceId), entry, ct);
+            await _files.WriteAsync(DocKinds.Catalog, sourceId, entry, ct);
         }
         catch (IOException ex)
         {
@@ -226,105 +228,88 @@ public sealed class FileCatalogCacheStore(IOptions<StorageOptions> options, ILog
     }
 }
 
-/// <summary>報表規格存成 data/reports/{id}.json，方便版本控管與 code review。</summary>
-public sealed class FileReportRepository(IOptions<StorageOptions> options, ILogger<FileReportRepository> logger) : IReportRepository
+/// <summary>報表規格。</summary>
+public sealed class ReportRepository(IDocumentStorage docs, ILogger<ReportRepository> logger) : IReportRepository
 {
-    private readonly string _dir = Path.Combine(options.Value.DataDirectory, "reports");
-
     public async Task<IReadOnlyList<ReportSummary>> ListAsync(CancellationToken ct)
     {
-        if (!Directory.Exists(_dir)) return [];
         var list = new List<ReportSummary>();
-        foreach (var file in Directory.GetFiles(_dir, "*.json"))
+        foreach (var doc in await docs.ListAsync(DocKinds.Report, ct))
         {
             try
             {
-                var spec = await JsonFile.ReadAsync<ReportSpec>(file, ct);
-                if (spec is null) continue;
-                list.Add(new ReportSummary(Path.GetFileNameWithoutExtension(file), spec.Title, spec.Description,
-                    spec.Pages.Count, spec.AllWidgets.Count(), File.GetLastWriteTimeUtc(file)));
+                var spec = JsonSerializer.Deserialize<ReportSpec>(doc.Content, FusionJson.Options);
+                if (spec is not null)
+                    list.Add(new ReportSummary(spec.Id, spec.Title, spec.Description,
+                        spec.Pages.Count, spec.AllWidgets.Count(), doc.UpdatedAt));
             }
             catch (JsonException ex)
             {
-                logger.LogWarning(ex, "報表檔 {File} 格式錯誤", file);
+                logger.LogWarning(ex, "報表 {Id} 無法解析，已略過", doc.Id);
             }
         }
         return list.OrderByDescending(r => r.UpdatedAt).ToList();
     }
 
     public async Task<ReportSpec?> GetAsync(string id, CancellationToken ct) =>
-        PathFor(id) is { } p ? await JsonFile.ReadAsync<ReportSpec>(p, ct) : null;
+        Valid(id) ? await docs.ReadAsync<ReportSpec>(DocKinds.Report, id, ct) : null;
 
     public Task SaveAsync(ReportSpec spec, CancellationToken ct) =>
-        JsonFile.WriteAsync(PathFor(spec.Id) ?? throw new ArgumentException("報表 id 不合法"), spec, ct);
+        Valid(spec.Id) ? docs.WriteAsync(DocKinds.Report, spec.Id, spec, ct) : throw new ArgumentException("報表 id 不合法");
 
-    public Task<bool> DeleteAsync(string id, CancellationToken ct)
-    {
-        var p = PathFor(id);
-        if (p is null || !File.Exists(p)) return Task.FromResult(false);
-        File.Delete(p);
-        return Task.FromResult(true);
-    }
+    public Task<bool> DeleteAsync(string id, CancellationToken ct) =>
+        Valid(id) ? docs.DeleteAsync(DocKinds.Report, id, ct) : Task.FromResult(false);
 
-    private string? PathFor(string id) => SpecValidator.Slug().IsMatch(id) ? Path.Combine(_dir, id + ".json") : null;
+    private static bool Valid(string id) => SpecValidator.Slug().IsMatch(id);
 }
 
-/// <summary>報表快照存成 data/snapshots/{id}.json（含資料，預設不進版控）。</summary>
-public sealed class FileSnapshotStore(IOptions<StorageOptions> options) : ISnapshotStore
+/// <summary>發佈的快照。</summary>
+public sealed class SnapshotStore(IDocumentStorage docs) : ISnapshotStore
 {
-    private readonly string _dir = Path.Combine(options.Value.DataDirectory, "snapshots");
-
     public Task SaveAsync(ReportSnapshot snapshot, CancellationToken ct) =>
-        JsonFile.WriteAsync(PathFor(snapshot.Spec.Id) ?? throw new ArgumentException("報表 id 不合法"), snapshot, ct);
+        Valid(snapshot.Spec.Id) ? docs.WriteAsync(DocKinds.Snapshot, snapshot.Spec.Id, snapshot, ct) : throw new ArgumentException("報表 id 不合法");
 
     public async Task<ReportSnapshot?> GetAsync(string id, CancellationToken ct) =>
-        PathFor(id) is { } p ? await JsonFile.ReadAsync<ReportSnapshot>(p, ct) : null;
+        Valid(id) ? await docs.ReadAsync<ReportSnapshot>(DocKinds.Snapshot, id, ct) : null;
 
-    public Task<IReadOnlyList<SnapshotInfo>> ListAsync(CancellationToken ct)
-    {
-        IReadOnlyList<SnapshotInfo> list = Directory.Exists(_dir)
-            ? Directory.GetFiles(_dir, "*.json")
-                .Select(f => new SnapshotInfo(Path.GetFileNameWithoutExtension(f), File.GetLastWriteTimeUtc(f)))
-                .ToList()
-            : [];
-        return Task.FromResult(list);
-    }
+    public async Task<IReadOnlyList<SnapshotInfo>> ListAsync(CancellationToken ct) =>
+        (await docs.ListAsync(DocKinds.Snapshot, ct)).Select(d => new SnapshotInfo(d.Id, d.UpdatedAt)).ToList();
 
-    private string? PathFor(string id) => SpecValidator.Slug().IsMatch(id) ? Path.Combine(_dir, id + ".json") : null;
+    private static bool Valid(string id) => SpecValidator.Slug().IsMatch(id);
 }
 
-/// <summary>帳號存在 data/users.json（只有密碼雜湊；此檔已列入 .gitignore）。</summary>
-public sealed class FileUserStore(IOptions<StorageOptions> options) : Application.Users.IUserStore
+/// <summary>帳號（只存密碼雜湊）。</summary>
+public sealed class UserStore(IDocumentStorage docs) : Application.Users.IUserStore
 {
-    private readonly string _path = Path.Combine(options.Value.DataDirectory, "users.json");
     private readonly Lock _lock = new();
     private List<Domain.Users.AppUser>? _cache;
-    private DateTime _cacheTime;
+    private DateTimeOffset? _cacheStamp;
 
-    // 每個請求都會驗證登入狀態，所以快取起來；檔案被外部修改時（修改時間改變）會重新讀取
+    // 每個請求都會驗證登入狀態，所以快取起來；被外部修改時（最後修改時間改變）會重新讀取
     public async Task<IReadOnlyList<Domain.Users.AppUser>> ListAsync(CancellationToken ct)
     {
-        var mtime = File.Exists(_path) ? File.GetLastWriteTimeUtc(_path) : DateTime.MinValue;
+        var stamp = await docs.StampAsync(DocKinds.Users, DocKinds.Main, ct);
         lock (_lock)
         {
-            if (_cache is not null && mtime == _cacheTime) return JsonFile.Clone(_cache);
+            if (_cache is not null && stamp == _cacheStamp) return JsonFile.Clone(_cache);
         }
-        var users = await JsonFile.ReadAsync<List<Domain.Users.AppUser>>(_path, ct) ?? [];
+        var users = await docs.ReadAsync<List<Domain.Users.AppUser>>(DocKinds.Users, DocKinds.Main, ct) ?? [];
         lock (_lock)
         {
             _cache = users;
-            _cacheTime = mtime;
+            _cacheStamp = stamp;
         }
         return JsonFile.Clone(users);
     }
 
     public async Task SaveAllAsync(IReadOnlyList<Domain.Users.AppUser> users, CancellationToken ct)
     {
-        await JsonFile.WriteAsync(_path, users, ct);
+        await docs.WriteAsync(DocKinds.Users, DocKinds.Main, users, ct);
+        var stamp = await docs.StampAsync(DocKinds.Users, DocKinds.Main, ct);
         lock (_lock)
         {
             _cache = JsonFile.Clone(users.ToList());
-            _cacheTime = File.GetLastWriteTimeUtc(_path);
+            _cacheStamp = stamp;
         }
     }
 }

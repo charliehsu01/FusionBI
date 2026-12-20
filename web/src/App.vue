@@ -50,8 +50,8 @@ const inReport = computed(() => route.name === 'report' && !!report.spec)
 const nav = [
   { name: 'home', icon: 'home', label: '首頁' },
   { name: 'report', icon: 'report', label: '報表' },
-  { name: 'data', icon: 'data', label: '探索' },
-  { name: 'model', icon: 'model', label: '資料模型' },
+  { name: 'data', icon: 'data', label: '工具' },
+  { name: 'model', icon: 'model', label: '治理' },
 ]
 
 function go(name: string) {

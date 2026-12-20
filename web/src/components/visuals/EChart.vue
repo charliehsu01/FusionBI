@@ -4,7 +4,7 @@ import * as echarts from 'echarts'
 import type { EChartsOption } from 'echarts'
 
 const props = defineProps<{ option: EChartsOption }>()
-const emit = defineEmits<{ pick: [name: string] }>()
+const emit = defineEmits<{ pick: [name: string]; point: [p: { name: string; series?: string; value: unknown; x: number; y: number }] }>()
 const el = ref<HTMLDivElement>()
 let chart: echarts.ECharts | undefined
 let ro: ResizeObserver | undefined
@@ -13,6 +13,12 @@ onMounted(() => {
   chart = echarts.init(el.value!, undefined, { renderer: 'canvas' })
   chart.setOption(props.option)
   chart.on('click', p => emit('pick', String(p.name)))
+  // 在資料點上按右鍵：交給外層顯示選單（詢問 Copilot、篩選）
+  chart.on('contextmenu', p => {
+    const ev = (p.event as { event?: MouseEvent } | undefined)?.event
+    ev?.preventDefault()
+    emit('point', { name: String(p.name), series: p.seriesName, value: p.value, x: ev?.clientX ?? 0, y: ev?.clientY ?? 0 })
+  })
   ro = new ResizeObserver(() => chart?.resize())
   ro.observe(el.value!)
 })
