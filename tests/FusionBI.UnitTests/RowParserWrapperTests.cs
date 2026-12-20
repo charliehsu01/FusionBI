@@ -189,4 +189,36 @@ public class RowParserWrapperTests
         Assert.Contains("SUM(Yom Pur Amt)", raw);
         Assert.Contains("…（共", RowParser.Raw(TextResult(new string('x', 9000))));
     }
+
+    // ── 不標準的 JSON ──
+
+    [Theory]
+    [InlineData("{'data': {'data': [{'Y Q': '2024Q3', 'SUM(Yom Pur Amt)': 1}, {'Y Q': '2026Q3', 'SUM(Yom Pur Amt)': 2}, {'Y Q': '2025Q1', 'SUM(Yom Pur Amt)': 3}]}, 'isError': False}")]
+    [InlineData("{\\\"data\\\": {\\\"data\\\": [{\\\"Y Q\\\": \\\"2024Q3\\\", \\\"SUM(Yom Pur Amt)\\\": 1}, {\\\"Y Q\\\": \\\"2026Q3\\\", \\\"SUM(Yom Pur Amt)\\\": 2}, {\\\"Y Q\\\": \\\"2025Q1\\\", \\\"SUM(Yom Pur Amt)\\\": 3}]}, \\\"isError\\\": false}")]
+    [InlineData("{\"data\": {\"data\": [{\"Y Q\": \"2024Q3\", \"SUM(Yom Pur Amt)\": 1,}, {\"Y Q\": \"2026Q3\", \"SUM(Yom Pur Amt)\": 2}, {\"Y Q\": \"2025Q1\", \"SUM(Yom Pur Amt)\": 3},]}, \"isError\": false}")]
+    public void NonStandardJsonIsConverted(string text)
+    {
+        var r = TextResult(text);
+        Assert.Equal("/data/data", RowParser.AutoPath(RowParser.Payload(r)));
+        AssertQuarterRows(RowParser.FromToolResult(r));
+    }
+
+    [Fact]
+    public void PythonValuesBecomeJson()
+    {
+        var n = LenientJson.Python("{'a': None, 'b': True, 'c': Decimal('12.50'), 'd': (1, 2), 'e': 'it\\'s'}")!;
+        Assert.Null(n["a"]);
+        Assert.True(n["b"]!.GetValue<bool>());
+        Assert.Equal(12.5m, n["c"]!.GetValue<decimal>());
+        Assert.Equal(2, n["d"]!.AsArray().Count);
+        Assert.Equal("it's", n["e"]!.GetValue<string>());
+        Assert.Null(LenientJson.Python("{'when': datetime.date(2024, 1, 2)}")); // 不認得就放棄，不亂猜
+    }
+
+    [Fact]
+    public void JsonLinesBecomeArray()
+    {
+        var rows = RowParser.FromToolResult(TextResult("{\"Y Q\": \"2024Q3\", \"SUM(Yom Pur Amt)\": 1}\n{\"Y Q\": \"2026Q3\", \"SUM(Yom Pur Amt)\": 2}\n{\"Y Q\": \"2025Q1\", \"SUM(Yom Pur Amt)\": 3}"));
+        AssertQuarterRows(rows);
+    }
 }

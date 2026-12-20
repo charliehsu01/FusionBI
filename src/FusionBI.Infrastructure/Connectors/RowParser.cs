@@ -262,7 +262,16 @@ public static partial class RowParser
             try { return JsonNode.Parse(t); }
             catch (JsonException) { /* 可能是前後夾雜文字，往下找 */ }
         }
-        return EmbeddedJson(t);
+        // markdown 程式碼區塊：拿掉 ```json / ``` 再試
+        if (t.StartsWith("```", StringComparison.Ordinal))
+        {
+            var body = t[(t.IndexOf('\n') is var nl and >= 0 ? nl + 1 : 3)..];
+            var end = body.LastIndexOf("```", StringComparison.Ordinal);
+            if (end >= 0) body = body[..end];
+            if (ParseJsonString(body, depth + 1) is { } fenced) return fenced;
+        }
+        // 不是標準 JSON：Python 的 str(dict)、沒解開的 \"、JSON Lines、結尾逗號…
+        return EmbeddedJson(t) ?? LenientJson.TryParse(t);
     }
 
     /// <summary>從一段文字裡取出主要的 JSON（至少占整段的一半，避免把「共 [3] 筆」這種文字誤當資料）。</summary>
