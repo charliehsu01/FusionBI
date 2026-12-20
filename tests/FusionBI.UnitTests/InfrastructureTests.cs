@@ -161,6 +161,11 @@ public class FusionEngineTests
         Assert.Equal(123L, DuckDbFusionEngine.ToJson(new System.Numerics.BigInteger(123))!.GetValue<long>());
         Assert.Equal("2026-01-02", DuckDbFusionEngine.ToJson(new DateTime(2026, 1, 2))!.GetValue<string>());
         Assert.Null(DuckDbFusionEngine.ToJson(double.NaN));
+        // 巢狀資料（LIST / STRUCT）顯示成 JSON 文字，不是 .NET 型別名稱
+        var nested = new List<Dictionary<string, object>> { new() { ["Y Q"] = "2024Q3", ["amt"] = 1L } };
+        Assert.Equal("""[{"Y Q":"2024Q3","amt":1}]""", DuckDbFusionEngine.CellValue(nested)!.GetValue<string>());
+        Assert.Equal("""{"page":1}""", DuckDbFusionEngine.CellValue(new Dictionary<string, object> { ["page"] = 1 })!.GetValue<string>());
+        Assert.Equal("abc", DuckDbFusionEngine.CellValue("abc")!.GetValue<string>());
     }
 }
 

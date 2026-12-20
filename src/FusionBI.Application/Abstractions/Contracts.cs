@@ -82,7 +82,8 @@ public interface IDataSourceConnector
 public sealed record DataShapeNode(string Path, string Name, string Kind, int? Count, string? Preview, bool FromString, IReadOnlyList<DataShapeNode> Children);
 
 /// <param name="AutoPath">「自動」會使用的位置（找不到時為 null，表示整份內容當成一列）。</param>
-public sealed record DataShape(DataShapeNode Root, string? AutoPath);
+/// <param name="Raw">原始回傳（截斷），解析不出結構時讓使用者看實際收到什麼。</param>
+public sealed record DataShape(DataShapeNode Root, string? AutoPath, string? Raw = null);
 
 public interface IConnectorRegistry
 {

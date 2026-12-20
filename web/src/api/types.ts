@@ -40,6 +40,8 @@ export interface DataShape {
   root: DataShapeNode
   /** 「自動」會拿的位置；null = 整份當成一列 */
   autoPath: string | null
+  /** tool 實際回傳的文字（截斷） */
+  raw?: string | null
 }
 
 export interface WidgetSpec {

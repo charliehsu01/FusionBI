@@ -45,19 +45,13 @@ public static partial class RowParser
     {
         var t = text.Trim();
         if (t.Length == 0 || t is "null" or "[]" or "{}") return [];
-        if (t[0] is '[' or '{')
+        if (ParseJsonString(t) is { } parsed)
         {
-            JsonNode? parsed = null;
-            try { parsed = JsonNode.Parse(t); }
-            catch (JsonException) { /* 落到 CSV / 純文字 */ }
-            if (parsed is not null)
-            {
-                ThrowIfPayloadError(parsed);
-                return ToRows(parsed);
-            }
+            ThrowIfPayloadError(parsed);
+            return ToRows(parsed);
         }
         // 整段 CSV 被包成 JSON 字串（例如舊版 Tableau get-view-data）
-        if (t[0] == '"')
+        if (t[0] == '"' && t[^1] == '"')
         {
             try
             {
@@ -100,6 +94,15 @@ public static partial class RowParser
             1 => One(texts[0]),
             _ => new JsonArray(texts.Select(One).ToArray()),
         };
+    }
+
+    /// <summary>原始回傳的文字（截斷到 maxChars），給「資料位置」選擇器的「原始內容」用。</summary>
+    public static string Raw(JsonObject result, int maxChars = 8000)
+    {
+        var text = result["structuredContent"] is JsonNode structured
+            ? structured.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })
+            : string.Join("\n\n", McpClient.TextContents(result));
+        return text.Length <= maxChars ? text : text[..maxChars] + $"\n…（共 {text.Length:N0} 字，只顯示前 {maxChars:N0} 字）";
     }
 
     /// <summary>依資料位置取出那一段再轉成列；路徑上遇到 JSON 文字會自動解開。</summary>
@@ -237,12 +240,51 @@ public static partial class RowParser
     }
 
     /// <summary>值是 JSON 文字（{...} 或 [...]）就解析，否則 null。</summary>
-    private static JsonNode? ParseJsonString(string s)
+    /// <summary>
+    /// 文字內容如果其實是 JSON，就解析出來。也處理 MCP 常見的幾種包法：
+    /// 被再編碼一次的 JSON 字串（"{\"data\":…}"）、markdown 程式碼區塊（```json … ```）、
+    /// 前面帶說明文字（Result: {…}）。不是 JSON 時回傳 null。
+    /// </summary>
+    internal static JsonNode? ParseJsonString(string s, int depth = 0)
     {
         var t = s.Trim();
-        if (t.Length < 2 || !((t[0] == '{' && t[^1] == '}') || (t[0] == '[' && t[^1] == ']'))) return null;
-        try { return JsonNode.Parse(t); }
-        catch (JsonException) { return null; }
+        if (t.Length < 2 || depth > 3) return null;
+        if (t[0] == '"' && t[^1] == '"')
+        {
+            try
+            {
+                return JsonNode.Parse(t) is JsonValue v && v.TryGetValue<string>(out var inner) ? ParseJsonString(inner, depth + 1) : null;
+            }
+            catch (JsonException) { return null; }
+        }
+        if ((t[0] == '{' && t[^1] == '}') || (t[0] == '[' && t[^1] == ']'))
+        {
+            try { return JsonNode.Parse(t); }
+            catch (JsonException) { /* 可能是前後夾雜文字，往下找 */ }
+        }
+        return EmbeddedJson(t);
+    }
+
+    /// <summary>從一段文字裡取出主要的 JSON（至少占整段的一半，避免把「共 [3] 筆」這種文字誤當資料）。</summary>
+    private static JsonNode? EmbeddedJson(string t)
+    {
+        var start = t.IndexOfAny(['{', '[']);
+        for (var tries = 0; start >= 0 && tries < 5; tries++, start = t.IndexOfAny(['{', '['], start + 1))
+        {
+            if ((t.Length - start) * 2 < t.Length) return null;
+            var bytes = System.Text.Encoding.UTF8.GetBytes(t[start..]);
+            try
+            {
+                var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+                if (!reader.Read() || !reader.TrySkip()) continue;
+                var len = (int)reader.BytesConsumed;
+                var json = System.Text.Encoding.UTF8.GetString(bytes, 0, len);
+                if (json.Length * 2 < t.Length) continue;
+                return JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            }
+            catch (JsonException) { /* 試下一個 { 或 [ */ }
+        }
+        return null;
     }
 
     /// <summary>

@@ -207,7 +207,7 @@ public sealed class DuckDbFusionEngine(ILogger<DuckDbFusionEngine> logger) : IFu
                 if (rows.Count >= maxRows) { truncated = true; break; }
                 var row = new JsonObject();
                 for (var i = 0; i < cols.Count; i++)
-                    row[cols[i].Name] = reader.IsDBNull(i) ? null : ToJson(reader.GetValue(i));
+                    row[cols[i].Name] = reader.IsDBNull(i) ? null : CellValue(reader.GetValue(i));
                 rows.Add(row);
             }
             return new QueryResult(q.Id, cols, rows, truncated, null);
@@ -255,8 +255,27 @@ public sealed class DuckDbFusionEngine(ILogger<DuckDbFusionEngine> logger) : IFu
         return "string";
     }
 
-    internal static JsonNode? ToJson(object value) => value switch
+    /// <summary>
+    /// 表格儲存格的值。巢狀資料（DuckDB 的 LIST / STRUCT / MAP，例如沒選資料位置、整份回傳被當成一列）
+    /// 轉成精簡的 JSON 文字顯示，而不是 .NET 的型別名稱（System.Collections.Generic.List`1[…]）。
+    /// </summary>
+    internal static JsonNode? CellValue(object value) =>
+        value is string || value is not (System.Collections.IDictionary or System.Collections.IEnumerable)
+            ? ToJson(value)
+            : JsonValue.Create(ToJson(value)?.ToJsonString(CompactJson) ?? "");
+
+    private static readonly System.Text.Json.JsonSerializerOptions CompactJson = new()
     {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    internal static JsonNode? ToJson(object? value) => value switch
+    {
+        null or DBNull => null,
+        byte[] bytes => JsonValue.Create(Convert.ToBase64String(bytes)),
+        System.Collections.IDictionary dict => new JsonObject(dict.Keys.Cast<object>()
+            .Select(k => KeyValuePair.Create(Convert.ToString(k, CultureInfo.InvariantCulture) ?? "", ToJson(dict[k])))),
+        System.Collections.IEnumerable list and not string => new JsonArray(list.Cast<object?>().Select(ToJson).ToArray()),
         string s => JsonValue.Create(s),
         bool b => JsonValue.Create(b),
         int i => JsonValue.Create(i),

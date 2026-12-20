@@ -20,6 +20,10 @@ const loading = ref(true)
 /** null = 自動 */
 const selected = ref<string | null>(props.modelValue || null)
 const expanded = ref<Set<string>>(new Set())
+/** 右邊改看 tool 實際回傳的原始內容 */
+const showRaw = ref(false)
+/** 整份回傳解析不出結構（不是 JSON） */
+const flat = computed(() => shape.value?.root.kind === 'value')
 
 onMounted(async () => {
   try {
@@ -156,6 +160,9 @@ const widget: WidgetSpec = { id: 'path-preview', type: 'table', title: '', sql: 
         </div>
         <div v-if="loading" class="muted small pad"><span class="spinner sm" /> 呼叫 tool 讀取回傳內容…</div>
         <ErrorHint v-else-if="loadError" :error="loadError" />
+        <div v-else-if="flat" class="flat-hint small">
+          <Icon name="warning" :size="13" /> 回傳內容看起來不是 JSON，無法往下展開。按右上角「原始回傳」看 tool 實際回傳了什麼；可以把內容貼給管理員或開發者確認格式。
+        </div>
         <div v-for="r in rows" :key="r.node.path" class="node"
              :class="{ on: selected === r.node.path, auto: selected === null && shape?.autoPath === r.node.path, leaf: !selectable(r.node), item: r.isItem }"
              :style="{ paddingLeft: 6 + r.depth * 16 + 'px' }" :title="r.node.path || '/'" @click="pick(r.node)">
@@ -175,13 +182,17 @@ const widget: WidgetSpec = { id: 'path-preview', type: 'table', title: '', sql: 
             <a href="#" @click.prevent="crumb(c.path)">{{ c.name }}</a>
           </template>
           <span v-if="selected === null" class="badge">自動</span>
+          <button v-if="shape?.raw" class="link small raw-btn" @click="showRaw = !showRaw">{{ showRaw ? '回到預覽' : '原始回傳' }}</button>
         </div>
+        <pre v-if="showRaw && shape?.raw" class="raw">{{ shape.raw }}</pre>
+        <template v-else>
         <div class="muted small">
           <template v-if="previewing"><span class="spinner sm" /> 取資料中…</template>
           <template v-else-if="preview">共 {{ previewRows?.toLocaleString() }} 列、{{ preview.columns.length }} 個欄位{{ (previewRows ?? 0) > 50 ? '，顯示前 50 列' : '' }}</template>
         </div>
         <ErrorHint v-if="previewError && !previewing" :error="previewError" />
         <div v-else-if="preview && !previewing" class="grid-wrap"><TableVisual :widget="widget" :result="preview" /></div>
+        </template>
       </div>
     </div>
     <template #footer>
@@ -221,5 +232,8 @@ const widget: WidgetSpec = { id: 'path-preview', type: 'table', title: '', sql: 
 .badge { font-size: 11px; padding: 0 6px; border-radius: 8px; background: #DEECF9; color: #005A9E; }
 .grid-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); }
 .pad { padding: 8px 10px; }
+.flat-hint { margin: 6px 8px; padding: 8px 10px; background: #FFF4CE; border-radius: 4px; line-height: 1.6; display: flex; gap: 6px; align-items: flex-start; }
+.raw-btn { margin-left: auto; }
+.raw { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px 12px; background: #FAF9F8; border: 1px solid var(--line); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
 .foot-hint { margin-right: auto; align-self: center; }
 </style>

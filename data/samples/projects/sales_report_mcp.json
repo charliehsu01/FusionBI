@@ -1,0 +1,23 @@
+{
+  "data": {
+    "data": [
+      {"Y Q": "2024Q3", "SUM(Yom Pur Amt)": 1},
+      {"Y Q": "2026Q3", "SUM(Yom Pur Amt)": 2},
+      {"Y Q": "2025Q1", "SUM(Yom Pur Amt)": 3},
+      {"Y Q": "2026Q1", "SUM(Yom Pur Amt)": 4},
+      {"Y Q": "2024Q1", "SUM(Yom Pur Amt)": 5},
+      {"Y Q": "2023Q4", "SUM(Yom Pur Amt)": 6},
+      {"Y Q": "2023Q2", "SUM(Yom Pur Amt)": 7},
+      {"Y Q": "2025Q3", "SUM(Yom Pur Amt)": 8},
+      {"Y Q": "2026Q2", "SUM(Yom Pur Amt)": 9},
+      {"Y Q": "2025Q4", "SUM(Yom Pur Amt)": 10},
+      {"Y Q": "2024Q4", "SUM(Yom Pur Amt)": 1},
+      {"Y Q": "2026Q4", "SUM(Yom Pur Amt)": 2},
+      {"Y Q": "2023Q1", "SUM(Yom Pur Amt)": 3},
+      {"Y Q": "2024Q2", "SUM(Yom Pur Amt)": 4},
+      {"Y Q": "2023Q3", "SUM(Yom Pur Amt)": 5},
+      {"Y Q": "2025Q2", "SUM(Yom Pur Amt)": 6}
+    ]
+  },
+  "isError": false
+}

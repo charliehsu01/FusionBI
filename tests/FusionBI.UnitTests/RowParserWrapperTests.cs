@@ -147,4 +147,46 @@ public class RowParserWrapperTests
         var t = TextResult(Multi);
         Assert.Equal(2, RowParser.FromPath(RowParser.Payload(t), "/detail").Count);
     }
+
+    // ── 各種包法的文字內容（資料位置選擇器要能展開） ──
+
+    [Fact]
+    public void DoubleEncodedTextCanBeBrowsedAndPicked()
+    {
+        // tool 回傳字串、框架又 JSON 編碼一次："{\"data\":…}"
+        var r = TextResult(System.Text.Json.JsonSerializer.Serialize(Payload));
+        var payload = RowParser.Payload(r);
+        Assert.Equal("/data/data", RowParser.AutoPath(payload));
+        var root = RowParser.Shape(payload);
+        Assert.Equal("object", root.Kind);
+        Assert.Equal(3, root.Children.Single(c => c.Name == "data").Children.Single().Count);
+        AssertQuarterRows(RowParser.FromPath(payload, "/data/data"));
+        AssertQuarterRows(RowParser.FromToolResult(r));
+    }
+
+    [Fact]
+    public void CodeFenceAndPrefixTextAreUnwrapped()
+    {
+        foreach (var text in new[] { "```json\n" + Payload + "\n```", "Result: " + Payload, Payload + "\n" })
+        {
+            var r = TextResult(text);
+            Assert.Equal("/data/data", RowParser.AutoPath(RowParser.Payload(r)));
+            AssertQuarterRows(RowParser.FromToolResult(r));
+        }
+    }
+
+    [Fact]
+    public void ShortBracketsInPlainTextAreNotData()
+    {
+        var payload = RowParser.Payload(TextResult("查詢完成，共 [3] 筆資料，請到報表頁查看詳細結果與說明文字。"));
+        Assert.Equal("value", RowParser.Shape(payload).Kind);
+    }
+
+    [Fact]
+    public void RawShowsWhatWasReceived()
+    {
+        var raw = RowParser.Raw(TextResult(Payload));
+        Assert.Contains("SUM(Yom Pur Amt)", raw);
+        Assert.Contains("…（共", RowParser.Raw(TextResult(new string('x', 9000))));
+    }
 }

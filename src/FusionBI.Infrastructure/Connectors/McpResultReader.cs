@@ -32,8 +32,9 @@ public sealed class McpResultReader(IHttpClientFactory httpFactory, ILogger<McpR
     /// <summary>回傳內容的結構（下載連結會先下載），給「資料位置」選擇器用。</summary>
     public async Task<DataShape> ExploreAsync(JsonObject result, CancellationToken ct)
     {
-        var payload = RowParser.Payload(await ResolveResourcesAsync(result, ct));
-        return new DataShape(RowParser.Shape(payload), RowParser.AutoPath(payload));
+        var resolved = await ResolveResourcesAsync(result, ct);
+        var payload = RowParser.Payload(resolved);
+        return new DataShape(RowParser.Shape(payload), RowParser.AutoPath(payload), RowParser.Raw(resolved));
     }
 
     /// <summary>把 resource_link / resource 內容換成 text 內容（其餘原封不動）。</summary>

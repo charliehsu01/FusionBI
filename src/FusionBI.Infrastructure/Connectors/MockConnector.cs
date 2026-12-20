@@ -48,10 +48,11 @@ public sealed class MockConnector(IOptions<StorageOptions> storage) : IDataSourc
     public async Task<DataShape> ExploreAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct)
     {
         var json = Path.Combine(Folder(connection), tool + ".json");
-        JsonNode? payload = File.Exists(json)
-            ? JsonNode.Parse(await File.ReadAllTextAsync(json, ct))
+        var text = File.Exists(json) ? await File.ReadAllTextAsync(json, ct) : null;
+        JsonNode? payload = text is not null
+            ? JsonNode.Parse(text)
             : new JsonArray((await FetchAsync(connection, tool, args, ct)).Select(r => (JsonNode)r.DeepClone()).ToArray());
-        return new DataShape(RowParser.Shape(payload), RowParser.AutoPath(payload));
+        return new DataShape(RowParser.Shape(payload), RowParser.AutoPath(payload), text is null ? null : FusionBI.Application.Common.FusionJson.Truncate(text, 8000));
     }
 
     public async Task<IReadOnlyList<JsonObject>> FetchAsync(DataSourceConnection connection, string tool, JsonObject args, CancellationToken ct, string? dataPath = null)
@@ -63,7 +64,9 @@ public sealed class MockConnector(IOptions<StorageOptions> storage) : IDataSourc
         if (File.Exists(json))
         {
             var node = JsonNode.Parse(await File.ReadAllTextAsync(json, ct));
-            rows = string.IsNullOrWhiteSpace(dataPath) ? RowParser.ToRows(node) : RowParser.FromPath(node, dataPath);
+            rows = !string.IsNullOrWhiteSpace(dataPath) ? RowParser.FromPath(node, dataPath)
+                : node is JsonValue v && v.TryGetValue<string>(out var text) ? RowParser.ParseText(text).ToList() // 整份是 JSON 文字（模擬再編碼一次的回傳）
+                : RowParser.ToRows(node);
         }
         else if (File.Exists(csv))
             rows = RowParser.TryParseCsv((await File.ReadAllTextAsync(csv, ct)).TrimStart('\uFEFF'))
