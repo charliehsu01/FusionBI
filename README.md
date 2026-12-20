@@ -200,7 +200,7 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 前端與後端**同一個站台**部署：ASP.NET Core 同時提供 API 與前端畫面（同網域，登入 cookie 直接可用、不需要 CORS）。
 同一份部署包可以放在站台根目錄或 IIS 虛擬目錄（例如 `/FusionBI/`），不用重新建置。
 
-- **IIS（Windows Server）**：`bash publish-iis.sh`（Mac）或 `.\publish-iis.ps1`（Windows）產生 `publish/FusionBI-iis.zip`，完整步驟見 [docs/iis-deploy.md](docs/iis-deploy.md)。
+- **IIS（Windows Server）**：`bash publish-iis.sh`（Mac）、`publish-iis.bat` 或 `.\publish-iis.ps1`（Windows）產生 `publish/FusionBI-iis.zip`，完整步驟見 [docs/iis-deploy.md](docs/iis-deploy.md)。
 - **Docker**：`docker compose up -d --build`，開 http://localhost:8080 。資料保存在 `fusionbi-data` volume。
 
 後台資料預設存在資料夾中的**本機 SQLite**（`fusionbi.db`），也可以在「設定 → 資料庫」改成**遠端 SQL Server**；舊版存成 JSON 檔的資料，第一次啟動會自動匯入（說明見 [docs/architecture.md](docs/architecture.md#改用-sqlite--sql-server)）。

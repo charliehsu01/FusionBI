@@ -35,11 +35,17 @@ FusionBI 用 **單一站台** 部署：ASP.NET Core 後端同時提供 API（`/a
 bash publish-iis.sh
 ```
 
-在 Windows：
+在 Windows（兩種擇一）：
+
+```bat
+publish-iis.bat
+```
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1
 ```
+
+`publish-iis.bat` 是純批次檔版本，不需要 PowerShell（公司電腦擋 PowerShell 腳本時用它），也可以直接在檔案總管裡雙擊。
 
 產出 `publish/FusionBI-iis.zip`（已包含前端、後端、`web.config`、範例資料；不含 `.env`、帳號與金鑰）。
 
@@ -99,9 +105,15 @@ powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1
 
 在 Windows 伺服器上直接部署（會先放 `app_offline.htm` 讓 IIS 釋放檔案，再覆蓋，保留 `.env`、logs 與 `App_Data`）：
 
+```bat
+publish-iis.bat D:\FusionBI
+```
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\publish-iis.ps1 -Deploy "D:\FusionBI"
 ```
+
+站台資料夾在 `C:\inetpub` 底下等需要權限的位置時，請用「以系統管理員身分執行」開命令提示字元再執行。
 
 或手動：在站台資料夾放一個 `app_offline.htm` → 解壓新版 zip **覆蓋**（不要先刪除站台資料夾，也不要刪 `.env`、`App_Data`）→ 刪掉 `app_offline.htm`。
 部署包裡沒有 `App_Data`，覆蓋時不會動到資料。
