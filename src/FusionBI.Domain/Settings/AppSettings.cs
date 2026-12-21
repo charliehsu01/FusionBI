@@ -97,6 +97,12 @@ public sealed class LlmSettings
     /// <summary>選填；推理模型（o 系列、gpt-5）不接受 temperature，留空即不送。</summary>
     public double? Temperature { get; set; }
     public int MaxOutputTokens { get; set; } = 8192;
+
+    /// <summary>
+    /// 報表設計規範：AI 產生報表時遵守的版面、圖表選擇與用字原則（Markdown）。
+    /// 留空 = 使用內建規範（DesignGuide.Default）。
+    /// </summary>
+    public string? DesignGuide { get; set; }
 }
 
 public enum LlmProvider { None, AzureOpenAi, Anthropic, AzureFoundry, OpenAi }

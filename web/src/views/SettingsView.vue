@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
@@ -123,6 +123,28 @@ function setProvider(p: LlmProvider) {
     // 舊版設定檔沒有 Foundry 區段
     settings.value.llm.azureFoundry ??= { endpoint: '', protocol: 'openAiV1', model: '', authMode: 'apiKey' }
     settings.value.llm.openAi ??= { model: 'gpt-6.2-sol', baseUrl: 'https://api.openai.com/v1' }
+  }
+}
+
+const loadingGuide = ref(false)
+const builtInGuide = ref<string>()
+/** 編輯框裡的內容和內建規範不同才算自訂（後端也只在不同時才存） */
+const guideCustomized = computed(() => {
+  const g = settings.value?.llm.designGuide?.trim()
+  return !!g && g !== builtInGuide.value?.trim()
+})
+/** 把內建的設計規範載入編輯框，方便在它的基礎上修改 */
+async function loadGuide() {
+  if (!settings.value) return
+  if (settings.value.llm.designGuide && !confirm('會用內建規範取代目前編輯框裡的內容，確定嗎？')) return
+  loadingGuide.value = true
+  try {
+    builtInGuide.value = (await api.designGuide()).default
+    settings.value.llm.designGuide = builtInGuide.value
+  } catch (e) {
+    app.notify('error', errorMessage(e))
+  } finally {
+    loadingGuide.value = false
   }
 }
 
@@ -320,6 +342,20 @@ const openAiModels = [
           </div>
         </details>
 
+        <details v-if="settings.llm.provider !== 'none'" class="card advanced guide">
+          <summary>報表設計規範 <span class="muted small">{{ guideCustomized ? '（已自訂）' : '（使用內建規範）' }}</span></summary>
+          <p class="muted small">
+            AI 產生報表時遵守的版面、圖表選擇與用字原則（Markdown）。可以改成公司自己的規範，例如固定的指標名稱、配色、哪些圖不要用。留空就使用內建規範。
+          </p>
+          <textarea v-model="settings.llm.designGuide" class="code guide-text" spellcheck="false" maxlength="8000"
+                    placeholder="留空 = 使用內建的報表設計規範。按「載入內建規範」可以在內建的基礎上修改。" />
+          <div class="row">
+            <button class="btn sm" :disabled="loadingGuide" @click="loadGuide">載入內建規範</button>
+            <button class="btn sm" :disabled="!settings.llm.designGuide" @click="settings.llm.designGuide = null">還原為內建規範</button>
+            <span class="muted small">{{ (settings.llm.designGuide ?? '').length.toLocaleString() }} / 8,000 字；改完記得按下方「儲存」</span>
+          </div>
+        </details>
+
         <div class="row">
           <button class="btn" :disabled="settings.llm.provider === 'none' || llmTest === 'running'" @click="testLlm">
             <span v-if="llmTest === 'running'" class="spinner sm" /> 測試連線
@@ -377,6 +413,8 @@ const openAiModels = [
 </template>
 
 <style scoped>
+.guide-text { width: 100%; box-sizing: border-box; min-height: 280px; font-size: 12px; line-height: 1.6; resize: vertical; }
+.guide p { margin: 6px 0; }
 .settings { flex: 1; display: flex; min-height: 0; min-width: 0; background: #FAF9F8; }
 .nav { width: 220px; background: #fff; border-right: 1px solid var(--line); padding: 20px 8px; display: flex; flex-direction: column; gap: 2px; }
 .nav h1 { font-size: 20px; font-weight: 600; margin: 0 12px 16px; }

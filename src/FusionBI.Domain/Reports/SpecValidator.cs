@@ -33,6 +33,13 @@ public static partial class SpecValidator
         }
 
         if (spec.Theme is { } theme) ValidateTheme(theme, errors);
+        if (spec.Brief is { } brief)
+        {
+            if (new[] { brief.Audience, brief.Purpose, brief.Description, brief.Prompt }.Any(x => x?.Length > ReportBrief.MaxLength))
+                errors.Add($"報表需求說明太長（每一欄最多 {ReportBrief.MaxLength} 字）。");
+            if (!string.IsNullOrWhiteSpace(brief.LayoutId) && ReportLayouts.Find(brief.LayoutId) is null)
+                errors.Add($"找不到版面風格「{brief.LayoutId}」。");
+        }
 
         if (spec.Datasets.Count == 0) errors.Add("至少需要一個 dataset。");
         var datasets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -78,6 +85,13 @@ public static partial class SpecValidator
         var label = $"視覺效果「{(string.IsNullOrWhiteSpace(w.Title) ? w.Id : w.Title)}」";
         if (string.IsNullOrWhiteSpace(w.Id) || !ids.Add(w.Id)) errors.Add($"{label} 的 id 空白或重複。");
 
+        if (w.Subtitle?.Length > 200) errors.Add($"{label} 的副標題太長（最多 200 字）。");
+        if (w.KpiStyle is { } ks)
+        {
+            if (ks.Icon is not null && !KpiStyle.Icons.Contains(ks.Icon)) errors.Add($"{label} 的圖示「{ks.Icon}」不存在，可用：{string.Join("、", KpiStyle.Icons)}。");
+            if (ks.Sparkline is not null && !KpiStyle.Sparklines.Contains(ks.Sparkline)) errors.Add($"{label} 的趨勢小圖只能是 {string.Join("、", KpiStyle.Sparklines)}。");
+            if (ks.CompareLabel?.Length > 30) errors.Add($"{label} 的比較說明太長（最多 30 字）。");
+        }
         if (w.SlicerStyle is { } ss)
         {
             if (ss.Layout is not null && !SlicerStyle.Layouts.Contains(ss.Layout)) errors.Add($"{label} 的排列方式只能是 {string.Join("、", SlicerStyle.Layouts)}。");
@@ -93,8 +107,8 @@ public static partial class SpecValidator
                 if (ts.Align is not (null or "left" or "center" or "right")) errors.Add($"{label} 的對齊方式只能是 left、center、right。");
                 if (ts.VAlign is not (null or "top" or "middle" or "bottom")) errors.Add($"{label} 的垂直對齊只能是 top、middle、bottom。");
                 if (ts.Color is not null && !ReportTheme.IsColor(ts.Color)) errors.Add($"{label} 的文字顏色「{ts.Color}」不是有效的顏色（請用 #RRGGBB）。");
-                if (ts.Background is not (null or "card" or "accent") && !ReportTheme.IsColor(ts.Background))
-                    errors.Add($"{label} 的背景「{ts.Background}」無效（可用 card、accent 或 #RRGGBB）。");
+                if (ts.Background is not (null or "card" or "accent" or "soft") && !ReportTheme.IsColor(ts.Background))
+                    errors.Add($"{label} 的背景「{ts.Background}」無效（可用 card、accent、soft 或 #RRGGBB）。");
             }
         }
         else if (w.Type == WidgetType.Html)
@@ -158,6 +172,7 @@ public static partial class SpecValidator
             if (value is not null && !ReportTheme.IsColor(value)) errors.Add($"主題的{label}「{value}」不是有效的顏色（請用 #RRGGBB）。");
         }
         Check(theme.Background, "背景色");
+        if (theme.Look is not null && !ReportTheme.Looks.Contains(theme.Look)) errors.Add($"主題風格只能是 {string.Join("、", ReportTheme.Looks)}。");
         Check(theme.Card, "卡片顏色");
         Check(theme.Text, "文字顏色");
         Check(theme.Accent, "強調色");

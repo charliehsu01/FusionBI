@@ -77,6 +77,7 @@ const textBg = computed(() => {
   const bg = props.widget.textStyle?.background
   if (bg === 'card') return 'card'
   if (bg === 'accent') return 'accent'
+  if (bg === 'soft') return 'soft'
   if (isColor(bg)) return 'custom'
   return 'none'
 })
@@ -101,7 +102,10 @@ function exportCsv() {
       <button class="btn-icon sm" title="刪除" @click="emit('remove')"><Icon name="trash" :size="14" /></button>
     </div>
     <header v-if="!isText">
-      <h3 :title="widget.title">{{ widget.title }}</h3>
+      <div class="titles">
+        <h3 :title="widget.title">{{ widget.title }}</h3>
+        <div v-if="widget.subtitle" class="subtitle" :title="widget.subtitle">{{ widget.subtitle }}</div>
+      </div>
       <div class="tools" @mousedown.stop>
         <span v-if="widget.field && isChart" class="hint" title="點選圖表中的項目可交叉篩選整份報表"><Icon name="filter" :size="12" /></span>
         <button v-if="askable" class="btn-icon sm ask" title="問 Copilot：針對這張圖提問（也可以在資料點上按右鍵）" @click="emit('ask')"><Icon name="sparkle" :size="14" /></button>
@@ -149,19 +153,21 @@ function exportCsv() {
   position: relative;
   background: var(--rt-card, #fff);
   color: var(--rt-text, inherit);
-  border-radius: var(--rt-radius, 0);
+  border-radius: var(--rt-radius, 12px);
   border: 1px solid transparent;
   display: flex;
   flex-direction: column;
-  padding: 8px 10px 8px;
+  padding: var(--rt-pad, 12px 14px 10px);
   min-width: 0;
   min-height: 0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--rt-shadow, 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 14px rgba(16, 24, 40, 0.06));
 }
 .visual.editable:hover { border-color: #C8C6C4; }
 .visual.selected { border-color: #605E5C; box-shadow: 0 0 0 1px #605E5C, 0 1px 2px rgba(0, 0, 0, 0.08); }
-header { display: flex; align-items: center; gap: 6px; min-height: 22px; }
-h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--rt-text, #252423); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header { display: flex; align-items: flex-start; gap: 6px; min-height: 22px; }
+.titles { flex: 1; min-width: 0; }
+h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--rt-text, #1D2433); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 22px; }
+.subtitle { font-size: 12px; color: var(--rt-text-2, #667085); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 .tools { display: flex; align-items: center; gap: 0; opacity: 0; transition: opacity 0.12s; }
 .visual:hover .tools, .visual.selected .tools { opacity: 1; }
 .hint { color: var(--fg-3); display: flex; padding: 0 4px; }
@@ -173,7 +179,11 @@ h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--rt-text, #252423
 .state code { font-size: 11px; white-space: pre-wrap; max-height: 100%; overflow: auto; text-align: left; }
 .busy { position: absolute; inset: 0; background: rgba(255, 255, 255, 0.5); }
 footer { font-size: 11px; margin-top: 2px; }
-.t-kpi h3 { font-weight: 400; color: var(--rt-text-2, #605E5C); }
+/* KPI 卡片自己畫標題；工具列浮在右上角 */
+.t-kpi header { position: absolute; top: 8px; right: 8px; z-index: 2; min-height: 0; }
+.t-kpi .titles { display: none; }
+.t-kpi .tools { background: var(--rt-card, #fff); border-radius: 6px; }
+.t-kpi .content { margin-top: 0; }
 .tools .ask { color: #8764B8; }
 /* 文字區塊 */
 .t-text { padding: 2px 10px; }
@@ -183,6 +193,13 @@ footer { font-size: 11px; margin-top: 2px; }
 .t-text.bg-none.editable:hover { border-color: #C8C6C4; }
 .t-text.bg-accent { background: var(--rt-accent, #118DFF); color: #fff; }
 .t-text.bg-accent :deep(.txt) { color: #fff; }
+.t-text.bg-accent :deep(.sub) { color: rgba(255, 255, 255, 0.82); }
+/* 柔和的標題列：主題色淡色漸層 + 左側色條 */
+.t-text.bg-soft {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--rt-accent, #4F46E5) 12%, var(--rt-card, #fff)) 0%, color-mix(in srgb, var(--rt-accent, #4F46E5) 4%, var(--rt-card, #fff)) 60%, var(--rt-card, #fff) 100%);
+  box-shadow: inset 4px 0 0 var(--rt-accent, #4F46E5), var(--rt-shadow, 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 14px rgba(16, 24, 40, 0.06));
+  padding-left: 18px;
+}
 .text-tools { position: absolute; top: 2px; right: 2px; z-index: 2; background: rgba(255, 255, 255, 0.92); border-radius: 2px; }
 </style>
 <style>

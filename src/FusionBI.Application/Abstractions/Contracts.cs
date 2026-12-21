@@ -208,8 +208,16 @@ public sealed record LlmMessage(
     IReadOnlyList<LlmToolCall>? ToolCalls = null,
     string? ToolCallId = null,
     bool IsError = false,
-    IReadOnlyList<LlmImage>? Images = null)
+    IReadOnlyList<LlmImage>? Images = null,
+    JsonArray? Raw = null)
 {
+    /// <summary>
+    /// 把模型的回覆原樣放回對話（多步驟工具呼叫用）。會保留供應商原生的內容（例如 Claude 的 thinking 區塊）：
+    /// 開啟思考的模型在工具結果之後，前一輪的思考區塊必須原封不動送回。
+    /// </summary>
+    public static LlmMessage FromResponse(LlmResponse response, IReadOnlyList<LlmToolCall>? calls = null) =>
+        new(LlmRole.Assistant, response.Text, calls ?? response.ToolCalls, Raw: response.Raw);
+
     public static LlmMessage User(string text, IReadOnlyList<LlmImage>? images = null) =>
         new(LlmRole.User, text, Images: images is { Count: > 0 } ? images : null);
     public static LlmMessage Assistant(string? text, IReadOnlyList<LlmToolCall>? calls = null) => new(LlmRole.Assistant, text, calls);
@@ -226,7 +234,8 @@ public sealed record LlmRequest(
 
 public sealed record LlmUsage(int InputTokens, int OutputTokens);
 
-public sealed record LlmResponse(string? Text, IReadOnlyList<LlmToolCall> ToolCalls, string? StopReason, LlmUsage? Usage);
+/// <param name="Raw">供應商原生的回覆內容（Anthropic 的 content 區塊，含 thinking）；送回對話時原樣使用。</param>
+public sealed record LlmResponse(string? Text, IReadOnlyList<LlmToolCall> ToolCalls, string? StopReason, LlmUsage? Usage, JsonArray? Raw = null);
 
 /// <summary>統一的 LLM 介面（含 tool calling），讓上層服務不需要知道是哪一家模型。</summary>
 public interface ILlmClient
@@ -249,4 +258,16 @@ public sealed class LlmProviderException(string message, Exception? inner = null
     /// <summary>有附圖片時呼叫失敗：多半是模型不支援看圖，補上提示。</summary>
     public static LlmProviderException WithImageHint(LlmProviderException ex) =>
         new("附上的圖片可能不被目前的 AI 模型支援（需要能看圖的模型，例如 GPT-4o / GPT-4.1 / GPT-5 或 Claude）。原始錯誤：" + ex.Message, ex);
+}
+
+/// <summary>模型沒有照要求呼叫工具時，給使用者看得懂的原因。</summary>
+public static class LlmHint
+{
+    public static string NoToolCall(LlmResponse response) => response.StopReason switch
+    {
+        "max_tokens" or "length" =>
+            "（模型的輸出長度用完了，通常是思考或報表內容太長。請到「設定 → AI 模型 → 進階」把「最大輸出 tokens」調高到 32000 左右再試。）",
+        _ when !string.IsNullOrWhiteSpace(response.Text) => "模型回覆：" + (response.Text.Length > 300 ? response.Text[..300] + "…" : response.Text),
+        _ => $"（結束原因：{response.StopReason ?? "未知"}）",
+    };
 }

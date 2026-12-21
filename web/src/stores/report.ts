@@ -4,10 +4,36 @@ import { api, ApiError, errorMessage } from '@/api/client'
 import type {
   CatalogDataset,
   ReportSnapshot,
-  AskFocus, AskVisual, DatasetSpec, FilterSpec, ReportPage, ReportSpec, RunResult, Scalar, VisualResult, WidgetSpec, WidgetType,
+  AskFocus, AskVisual, DatasetSpec, FilterSpec, ReportBrief, ReportPage, ReportSpec, RunResult, Scalar, VisualResult, WidgetSpec, WidgetType,
 } from '@/api/types'
+import { tidy } from '@/utils/layout'
 import { useAppStore } from './app'
 import { datasetColumns } from '@/utils/catalog'
+
+/**
+ * 建立報表 / 新增頁面的引導流程：
+ * brief（填對象、目的、說明、風格）→ data（還沒有資料集時先選資料）→ 交給 Copilot：先優化需求、接著直接產生
+ */
+export interface BriefFlow {
+  scope: 'report' | 'page'
+  stage: 'brief' | 'data'
+  brief: ReportBrief
+  /** scope = page：要填內容的那一頁 */
+  pageId?: string
+}
+
+/** 交給 Copilot 執行的產生請求：有 brief 時先優化需求再產生 */
+export interface PendingGenerate {
+  /** 已確定的製作指示；省略時由 brief 優化而來 */
+  prompt?: string
+  brief?: ReportBrief
+  /** 顯示在對話裡的一句話（完整指示收在可展開的區塊） */
+  label: string
+  layoutId?: string | null
+  targetPageId?: string
+  /** 通過驗證後再美化一次（較慢，報表較好看） */
+  polish?: boolean
+}
 
 export type Mode = 'edit' | 'read'
 export type RightPane = 'filters' | 'visualizations' | 'data' | 'copilot' | 'theme'
@@ -57,6 +83,8 @@ const defaults: Record<WidgetType, Partial<WidgetSpec>> = {
   scatter: { width: 6, height: 4 },
   heatmap: { width: 6, height: 4 },
   gantt: { width: 12, height: 5 },
+  gauge: { width: 4, height: 4 },
+  barlist: { width: 4, height: 4 },
   html: { width: 6, height: 4 },
   text: { width: 12, height: 1 },
 }
@@ -84,8 +112,14 @@ export const useReportStore = defineStore('report', () => {
   const showAddData = ref(false)
   /** 開啟「加入資料集」時預先勾選的資料集（例如從資料窗格加入需要參數的資料集） */
   const addDataPreselect = ref<CatalogDataset>()
-  /** 從首頁帶來的 Copilot 需求：選完資料集後自動交給 Copilot 建立 */
+  /** Agent 決定要建立報表但還沒選資料：選完資料集後自動交給 Copilot 建立 */
   const pendingPrompt = ref<string>()
+  /** 引導流程（建立報表 / 新增頁面） */
+  const briefFlow = ref<BriefFlow>()
+  /** 確認過的需求：Copilot 窗格收到後開始產生 */
+  const pendingGenerate = ref<PendingGenerate>()
+  /** AI 產生完成時加一：畫布讓視覺效果依序淡入 */
+  const revealSeq = ref(0)
   /** Copilot 聚焦的內容；seq 每次「問 Copilot」都會加一，讓 Copilot 窗格知道要切到問資料並聚焦輸入框 */
   const copilotFocus = ref<CopilotFocus>()
   const copilotFocusSeq = ref(0)
@@ -128,14 +162,15 @@ export const useReportStore = defineStore('report', () => {
     load(snap.spec, false)
   }
 
-  function load(s: ReportSpec, asNew: boolean, keepSaved = false) {
+  /** @param landingPageId 載入後要顯示的頁面（沒有或找不到就顯示第一頁） */
+  function load(s: ReportSpec, asNew: boolean, keepSaved = false, landingPageId?: string) {
     s.relationships ??= []
     s.filters ??= []
     s.views ??= []
     spec.value = s
     if (!keepSaved) savedJson.value = asNew ? '' : JSON.stringify(s)
     isNew.value = asNew
-    pageId.value = s.pages[0]?.id ?? ''
+    pageId.value = (landingPageId && s.pages.some(p => p.id === landingPageId) ? landingPageId : s.pages[0]?.id) ?? ''
     selectedId.value = undefined
     params.value = {}
     slicers.value = {}
@@ -361,6 +396,31 @@ export const useReportStore = defineStore('report', () => {
     pageId.value = id
   }
 
+  /** 新增頁面並詢問這一頁要呈現什麼（可以選擇先建立空白頁） */
+  function newPage() {
+    if (!spec.value) return
+    addPage()
+    const b = spec.value.brief
+    briefFlow.value = { scope: 'page', stage: 'brief', pageId: pageId.value, brief: { audience: b?.audience ?? '' } }
+  }
+
+  /**
+   * 打開引導視窗（空白頁的「請 Copilot 建立」）：整份報表還沒有任何視覺效果時以整份報表為範圍，
+   * 否則只製作目前這一頁。
+   */
+  function startBrief() {
+    if (!spec.value) return
+    const b = spec.value.brief
+    briefFlow.value = spec.value.pages.some(p => p.widgets.length)
+      ? { scope: 'page', stage: 'brief', pageId: pageId.value, brief: { audience: b?.audience ?? '' } }
+      : { scope: 'report', stage: 'brief', brief: { ...(b ?? {}) } }
+  }
+
+  /** 整理目前頁面的版面：每一列排滿、同列等高（不改順序） */
+  function tidyPage(): boolean {
+    return page.value ? tidy(page.value.widgets) : false
+  }
+
   function removePage(id: string) {
     if (!spec.value || spec.value.pages.length <= 1) return
     spec.value.pages = spec.value.pages.filter(p => p.id !== id)
@@ -509,7 +569,7 @@ export const useReportStore = defineStore('report', () => {
 
   return {
     copilotFocus, copilotFocusSeq, askCopilot, buildFocus,
-    showAddData, addDataPreselect, pendingPrompt, spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
+    showAddData, addDataPreselect, pendingPrompt, briefFlow, pendingGenerate, revealSeq, newPage, startBrief, tidyPage, spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
     params, slicers, crossFilter, runtimeFilters, result, results, running, runError,
     columnsOf, columnsReset, tableNames, datasetFields, fieldsLoading, loadDatasetFields, distinctValues, open, load, run, toggleCrossFilter, setSlicer, clearFilters,
     addWidget, changeType, removeWidget, duplicateWidget, moveWidget, addPage, removePage, pin, save, close,

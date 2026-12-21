@@ -356,10 +356,30 @@ public static class AiEndpoints
             return Results.Ok(await ask.AskAsync(body, ct));
         });
 
-        g.MapPost("/generate-report", async (GenerateReportRequest body, ReportAuthoringService authoring, CancellationToken ct) =>
+        g.MapPost("/generate-report", async (GenerateReportRequest body, ReportAuthoringService authoring, HttpContext http, ILoggerFactory loggers, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(body.Prompt)) return Validation.Problem(["請描述想要的報表。"]);
-            return Results.Ok(await authoring.GenerateAsync(body, ct));
+            if (!http.Request.Headers.Accept.ToString().Contains("text/event-stream", StringComparison.OrdinalIgnoreCase))
+                return Results.Ok(await authoring.GenerateAsync(body, ct));
+            await GenerationStream.RunAsync(http, ct, loggers.CreateLogger("GenerationStream"),
+                onStep => authoring.GenerateAsync(body, ct, onStep));
+            return Results.Empty;
+        });
+
+        // 版面風格（建立報表 / 新增頁面時挑選）
+        g.MapGet("/layouts", () => Results.Ok(FusionBI.Domain.Reports.ReportLayouts.All));
+        g.MapGet("/design-guide", () => Results.Ok(new { Default = DesignGuide.Default }));
+
+        // 提示詞優化：把「對象、目的、說明、風格」整理成具體的報表製作指示，給使用者確認後再產生
+        g.MapPost("/refine-brief", async (RefineBriefRequest body, BriefService briefs, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(body.Audience) && string.IsNullOrWhiteSpace(body.Purpose) && string.IsNullOrWhiteSpace(body.Description))
+                return Validation.Problem(["請至少填寫報告對象、目的或說明其中一項。"]);
+            if (new[] { body.Audience, body.Purpose, body.Description }.Any(x => x?.Length > FusionBI.Domain.Reports.ReportBrief.MaxLength))
+                return Validation.Problem([$"每一欄最多 {FusionBI.Domain.Reports.ReportBrief.MaxLength} 字。"]);
+            if (!string.IsNullOrWhiteSpace(body.LayoutId) && FusionBI.Domain.Reports.ReportLayouts.Find(body.LayoutId) is null)
+                return Validation.Problem([$"找不到版面風格「{body.LayoutId}」。"]);
+            return Results.Ok(await briefs.RefineAsync(body, ct));
         });
 
         // 用一句話請 AI 修改 HTML 區塊的範本

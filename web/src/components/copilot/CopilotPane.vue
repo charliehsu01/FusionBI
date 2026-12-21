@@ -7,23 +7,25 @@ import VisualHost from '@/components/visuals/VisualHost.vue'
 import { useReportStore } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
-import type { AgentStep, AskVisual, ChatTurn, Scalar } from '@/api/types'
+import type { ChatTurn, GenerationStep, ReportSpec, Scalar } from '@/api/types'
+import { useCopilotStore, type CopilotMessage } from '@/stores/copilot'
 import { formatValue } from '@/utils/format'
 import { renderMarkdown } from '@/utils/markdown'
 import { imagesFrom, imageToDataUrl, MAX_IMAGES } from '@/utils/image'
 
-interface Message {
-  role: 'user' | 'assistant'
-  text: string
-  visual?: AskVisual | null
-  steps?: AgentStep[]
-  meta?: string
-  error?: boolean
-  pinned?: boolean
-  /** 提問時聚焦的內容（顯示在問題上方） */
-  focus?: string
-  /** 使用者附的圖片（縮圖顯示） */
-  images?: string[]
+type Message = CopilotMessage
+
+/** 建立 / 修改報表的選項 */
+interface EditOptions {
+  /** 對話裡顯示的一句話（完整指示收在 detail） */
+  label?: string
+  layoutId?: string | null
+  /** 只製作這一頁（新增頁面時） */
+  targetPageId?: string
+  /** 通過驗證後再美化一次 */
+  polish?: boolean
+  /** 已經建立好的任務清單（從引導流程來）；沒有就新建一份 */
+  tasks?: Message
 }
 
 const report = useReportStore()
@@ -40,7 +42,16 @@ const mode = ref<Mode>(readMode())
 watch(mode, m => { try { localStorage.setItem('fb.copilotMode', m) } catch { /* 無痕模式等：不記住 */ } })
 const input = ref('')
 const busy = ref(false)
-const messages = ref<Message[]>([])
+const copilot = useCopilotStore()
+/** 每份報表各自一段對話（存在 store，切換窗格或頁面再回來都還在） */
+const sessionKey = computed(() => report.spec?.id ?? '_')
+const messages = computed(() => copilot.messages(sessionKey.value))
+/** 推進對話並回傳可修改的那一則（reactive） */
+function push(m: Message): Message {
+  const list = messages.value
+  list.push(m)
+  return list[list.length - 1]!
+}
 const list = ref<HTMLDivElement>()
 let abort: AbortController | undefined
 
@@ -155,11 +166,105 @@ function flushPending() {
   const p = report.pendingPrompt
   if (p && hasData.value && configured.value && !busy.value && !report.showAddData) {
     report.pendingPrompt = undefined
+    report.pane = 'copilot'
     void runEdit(p, [], true)
   }
 }
-onMounted(flushPending)
+// 引導流程確認過的需求（建立報表 / 新增頁面）
+function flushGenerate() {
+  const g = report.pendingGenerate
+  if (g && hasData.value && configured.value && !busy.value && !report.showAddData) {
+    report.pendingGenerate = undefined
+    report.pane = 'copilot'
+    if (g.prompt) void runEdit(g.prompt, [], true, { label: g.label, layoutId: g.layoutId, targetPageId: g.targetPageId, polish: g.polish })
+    else if (g.brief) void generateFromBrief(g)
+  }
+}
+
+/** 先優化需求（對照實際欄位整理成製作指示），接著直接產生 */
+async function generateFromBrief(g: NonNullable<typeof report.pendingGenerate>) {
+  push({ role: 'user', text: g.label })
+  busy.value = true
+  phase.value = 'edit'
+  const tasks = taskList(!!g.polish, true)
+  setTask(tasks, { id: 'refine', label: '整理需求、對照資料欄位', state: 'running' })
+  void scrollDown()
+  try {
+    const r = await api.refineBrief({ ...g.brief, baseSpec: report.spec, pageId: g.targetPageId })
+    setTask(tasks, { id: 'refine', label: '整理需求、對照資料欄位', state: 'done', detail: `「${r.title}」` })
+    tasks.detail = r.prompt
+    if (report.spec) {
+      if (g.targetPageId) {
+        const page = report.spec.pages.find(p => p.id === g.targetPageId)
+        if (page && r.title) page.name = r.title
+      } else {
+        report.spec.brief = { ...g.brief, prompt: r.prompt }
+        if (r.title) report.spec.title = r.title
+      }
+    }
+    void scrollDown()
+    await runEdit(r.prompt, [], false, { layoutId: g.layoutId, targetPageId: g.targetPageId, polish: g.polish, tasks })
+  } catch (e) {
+    finishTasks(tasks, false)
+    push({ role: 'assistant', text: errorMessage(e), error: true })
+  } finally {
+    busy.value = false
+    void scrollDown()
+  }
+}
+
+// ── 任務清單：產生報表時每個步驟完成就打勾（後端即時回報） ──
+const TASK_PLAN: GenerationStep[] = [
+  { id: 'design', label: 'AI 設計版面、撰寫查詢', state: 'pending' },
+  { id: 'check', label: '驗證規格並試跑查詢', state: 'pending' },
+]
+const POLISH_PLAN: GenerationStep[] = [
+  { id: 'polish', label: '美化檢查：標題、副標題、KPI 樣式、配色', state: 'pending' },
+  { id: 'polish-check', label: '驗證美化後的結果', state: 'pending' },
+]
+/** 新增一則任務清單訊息，先列出預計的步驟（灰色），之後依後端回報更新 */
+function taskList(polish: boolean, refine = false): Message {
+  return push({
+    role: 'assistant',
+    text: '',
+    tasks: [
+      ...(refine ? [{ id: 'refine', label: '整理需求、對照資料欄位', state: 'pending' as const }] : []),
+      ...TASK_PLAN.map(t => ({ ...t })),
+      ...(polish ? POLISH_PLAN.map(t => ({ ...t })) : []),
+    ],
+  })
+}
+/** 更新某個步驟；沒有在清單裡的（例如修正問題）插在第一個還沒開始的步驟前面 */
+function setTask(m: Message, step: GenerationStep) {
+  const tasks = m.tasks ?? (m.tasks = [])
+  const i = tasks.findIndex(t => t.id === step.id)
+  if (i >= 0) { Object.assign(tasks[i]!, step); return }
+  const p = tasks.findIndex(t => t.state === 'pending')
+  if (p >= 0) tasks.splice(p, 0, { ...step })
+  else tasks.push({ ...step })
+}
+function finishTasks(m: Message, ok: boolean, problems = 0) {
+  for (const t of m.tasks ?? []) {
+    if (t.state === 'running') t.state = ok ? 'done' : 'failed'
+    else if (t.state === 'pending') t.state = 'skipped'
+  }
+  if (ok) m.tasks?.push(problems
+    ? { id: 'finish', label: '已放到報表上，但仍有問題需要手動修正', detail: `${problems} 個問題，詳見下方說明`, state: 'failed' }
+    : { id: 'finish', label: '完成，視覺效果已放到報表上', state: 'done' })
+}
+/** 中途驗證發現問題、後面會自動修正的那一步：用黃色「需修正」，不算失敗 */
+function isRetry(tasks: GenerationStep[], i: number) {
+  return tasks[i]!.state === 'failed' && i < tasks.length - 1 && tasks.slice(i + 1).some(t => t.state !== 'pending' && t.state !== 'skipped')
+}
+onMounted(() => { flushPending(); flushGenerate() })
+// 從別的窗格切回來（或換到另一份報表的對話）：捲到最新一則
+watch(() => [report.pane, sessionKey.value], async () => {
+  if (report.pane !== 'copilot') return
+  await nextTick()
+  list.value?.scrollTo({ top: list.value.scrollHeight })
+})
 watch(() => [hasData.value, report.showAddData], flushPending)
+watch(() => [report.pendingGenerate, hasData.value, configured.value], flushGenerate)
 
 async function send(text = input.value) {
   const q = text.trim() || (images.value.length && mode.value === 'agent' ? '照這張圖的版面與配色設計報表' : '')
@@ -168,7 +273,7 @@ async function send(text = input.value) {
   const attached = images.value
   images.value = []
   const history: ChatTurn[] = messages.value.filter(m => !m.error).map(m => ({ role: m.role, content: m.text }))
-  messages.value.push({ role: 'user', text: q, focus: hasFocus.value ? focusLabel() : undefined, images: attached.length ? attached : undefined })
+  push({ role: 'user', text: q, focus: hasFocus.value ? focusLabel() : undefined, images: attached.length ? attached : undefined })
   busy.value = true
   phase.value = 'ask'
   void scrollDown()
@@ -178,7 +283,7 @@ async function send(text = input.value) {
     const r = await api.ask(q, history, report.spec, abort.signal, report.buildFocus(), report.params, attached.length ? attached : undefined, mode.value === 'agent')
     abort = undefined
     if (r.answer.trim() || r.visual || !r.editInstruction) {
-      messages.value.push({
+      push({
         role: 'assistant', text: r.answer, visual: r.visual, steps: r.steps,
         meta: `${r.model} · ${(r.inputTokens + r.outputTokens).toLocaleString()} tokens`,
       })
@@ -188,13 +293,13 @@ async function send(text = input.value) {
       if (!hasData.value) {
         report.pendingPrompt = r.editInstruction
         report.showAddData = true
-        messages.value.push({ role: 'assistant', text: '要建立報表，請先選擇要用的資料集；選好後我會接著建立。' })
+        push({ role: 'assistant', text: '要建立報表，請先選擇要用的資料集；選好後我會接著建立。' })
         return
       }
       await runEdit(r.editInstruction, attached, false)
     }
   } catch (e) {
-    if ((e as Error)?.name !== 'AbortError') messages.value.push({ role: 'assistant', text: errorMessage(e), error: true })
+    if ((e as Error)?.name !== 'AbortError') push({ role: 'assistant', text: errorMessage(e), error: true })
   } finally {
     busy.value = false
     abort = undefined
@@ -203,33 +308,62 @@ async function send(text = input.value) {
 }
 
 /** 建立 / 修改報表：產生規格、試跑驗證後套用到畫面（Agent 模式下由 AI 決定呼叫） */
-async function runEdit(instruction: string, attached: string[], standalone: boolean) {
+async function runEdit(instruction: string, attached: string[], standalone: boolean, opts: EditOptions = {}) {
   if (standalone) {
-    messages.value.push({ role: 'user', text: instruction })
+    push({ role: 'user', text: opts.label ?? instruction, detail: opts.label ? instruction : undefined })
     busy.value = true
   }
   phase.value = 'edit'
+  const started = Date.now()
+  const tasks = opts.tasks ?? taskList(!!opts.polish)
+  const oldKey = sessionKey.value
   void scrollDown()
   try {
     const base = report.spec && report.spec.datasets.length ? report.spec : undefined
-    const r = await api.generateReport(instruction, base, attached.length ? attached : undefined)
+    const current = report.pageId
+    const before = base ? (JSON.parse(JSON.stringify(base)) as ReportSpec) : undefined
+    const r = await api.generateReport(instruction, base, attached.length ? attached : undefined,
+      { layoutId: opts.layoutId, currentPageId: current || undefined, targetPageId: opts.targetPageId, polish: opts.polish },
+      step => { setTask(tasks, step); void scrollDown() })
+    finishTasks(tasks, true, r.warnings.length)
     const isSame = base && r.spec.id === base.id && !report.isNew
-    report.load(r.spec, !isSame, !!isSame)
+    // 新報表第一次產生後換了 id：對話跟著搬過去
+    if (r.spec.id !== oldKey) copilot.rekey(oldKey, r.spec.id)
+    // 停在有變動的頁面（新增頁面時就是那一頁；修改時優先留在目前這一頁）
+    const landing = landingPage(before, r.spec, current, opts.targetPageId)
+    report.load(r.spec, !isSame, !!isSame, landing)
+    report.revealSeq++
     if (!isSame) await router.replace({ name: 'report', params: { id: r.spec.id }, query: { draft: '1' } })
-    messages.value.push({
+    const target = opts.targetPageId ? r.spec.pages.find(p => p.id === opts.targetPageId) : undefined
+    push({
       role: 'assistant',
-      text: (base && base.pages.some(p => p.widgets.length) ? '已依需求修改報表' : '已建立報表') + `「${r.spec.title}」，共 ${r.spec.pages.length} 頁、${r.spec.pages.reduce((n, p) => n + p.widgets.length, 0)} 個視覺效果。` +
+      text: (target
+        ? `已製作頁面「${target.name}」，共 ${target.widgets.length} 個視覺效果。`
+        : (before && before.pages.some(p => p.widgets.length) ? '已依需求修改報表' : '已建立報表') + `「${r.spec.title}」，共 ${r.spec.pages.length} 頁、${r.spec.pages.reduce((n, p) => n + p.widgets.length, 0)} 個視覺效果。`) +
+        (landing && r.spec.pages.length > 1 && !target ? `\n\n目前顯示「${r.spec.pages.find(p => p.id === landing)?.name}」。` : '') +
         (attached.length && r.spec.theme ? '\n\n已依參考圖片設定報表主題，可在「常用 → 主題」微調顏色。' : '') +
         (r.warnings.length ? '\n\n**仍有問題需要手動修正：**\n' + r.warnings.map(w => '- ' + w).join('\n') : '\n\n確認畫面無誤後，按上方「儲存」即可。之後每次開啟都會依這份規格固定產生，不再經過 AI。'),
-      meta: `${r.model} · 嘗試 ${r.attempts} 次`,
+      meta: `${r.model} · 呼叫 ${r.attempts} 次${r.polished ? ' · 已美化' : ''} · ${Math.round((Date.now() - started) / 1000)} 秒`,
       error: r.warnings.length > 0,
     })
   } catch (e) {
     if (!standalone) throw e
-    messages.value.push({ role: 'assistant', text: errorMessage(e), error: true })
+    finishTasks(tasks, false)
+    push({ role: 'assistant', text: errorMessage(e), error: true })
   } finally {
     if (standalone) { busy.value = false; void scrollDown() }
   }
+}
+
+
+/** 產生後要停在哪一頁：指定的頁 → 目前這一頁（有變動或都沒變動時）→ 第一個有變動的頁 */
+function landingPage(before: ReportSpec | undefined, after: ReportSpec, currentId: string, targetId?: string) {
+  if (targetId && after.pages.some(p => p.id === targetId)) return targetId
+  const widgets = (id: string, s?: ReportSpec) => JSON.stringify(s?.pages.find(p => p.id === id)?.widgets ?? null)
+  const changed = after.pages.filter(p => widgets(p.id, before) !== widgets(p.id, after)).map(p => p.id)
+  const hasCurrent = after.pages.some(p => p.id === currentId)
+  if (hasCurrent && (changed.includes(currentId) || !changed.length)) return currentId
+  return changed[0] ?? after.pages[0]?.id
 }
 
 function stop() {
@@ -278,6 +412,7 @@ function pin(m: Message) {
           <div v-if="m.focus" class="asked-about"><Icon name="target" :size="11" /> 針對 {{ m.focus }}</div>
           <div v-if="m.images" class="sent-images"><img v-for="(src, j) in m.images" :key="j" :src="src" alt="附加的圖片" /></div>
           <div class="bubble">{{ m.text }}</div>
+          <details v-if="m.detail" class="detail"><summary>製作指示</summary><div class="detail-body">{{ m.detail }}</div></details>
         </template>
         <template v-else>
           <details v-if="m.steps?.length" class="steps">
@@ -295,13 +430,30 @@ function pin(m: Message) {
               <Icon :name="m.pinned ? 'check' : 'pin'" :size="12" /> {{ m.pinned ? '已釘選' : '釘選到目前頁面' }}
             </button>
           </div>
-          <div class="answer" v-html="renderMarkdown(m.text)" />
+          <div v-if="m.text" class="answer" v-html="renderMarkdown(m.text)" />
+          <ol v-if="m.tasks" class="tasks">
+            <li v-for="(t, ti) in m.tasks" :key="t.id" :class="isRetry(m.tasks, ti) ? 'retry' : t.state">
+              <span class="ti">
+                <span v-if="t.state === 'running'" class="spinner sm" />
+                <svg v-else-if="t.state === 'done'" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="7.5" fill="#12B76A" /><path d="M4.8 8.2l2.1 2.1 4.3-4.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <svg v-else-if="isRetry(m.tasks, ti)" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="7.5" fill="#F79009" /><path d="M8 4.6v4.2" stroke="#fff" stroke-width="1.7" stroke-linecap="round" /><circle cx="8" cy="11.2" r="1" fill="#fff" /></svg>
+                <svg v-else-if="t.state === 'failed'" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="7.5" fill="#F04438" /><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="#fff" stroke-width="1.7" stroke-linecap="round" /></svg>
+                <svg v-else viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6.8" fill="none" stroke="#D0D5DD" stroke-width="1.4" :stroke-dasharray="t.state === 'skipped' ? '2 2' : undefined" /></svg>
+              </span>
+              <span class="tl">{{ t.label }}<small v-if="t.detail">{{ t.detail }}</small></span>
+              <span v-if="t.state === 'done'" class="tag done">Done</span>
+              <span v-else-if="t.state === 'running'" class="tag run">進行中</span>
+              <span v-else-if="isRetry(m.tasks, ti)" class="tag warn">需修正</span>
+              <span v-else-if="t.state === 'failed'" class="tag fail">有問題</span>
+            </li>
+          </ol>
+          <details v-if="m.detail" class="detail mine"><summary>整理好的製作指示</summary><div class="detail-body answer" v-html="renderMarkdown(m.detail)" /></details>
           <div v-if="m.meta" class="meta">{{ m.meta }}</div>
         </template>
       </div>
 
       <div v-if="busy" class="msg assistant">
-        <div class="thinking"><span class="spinner sm" /> {{ phase === 'ask' ? '正在查詢資料來源並分析…' : '正在修改報表並試跑驗證…' }}
+        <div v-if="phase === 'ask' || !messages[messages.length - 1]?.tasks" class="thinking"><span class="spinner sm" /> {{ phase === 'ask' ? '正在查詢資料來源並分析…' : 'AI 正在處理…' }}
           <button v-if="phase === 'ask'" class="link" @click="stop">停止</button>
         </div>
       </div>
@@ -363,7 +515,7 @@ function pin(m: Message) {
 .notice { background: #FFF4CE; border: 1px solid #F2C811; padding: 8px 10px; font-size: 12px; line-height: 1.6; }
 .welcome { text-align: center; padding: 12px 4px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 .welcome p { font-size: 13px; color: var(--fg-2); line-height: 1.6; margin: 4px 0 8px; }
-.logo { color: #fff; background: linear-gradient(135deg, #118DFF, #744EC2 60%, #E044A7); width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
+.logo { color: #6D4FD6; background: #F1EDFC; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
 .suggestion { text-align: left; border: 1px solid var(--line); background: #fff; padding: 8px 10px; font-size: 12px; cursor: pointer; border-radius: 6px; line-height: 1.4; }
 .suggestion:hover:not(:disabled) { border-color: var(--accent); background: #F3F9FF; }
 .msg.user { align-self: flex-end; max-width: 88%; }
@@ -381,6 +533,18 @@ function pin(m: Message) {
 .steps li.bad { color: var(--danger); }
 .visual-card { border: 1px solid var(--line); background: #FAF9F8; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
 .mini { height: 240px; }
+.tasks { list-style: none; margin: 2px 0 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: #fff; border: 1px solid #EAECF0; border-radius: 10px; }
+.tasks li { display: flex; align-items: center; gap: 9px; font-size: 13px; color: #344054; }
+.tasks li.pending, .tasks li.skipped { color: #98A2B3; }
+.tasks li.failed .tl { color: #B42318; }
+.tasks .ti { width: 16px; height: 16px; flex: none; display: flex; align-items: center; justify-content: center; }
+.tasks .tl { flex: 1; min-width: 0; line-height: 1.35; }
+.tasks .tl small { display: block; font-size: 11.5px; color: #667085; margin-top: 1px; }
+.tasks .tag { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; flex: none; }
+.tasks .tag.done { color: #067647; background: #DCFAE6; }
+.tasks .tag.run { color: #5925DC; background: #F4F3FF; }
+.tasks .tag.warn { color: #B54708; background: #FEF0C7; }
+.tasks .tag.fail { color: #B42318; background: #FEE4E2; }
 .thinking { font-size: 12px; color: var(--fg-2); display: flex; align-items: center; gap: 8px; }
 .link { border: none; background: none; color: var(--accent); cursor: pointer; font-size: 12px; }
 .composer { margin: 0 12px; border: 1px solid #8A8886; border-radius: 6px; display: flex; flex-direction: column; background: #fff; }
@@ -416,5 +580,10 @@ function pin(m: Message) {
 .focusbar .fsugg { display: flex; flex-wrap: wrap; gap: 4px; }
 .focusbar .fsugg button { font: inherit; font-size: 12px; border: 1px solid #D9CCEB; background: #fff; color: #3B1C61; padding: 3px 8px; border-radius: 12px; cursor: pointer; }
 .focusbar .fsugg button:hover { background: #F3EEFA; }
+.detail { margin-top: 4px; font-size: 12px; }
+.detail summary { cursor: pointer; color: var(--fg-2); text-align: right; }
+.detail.mine summary { text-align: left; color: #5C2E91; }
+.detail.mine .detail-body { white-space: normal; background: #F7F4FB; }
+.detail-body { white-space: pre-wrap; background: #F3F2F1; padding: 8px 10px; border-radius: 6px; margin-top: 4px; line-height: 1.6; max-height: 260px; overflow: auto; }
 .asked-about { font-size: 11px; color: #5C2E91; margin: 0 0 3px auto; text-align: right; display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
 </style>

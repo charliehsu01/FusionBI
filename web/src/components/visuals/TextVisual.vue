@@ -54,7 +54,10 @@ function onKey(e: KeyboardEvent) {
       @keydown="onKey"
       @mousedown.stop
     />
-    <div v-else-if="display" class="txt" :style="style">{{ display }}</div>
+    <div v-else-if="display" class="txt-wrap" :style="{ textAlign: style.textAlign as any }">
+      <div class="txt" :style="style">{{ display }}</div>
+      <div v-if="widget.subtitle" class="sub">{{ widget.subtitle }}</div>
+    </div>
     <div v-else class="txt empty" :style="style">{{ editable ? '雙擊輸入文字' : '' }}</div>
   </div>
 </template>
@@ -67,4 +70,5 @@ function onKey(e: KeyboardEvent) {
 .txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
 .txt.empty { color: #A19F9D; font-style: italic; }
 .inline-edit { width: 100%; height: 100%; resize: none; border: 1px dashed var(--accent); background: rgba(255, 255, 255, 0.85); font-family: inherit; line-height: 1.35; padding: 2px 4px; box-sizing: border-box; color: #252423; }
+.sub { font-size: 12.5px; color: var(--rt-text-2, #667085); margin-top: 3px; white-space: pre-wrap; }
 </style>

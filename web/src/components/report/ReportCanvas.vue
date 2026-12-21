@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, ref } from 'vue'
+import { computed, provide, ref, watch } from 'vue'
 import VisualHost from '@/components/visuals/VisualHost.vue'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
@@ -26,15 +26,30 @@ function pick(w: WidgetSpec, v: Scalar) {
 
 // ── 拖拉調整大小 / 拖曳移動（12 欄格線，列高 70px，間距 12px） ──
 const grid = ref<HTMLDivElement>()
-const GAP = 12
 const ROW = 70
+
+// AI 產生完成：視覺效果依序淡入（像一張一張畫上去）
+const revealing = ref(false)
+let revealTimer: number | undefined
+watch(() => report.revealSeq, () => {
+  window.clearTimeout(revealTimer)
+  revealing.value = false
+  requestAnimationFrame(() => {
+    revealing.value = true
+    const n = report.page?.widgets.length ?? 0
+    revealTimer = window.setTimeout(() => { revealing.value = false }, n * 110 + 700)
+  })
+})
+/** 格線間距（精緻風格 16px、經典 12px；從畫面讀實際值） */
+const gap = () => (grid.value ? parseFloat(getComputedStyle(grid.value).rowGap) : NaN) || 16
 const MAX_H = 12
 const resizing = ref<{ id: string; w: number; h: number }>()
 const moving = ref<string>()
 
 function steps() {
   const width = grid.value?.clientWidth ?? 1200
-  return { col: (width - GAP * 11) / 12 + GAP, row: ROW + GAP }
+  const g = gap()
+  return { col: (width - g * 11) / 12 + g, row: ROW + g }
 }
 
 function track(move: (ev: PointerEvent) => void, done: () => void) {
@@ -130,12 +145,12 @@ function select(w: WidgetSpec) {
 
       <div v-if="report.page && report.page.widgets.length" ref="grid" class="grid" :class="{ busy: resizing || moving }">
         <div
-          v-for="w in report.page.widgets"
+          v-for="(w, i) in report.page.widgets"
           :key="w.id"
           class="cell"
-          :class="{ editable, moving: moving === w.id, resizing: resizing?.id === w.id }"
+          :class="{ editable, moving: moving === w.id, resizing: resizing?.id === w.id, reveal: revealing }"
           :data-id="w.id"
-          :style="{ gridColumn: `span ${w.width}`, gridRow: `span ${w.height}` }"
+          :style="{ gridColumn: `span ${w.width}`, gridRow: `span ${w.height}`, animationDelay: revealing ? `${i * 110}ms` : undefined }"
           @pointerdown="startMove($event, w)"
         >
           <VisualHost
@@ -176,7 +191,7 @@ function select(w: WidgetSpec) {
         <h2>建立視覺效果</h2>
         <p>從右側「視覺效果」窗格選一種圖表，或請 Copilot 根據你的 MCP 資料來源幫你建立。</p>
         <div class="row">
-          <button class="btn primary" @click="report.pane = 'copilot'"><Icon name="sparkle" /> 請 Copilot 建立</button>
+          <button class="btn primary" @click="report.startBrief()"><Icon name="sparkle" /> 請 Copilot 建立</button>
           <button class="btn" @click="report.addWidget('bar')"><Icon name="plus" /> 新增視覺效果</button>
         </div>
       </div>
@@ -197,10 +212,16 @@ function select(w: WidgetSpec) {
 
 <style scoped>
 .canvas { flex: 1; overflow: auto; background: #EAEAEA; padding: 20px; min-width: 0; }
-.page { background: var(--rt-bg, #fff); color: var(--rt-text, inherit); min-height: calc(100% - 4px); max-width: 1400px; margin: 0 auto; padding: 14px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
-.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 70px; gap: 12px; }
+.page { background: var(--rt-bg, #F4F6FA); color: var(--rt-text, inherit); min-height: calc(100% - 4px); max-width: 1400px; margin: 0 auto; padding: var(--rt-page-pad, 20px); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 70px; gap: var(--rt-gap, 16px); }
 @media (max-width: 1100px) { .grid > * { grid-column: span 12 !important; } }
 .cell { position: relative; min-width: 0; min-height: 0; display: flex; }
+.cell.reveal { animation: reveal-up 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .cell.reveal { animation: none; } }
 .fill { flex: 1; min-width: 0; }
 .cell.editable :deep(header) { cursor: grab; }
 .cell.moving { opacity: 0.45; }

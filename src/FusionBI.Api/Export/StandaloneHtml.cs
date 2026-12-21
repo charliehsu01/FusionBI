@@ -47,6 +47,8 @@ __ECHARTS__
   main { max-width: 1400px; margin: 20px auto; background: #fff; padding: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
   .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 70px; gap: 12px; }
   .v { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08); padding: 8px 10px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .v .sub { font-size: 12px; opacity: .65; margin: -2px 0 4px; }
+  .delta { text-align: center; font-size: 12px; padding-bottom: 6px; } .delta.good { color: #067647; } .delta.bad { color: #B42318; }
   .v h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
   .v .body { flex: 1; min-height: 0; overflow: auto; }
   iframe.html { width: 100%; height: 100%; border: 0; display: block; }
@@ -80,7 +82,7 @@ __ECHARTS__
   }
   var axisText = textColor ? { color: textColor } : undefined;
   // 內建組件（熱力圖、甘特圖）：繪圖程式和報表畫面共用（fusion-visuals.js）
-  var components = ['heatmap', 'gantt'], themeCard = ok(th.card) ? th.card : '#FFFFFF';
+  var components = ['heatmap', 'gantt', 'gauge', 'barlist'], themeCard = ok(th.card) ? th.card : '#FFFFFF';
   function fade(a) { var h = textColor.slice(1); if (h.length < 6) h = h.split('').map(function (x) { return x + x; }).join('');
     return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16) + ',' + parseInt(h.slice(4, 6), 16) + ',' + a + ')'; }
   // 文字區塊：純文字（textContent，不會被當成 HTML），{{參數}} 換成發佈當下的參數值
@@ -127,7 +129,7 @@ __ECHARTS__
       var box = el('section', 'v'); box.style.gridColumn = 'span ' + (w.width || 6); box.style.gridRow = 'span ' + (w.height || 4);
       if (w.type === 'text') { grid.appendChild(textBox(w, box, result.parameters || {})); return; }
       themeBox(box);
-      box.appendChild(el('h3', '', w.title)); var body = el('div', 'body'); box.appendChild(body); grid.appendChild(box);
+      box.appendChild(el('h3', '', w.title)); if (w.subtitle) box.appendChild(el('div', 'sub', w.subtitle)); var body = el('div', 'body'); box.appendChild(body); grid.appendChild(box);
       var r = byId[w.id];
       if (!r) { body.appendChild(el('div', 'err', '沒有資料')); return; }
       if (r.error) { body.appendChild(el('div', 'err', r.error)); return; }
@@ -144,7 +146,20 @@ __ECHARTS__
       }
       var cols = r.columns.map(function (c) { return c.name; });
       var num = r.columns.filter(function (c) { return c.type === 'number'; }).map(function (c) { return c.name; });
-      if (w.type === 'kpi') { var y = (w.y && w.y[0]) || cols[0]; var k = el('div', 'kpi', r.rows[0] ? fmt(r.rows[0][y], w.format) : '—'); if (accent) k.style.color = accent; body.appendChild(k); return; }
+      if (w.type === 'kpi') {
+        // 有 x（期間）且多列：最後一列是目前的值、倒數第二列是比較基準；或 kpiStyle + y 兩個欄位
+        var y = (w.y && w.y[0]) || num[0] || cols[0], rows = r.rows, cur, prev;
+        if (w.x && rows.length > 1) { cur = rows[rows.length - 1][y]; prev = rows[rows.length - 2][y]; }
+        else if (rows[0]) { cur = rows[0][y]; if (w.kpiStyle && w.y && w.y.length === 2) prev = rows[0][w.y[1]]; }
+        body.style.display = 'flex'; body.style.flexDirection = 'column';
+        var k = el('div', 'kpi', cur === undefined ? '—' : fmt(cur, w.format)); k.style.height = 'auto'; k.style.flex = '1'; if (accent) k.style.color = accent; body.appendChild(k);
+        if (typeof cur === 'number' && typeof prev === 'number' && prev !== 0) {
+          var pct = (cur - prev) / Math.abs(prev) * 100, good = (pct >= 0) !== !!(w.kpiStyle && w.kpiStyle.invert);
+          var d = el('div', 'delta ' + (good ? 'good' : 'bad'), (pct >= 0 ? '▲ ' : '▼ ') + Math.abs(pct).toFixed(1) + '% ' + ((w.kpiStyle && w.kpiStyle.compareLabel) || '較前期'));
+          body.appendChild(d);
+        }
+        return;
+      }
       if (w.type === 'table' || w.type === 'slicer') {
         var t = el('table'), hr = el('tr'); cols.forEach(function (c) { hr.appendChild(el('th', num.indexOf(c) >= 0 ? 'n' : '', c)); });
         var th = el('thead'); th.appendChild(hr); t.appendChild(th); var tb = el('tbody');

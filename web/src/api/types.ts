@@ -5,7 +5,7 @@ export type Row = Record<string, Scalar>
 export type Json = Scalar | Json[] | { [k: string]: Json }
 
 export type ParameterType = 'string' | 'number' | 'date'
-export type WidgetType = 'kpi' | 'table' | 'bar' | 'hbar' | 'stacked' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'heatmap' | 'gantt' | 'slicer' | 'html' | 'text'
+export type WidgetType = 'kpi' | 'table' | 'bar' | 'hbar' | 'stacked' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'heatmap' | 'gantt' | 'gauge' | 'barlist' | 'slicer' | 'html' | 'text'
 export type ValueFormat = 'number' | 'currency' | 'percent'
 export type FilterOperator = 'in' | 'notIn' | 'between' | 'gte' | 'lte' | 'contains'
 
@@ -69,6 +69,25 @@ export interface WidgetSpec {
   options?: Record<string, Json> | null
   /** 交叉分析篩選器的排列方式、順序、單選 */
   slicerStyle?: SlicerStyle | null
+  /** 標題下方的灰色說明（單位、期間、計算方式）；文字區塊顯示在主文字下方 */
+  subtitle?: string | null
+  /** KPI 卡片的圖示、比較說明與趨勢小圖 */
+  kpiStyle?: KpiStyle | null
+}
+
+export type KpiIcon = 'money' | 'cart' | 'users' | 'user' | 'chart' | 'trend' | 'target' | 'box' | 'clock' | 'star' | 'globe' | 'percent' | 'check' | 'alert' | 'file' | 'spark'
+
+/**
+ * KPI 樣式。KPI 有 x（時間欄位）且 SQL 回傳多列時：最後一列 = 目前的值、倒數第二列 = 比較基準、全部畫成趨勢小圖。
+ * 沒有 x 但 y 有兩個欄位時：第二個欄位當比較基準。
+ */
+export interface KpiStyle {
+  icon?: KpiIcon | null
+  /** 漲跌幅旁的說明，例如「較上月」「YoY」 */
+  compareLabel?: string | null
+  /** true = 越小越好（下降顯示綠色） */
+  invert?: boolean | null
+  sparkline?: 'line' | 'bar' | 'none' | null
 }
 
 export interface SlicerStyle {
@@ -179,6 +198,52 @@ export interface ReportSpec {
   theme?: ReportTheme | null
   /** 伺服器上次儲存的時間（用來偵測別人同時修改） */
   savedAt?: string
+  /** 建立報表時填的需求（報告對象、目的、說明、版面風格） */
+  brief?: ReportBrief | null
+}
+
+/** 建立報表 / 新增頁面時填的需求 */
+export interface ReportBrief {
+  audience?: string | null
+  purpose?: string | null
+  description?: string | null
+  /** 版面風格 id；空白 = AI 自由編排 */
+  layoutId?: string | null
+  /** AI 優化後實際用來產生的需求 */
+  prompt?: string | null
+}
+
+/** 版面風格的一個位置 */
+export interface LayoutSlot {
+  type: WidgetType
+  width: number
+  height: number
+  purpose: string
+}
+
+/** 預設的版面風格 */
+export interface ReportLayout {
+  id: string
+  name: string
+  description: string
+  bestFor: string
+  slots: LayoutSlot[]
+  theme?: ReportTheme | null
+}
+
+/** 產生報表的一個步驟（任務清單） */
+export interface GenerationStep {
+  id: string
+  label: string
+  state: 'pending' | 'running' | 'done' | 'failed' | 'skipped'
+  detail?: string | null
+}
+
+/** 提示詞優化的結果 */
+export interface RefinedBrief {
+  title: string
+  prompt: string
+  model: string
 }
 
 export interface ReportSummary {
@@ -376,6 +441,8 @@ export interface LlmSettings {
   openAi: OpenAiSettings
   temperature?: number | null
   maxOutputTokens: number
+  /** 報表設計規範（Markdown）；空白 = 內建規範 */
+  designGuide?: string | null
 }
 
 export interface GeneralSettings {
@@ -472,6 +539,8 @@ export interface GenerateReportResult {
   warnings: string[]
   attempts: number
   model: string
+  /** 是否經過美化檢查 */
+  polished?: boolean
 }
 
 // ---------- 發佈 / 快照 ----------
@@ -525,6 +594,8 @@ export interface ReportTheme {
   text?: string | null
   accent?: string | null
   radius?: number | null
+  /** 整體風格：modern（預設）或 classic */
+  look?: 'modern' | 'classic' | null
 }
 
 /** 文字區塊的樣式 */

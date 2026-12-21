@@ -95,8 +95,8 @@ public sealed class HtmlAssistService(ILlmClientFactory llmFactory, ILogger<Html
                 throw LlmProviderException.WithImageHint(ex);
             }
             var call = response.ToolCalls.FirstOrDefault(c => c.Name == SubmitTool)
-                       ?? throw new LlmProviderException("模型沒有回傳範本。" + response.Text);
-            messages.Add(LlmMessage.Assistant(response.Text, [call]));
+                       ?? throw new LlmProviderException("模型沒有回傳範本。" + LlmHint.NoToolCall(response));
+            messages.Add(LlmMessage.FromResponse(response, [call]));
 
             var html = call.Arguments["html"]?.GetValue<string>() ?? "";
             summary = call.Arguments["summary"]?.GetValue<string>();

@@ -40,6 +40,9 @@ public sealed class ReportSpec
     /// <summary>選填：報表主題（配色盤、背景、卡片、文字顏色等）。未設定時使用預設樣式。</summary>
     public ReportTheme? Theme { get; set; }
 
+    /// <summary>選填：建立報表時填的需求（報告對象、目的、說明、版面風格）。之後新增頁面、請 Copilot 修改時當作背景。</summary>
+    public ReportBrief? Brief { get; set; }
+
     /// <summary>上次儲存的時間（伺服器設定）。用來發現「開啟之後別人已經改過」的情況，避免默默覆蓋。</summary>
     public DateTimeOffset? SavedAt { get; set; }
 
@@ -216,6 +219,36 @@ public sealed class WidgetSpec
 
     /// <summary>交叉分析篩選器的排列方式、值的順序、單選或複選。</summary>
     public SlicerStyle? SlicerStyle { get; set; }
+
+    /// <summary>選填：標題下方的灰色說明（單位、期間、計算方式），例如「依月統計，單位：萬元」。文字區塊則顯示在主文字下方。</summary>
+    public string? Subtitle { get; set; }
+
+    /// <summary>KPI 卡片的樣式：圖示、比較說明、趨勢小圖。</summary>
+    public KpiStyle? KpiStyle { get; set; }
+}
+
+/// <summary>
+/// KPI 卡片樣式。KPI 有填 x（時間欄位）且 SQL 回傳多列（依時間排序）時：
+/// 最後一列是目前的值、倒數第二列是比較基準（算出漲跌幅），全部的列畫成趨勢小圖。
+/// 沒有 x 但 y 有兩個欄位時：第二個欄位當比較基準（例如去年同期）。
+/// </summary>
+public sealed class KpiStyle
+{
+    public static readonly IReadOnlyList<string> Icons =
+        ["money", "cart", "users", "user", "chart", "trend", "target", "box", "clock", "star", "globe", "percent", "check", "alert", "file", "spark"];
+    public static readonly IReadOnlyList<string> Sparklines = ["line", "bar", "none"];
+
+    /// <summary>左上角的圖示（見 Icons）；省略 = 不顯示。</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>漲跌幅旁的說明，例如「較上月」「YoY」；省略 = 「較前期」。</summary>
+    public string? CompareLabel { get; set; }
+
+    /// <summary>true = 數字越小越好（成本、客訴、延遲）：下降顯示綠色。</summary>
+    public bool? Invert { get; set; }
+
+    /// <summary>趨勢小圖：line（預設）、bar、none。</summary>
+    public string? Sparkline { get; set; }
 }
 
 /// <summary>交叉分析篩選器的顯示設定。全部選填。</summary>
@@ -232,7 +265,7 @@ public sealed class SlicerStyle
     public bool? Single { get; set; }
 }
 
-public enum WidgetType { Kpi, Table, Bar, Hbar, Stacked, Line, Area, Pie, Donut, Scatter, Slicer, Html, Text, Heatmap, Gantt }
+public enum WidgetType { Kpi, Table, Bar, Hbar, Stacked, Line, Area, Pie, Donut, Scatter, Slicer, Html, Text, Heatmap, Gantt, Gauge, Barlist }
 
 /// <summary>文字區塊的樣式。所有欄位選填；沒填的用預設（16px、靠左、垂直置中、主題文字色、透明背景）。</summary>
 public sealed class TextStyle
@@ -250,7 +283,8 @@ public sealed class TextStyle
     public string? VAlign { get; set; }
     /// <summary>文字顏色（#RRGGBB）；沒填用報表主題的文字色。</summary>
     public string? Color { get; set; }
-    /// <summary>背景：沒填 = 透明；"card" = 和其他視覺效果一樣的卡片底色；"accent" = 主題強調色（文字自動變白）；或 #RRGGBB。</summary>
+    /// <summary>背景：沒填 = 透明；"card" = 和其他視覺效果一樣的卡片底色；"accent" = 主題強調色（文字自動變白）；
+    /// "soft" = 主題色的淡色漸層加左側色條（適合報表標題列）；或 #RRGGBB。</summary>
     public string? Background { get; set; }
 }
 
@@ -282,6 +316,27 @@ public readonly record struct FieldRef(string Dataset, string Column)
     public override string ToString() => $"{Dataset}.{Column}";
 }
 
+/// <summary>建立報表時的需求說明。</summary>
+public sealed class ReportBrief
+{
+    public const int MaxLength = 2000;
+
+    /// <summary>報告對象（例如：業務主管、全體同仁）。</summary>
+    public string? Audience { get; set; }
+
+    /// <summary>報告目的（要回答什麼問題、要做什麼決定）。</summary>
+    public string? Purpose { get; set; }
+
+    /// <summary>報告說明（補充的重點、範圍、要特別看的東西）。</summary>
+    public string? Description { get; set; }
+
+    /// <summary>版面風格（ReportLayouts 的 id）；空白 = 交給 AI 自由編排。</summary>
+    public string? LayoutId { get; set; }
+
+    /// <summary>經過 AI 優化後、實際用來產生報表的需求。</summary>
+    public string? Prompt { get; set; }
+}
+
 /// <summary>
 /// 報表主題。顏色一律用 #RGB / #RRGGBB / #RRGGBBAA（會直接放進 CSS，驗證時擋掉其他寫法）。
 /// 所有欄位都是選填，沒填的沿用預設樣式。
@@ -306,7 +361,12 @@ public sealed class ReportTheme
     /// <summary>卡片圓角（0–24 px）。</summary>
     public int? Radius { get; set; }
 
-    public bool IsEmpty => (Palette is null || Palette.Count == 0) && Background is null && Card is null && Text is null && Accent is null && Radius is null;
+    /// <summary>整體風格：modern（預設：柔和陰影、圓角卡片、平滑曲線與漸層）或 classic（較樸素的商業報表樣式）。</summary>
+    public string? Look { get; set; }
+
+    public static readonly IReadOnlyList<string> Looks = ["modern", "classic"];
+
+    public bool IsEmpty => (Palette is null || Palette.Count == 0) && Background is null && Card is null && Text is null && Accent is null && Radius is null && Look is null;
 
     public static bool IsColor(string? value) => value is not null && SpecValidator.Color().IsMatch(value);
 }

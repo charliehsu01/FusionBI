@@ -1,5 +1,8 @@
 import { withBase } from '@/utils/base'
 import type {
+  GenerationStep,
+  RefinedBrief,
+  ReportLayout,
   DataShape,
   VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
   AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
@@ -43,6 +46,55 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     throw new ApiError(res.status, data?.detail ?? data?.title ?? `HTTP ${res.status}`, errors)
   }
   return data as T
+}
+
+/**
+ * 讀 Server-Sent Events 串流（POST）：每個事件呼叫 onEvent；遇到 error 事件就丟出錯誤，回傳 result 事件的資料。
+ * 伺服器不支援串流（回一般 JSON）時直接回傳那份 JSON。
+ */
+async function postStream<T>(url: string, body: unknown, onEvent: (event: string, data: any) => void, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(withBase(url), {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok || !res.body || !(res.headers.get('content-type') ?? '').includes('text/event-stream')) {
+    const text = await res.text()
+    let data: any
+    try { data = text ? JSON.parse(text) : undefined } catch { data = { detail: text } }
+    if (res.ok) return data as T
+    if (res.status === 401) window.dispatchEvent(new Event('fusionbi:unauthorized'))
+    throw new ApiError(res.status, data?.detail ?? data?.title ?? `HTTP ${res.status}`, data?.errors ?? [])
+  }
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let result: T | undefined
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (value) buffer += decoder.decode(value, { stream: true })
+    // 事件以空行分隔
+    let cut: number
+    while ((cut = buffer.indexOf('\n\n')) >= 0) {
+      const chunk = buffer.slice(0, cut)
+      buffer = buffer.slice(cut + 2)
+      let event = 'message'
+      const lines: string[] = []
+      for (const line of chunk.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim()
+        else if (line.startsWith('data:')) lines.push(line.slice(5).trimStart())
+      }
+      if (!lines.length) continue
+      const data = JSON.parse(lines.join('\n'))
+      if (event === 'error') throw new ApiError(502, data?.detail ?? data?.title ?? '產生失敗')
+      if (event === 'result') result = data as T
+      else onEvent(event, data)
+    }
+    if (done) break
+  }
+  if (result === undefined) throw new ApiError(502, '連線中斷，沒有收到結果。請再試一次。')
+  return result
 }
 
 const get = <T>(url: string) => request<T>('GET', url)
@@ -146,8 +198,18 @@ export const api = {
   ask: (question: string, history: ChatTurn[], report?: ReportSpec, signal?: AbortSignal, focus?: AskFocus, parameters?: Record<string, Scalar>, images?: string[], allowEdit = false) =>
     post<AskResponse>('/api/ai/ask', { question, history, report, focus, parameters, images, allowEdit }, signal),
   /** images：參考樣式的截圖（data URL） */
-  generateReport: (prompt: string, baseSpec?: ReportSpec, images?: string[]) =>
-    post<GenerateReportResult>('/api/ai/generate-report', { prompt, baseSpec, images }),
+  generateReport: (prompt: string, baseSpec?: ReportSpec, images?: string[], opts: { layoutId?: string | null; currentPageId?: string; targetPageId?: string; polish?: boolean } = {},
+    onStep?: (step: GenerationStep) => void) =>
+    onStep
+      ? postStream<GenerateReportResult>('/api/ai/generate-report', { prompt, baseSpec, images, ...opts }, (e, d) => { if (e === 'step') onStep(d as GenerationStep) })
+      : post<GenerateReportResult>('/api/ai/generate-report', { prompt, baseSpec, images, ...opts }),
+  /** 版面風格（建立報表 / 新增頁面時挑選） */
+  layouts: () => get<ReportLayout[]>('/api/ai/layouts'),
+  /** 內建的報表設計規範（設定頁「載入內建規範」用） */
+  designGuide: () => get<{ default: string }>('/api/ai/design-guide'),
+  /** 提示詞優化：把對象、目的、說明、風格整理成具體的報表製作指示 */
+  refineBrief: (body: { audience?: string | null; purpose?: string | null; description?: string | null; layoutId?: string | null; baseSpec?: ReportSpec; pageId?: string }, signal?: AbortSignal) =>
+    post<RefinedBrief>('/api/ai/refine-brief', body, signal),
   /** 用一句話請 AI 修改 HTML 區塊的範本 */
   editHtml: (body: { html?: string | null; instruction: string; columns?: ColumnInfo[]; rows?: Row[]; theme?: ReportTheme | null; title?: string; images?: string[] }, signal?: AbortSignal) =>
     post<{ html: string; summary?: string; warnings: string[]; model: string }>('/api/ai/edit-html', body, signal),

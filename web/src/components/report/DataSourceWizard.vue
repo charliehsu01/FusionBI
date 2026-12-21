@@ -246,7 +246,7 @@ function finish() {
   if (props.mode === 'create' && title.value.trim()) report.spec.title = title.value.trim()
   report.columnsReset()
   app.notify('success', `已加入 ${datasets.length} 個資料集：${datasets.map(d => d.name).join('、')}`)
-  report.pane = report.pendingPrompt ? 'copilot' : 'data'
+  report.pane = 'copilot'
   void report.run()
   emit('done')
 }

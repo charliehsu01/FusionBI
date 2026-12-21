@@ -37,7 +37,7 @@ function rename(id: string, name: string) {
         <button v-if="report.mode === 'edit' && (report.spec?.pages.length ?? 0) > 1 && report.page?.id === p.id"
                 class="x" title="刪除頁面" @click.stop="report.removePage(p.id)"><Icon name="close" :size="10" /></button>
       </div>
-      <button v-if="report.mode === 'edit'" class="add" title="新增頁面" @click="report.addPage()"><Icon name="plus" :size="14" /></button>
+      <button v-if="report.mode === 'edit'" class="add" title="新增頁面" @click="report.newPage()"><Icon name="plus" :size="14" /></button>
     </div>
     <div class="status">
       <span v-if="report.running" class="spinner sm" />

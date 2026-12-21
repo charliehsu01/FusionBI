@@ -39,7 +39,10 @@ function update(patch: Partial<ReportTheme>) {
 
 function applyPreset(t: ReportTheme | null) {
   if (!report.spec) return
-  report.spec.theme = t ? JSON.parse(JSON.stringify(t)) as ReportTheme : null
+  // 套用配色時保留目前的整體風格（精緻 / 經典）
+  const look = report.spec.theme?.look
+  const next = t ? JSON.parse(JSON.stringify(t)) as ReportTheme : null
+  report.spec.theme = look ? { ...(next ?? {}), look } : next
   refreshHtml()
 }
 
@@ -89,6 +92,16 @@ const six = (c?: string | null) => {
       <p v-if="!editable" class="muted small note">切換到「編輯」模式才能修改主題。</p>
       <p class="muted small">改了會立刻套用到畫面，跟著報表一起儲存。也可以在 Copilot 貼上參考圖片，讓 AI 照圖片的版面與配色設計。</p>
 
+      <h3>整體風格</h3>
+      <div class="looks">
+        <button :class="{ on: theme?.look !== 'classic' }" :disabled="!editable" @click="update({ look: undefined })">
+          <b>精緻</b><span>柔和陰影、圓角卡片、平滑曲線與漸層</span>
+        </button>
+        <button :class="{ on: theme?.look === 'classic' }" :disabled="!editable" @click="update({ look: 'classic' })">
+          <b>經典</b><span>樸素的商業報表樣式</span>
+        </button>
+      </div>
+
       <h3>快速套用</h3>
       <div class="presets">
         <button v-for="p in THEME_PRESETS" :key="p.name" class="preset" :class="{ on: currentKey === presetKey(p.theme) }"
@@ -120,8 +133,8 @@ const six = (c?: string | null) => {
       </div>
       <button v-if="palette" class="link small" :disabled="!editable" @click="update({ palette: undefined })">改回預設配色</button>
 
-      <h3>卡片圓角 <span class="muted small">{{ theme?.radius ?? 0 }} px</span></h3>
-      <input type="range" min="0" max="24" :value="theme?.radius ?? 0" :disabled="!editable" class="range"
+      <h3>卡片圓角 <span class="muted small">{{ theme?.radius ?? (theme?.look === 'classic' ? 0 : 12) }} px</span></h3>
+      <input type="range" min="0" max="24" :value="theme?.radius ?? (theme?.look === 'classic' ? 0 : 12)" :disabled="!editable" class="range"
              @input="update({ radius: Number(($event.target as HTMLInputElement).value) || undefined })" />
 
       <button class="btn sm reset" :disabled="!editable || !theme" @click="applyPreset(null)"><Icon name="refresh" :size="12" /> 清除主題（恢復預設樣式）</button>
@@ -132,6 +145,11 @@ const six = (c?: string | null) => {
 <style scoped>
 h3 { font-size: 12px; font-weight: 600; margin: 16px 0 8px; display: flex; gap: 6px; align-items: baseline; }
 .note { background: #FFF4CE; color: #8A6100; padding: 6px 8px; }
+.looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.looks button { border: 1px solid var(--line); background: #fff; padding: 6px 8px; text-align: left; cursor: pointer; font: inherit; display: flex; flex-direction: column; gap: 2px; border-radius: 6px; }
+.looks button b { font-size: 12px; }
+.looks button span { font-size: 11px; color: var(--fg-2); line-height: 1.4; }
+.looks button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .preset { border: 1px solid var(--line); background: #fff; padding: 4px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; font-size: 11px; }
 .preset.on { border-color: #252423; box-shadow: 0 0 0 1px #252423; }

@@ -1,28 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import { useAppStore } from '@/stores/app'
-import { useReportStore } from '@/stores/report'
 import { useAuthStore } from '@/stores/auth'
 import { api } from '@/api/client'
 import { kindIcon, kindLabel } from '@/utils/catalog'
 import { timeAgo } from '@/utils/format'
 
 const app = useAppStore()
-const report = useReportStore()
 const router = useRouter()
 const auth = useAuthStore()
-const prompt = ref('')
 
 onMounted(() => { if (!auth.user?.mustChangePassword) { void app.loadReports(); void app.loadStatus() } })
-
-/** 先選資料來源：帶著需求進入「選擇資料集」精靈，選完後 Copilot 只用選定的資料集組報表 */
-function generate() {
-  if (!prompt.value.trim()) return
-  report.pendingPrompt = prompt.value.trim()
-  void router.push({ name: 'report', params: { id: 'new' } })
-}
 
 async function remove(id: string, title: string) {
   if (!confirm(`確定刪除報表「${title}」？此動作無法復原。`)) return
@@ -42,27 +32,10 @@ async function remove(id: string, title: string) {
     </div>
 
     <section class="create">
-      <div class="ai-card">
-        <div class="ai-head"><Icon name="sparkle" :size="20" /> 用 Copilot 建立報表</div>
-        <div class="muted small">先描述需求，下一步挑選要用的 MCP 資料集，Copilot 只會用你選的資料組報表。</div>
-        <textarea v-model="prompt" rows="3" :disabled="!app.status?.llm.configured"
-                  placeholder="例如：整合 BigQuery 訂單與 Tableau 的客戶資料，做一份各區域、各客群的營收與毛利分析，可以選日期區間"
-                  @keydown.meta.enter="generate" @keydown.ctrl.enter="generate" />
-        <div class="row">
-          <button class="btn primary" :disabled="!prompt.trim() || !app.status?.llm.configured" @click="generate">
-            下一步：選擇資料來源 <Icon name="right" :size="12" />
-          </button>
-          <span v-if="!app.status?.llm.configured" class="muted small">
-            <template v-if="auth.isAdmin">需要先在 <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'ai' } })">設定</a> 選擇 AI 模型</template>
-            <template v-else>AI 模型尚未設定，請聯絡系統管理員</template>
-          </span>
-        </div>
-      </div>
-
       <button class="tile" @click="router.push({ name: 'report', params: { id: 'new' } })">
         <Icon name="report" :size="28" />
         <b>建立報表</b>
-        <span>先從既有的 MCP 資料來源挑選資料集，再手動或用 Copilot 組合報表</span>
+        <span>回答報告對象、目的與說明，挑一種版面風格，AI 會整理需求並產生報表；也可以跳過，直接選資料手動建立</span>
       </button>
       <button v-if="auth.isAdmin" class="tile" @click="router.push({ name: 'settings', query: { tab: 'sources' } })">
         <Icon name="plug" :size="28" />
@@ -125,11 +98,7 @@ async function remove(id: string, title: string) {
 .home { flex: 1; overflow: auto; padding: 28px 36px; background: #FAF9F8; }
 .hero h1 { margin: 0; font-size: 26px; font-weight: 600; }
 .hero p { margin: 8px 0 0; color: var(--fg-2); max-width: 760px; line-height: 1.6; }
-.create { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; margin: 24px 0; }
-.ai-card { background: #fff; border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 10px; border-top: 3px solid #744EC2; }
-.ai-head { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #744EC2; }
-.ai-card textarea { font: inherit; font-size: 14px; padding: 8px 10px; resize: vertical; }
-.row { display: flex; align-items: center; gap: 10px; }
+.create { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 24px 0; }
 .tile { background: #fff; border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; cursor: pointer; text-align: left; font: inherit; }
 .tile:hover { border-color: #8A8886; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
 .tile span { font-size: 12px; color: var(--fg-2); line-height: 1.5; }

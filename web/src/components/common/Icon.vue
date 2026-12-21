@@ -62,6 +62,8 @@ const paths: Record<string, string> = {
   text: 'M3 3.5h10M8 3.5v9.5M6 13h4',
   heatmap: 'M2.5 2.5h11v11h-11zM2.5 6.2h11M2.5 9.8h11M6.2 2.5v11M9.8 2.5v11M3.5 3.5h1.7v1.7H3.5zM10.8 7.2h1.7v1.7h-1.7zM7.2 10.8h1.7v1.7H7.2z',
   gantt: 'M2.5 2.5v11h11M4.5 4.5h4M6.5 7.5h5M5.5 10.5h3',
+  gauge: 'M2 11.5a6 6 0 0 1 12 0M8 11.5l3-4M4 11.5h1M11 11.5h1',
+  barlist: 'M2.5 3.5h4M2.5 5.5h11M2.5 8.5h3M2.5 10.5h8M2.5 13.5h6',
   'align-left': 'M2 4h12M2 7h8M2 10h12M2 13h8',
   'align-center': 'M2 4h12M4 7h8M2 10h12M4 13h8',
   'align-right': 'M2 4h12M6 7h8M2 10h12M6 13h8',

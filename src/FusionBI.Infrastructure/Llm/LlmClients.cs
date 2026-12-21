@@ -204,7 +204,10 @@ public sealed class OpenAiChatClient(
 {
     public string DisplayName => displayName;
 
-    public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
+    public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct) =>
+        await ForcedTool.CompleteAsync(request, model ?? displayName, SendAsync, logger, ct);
+
+    private async Task<LlmResponse> SendAsync(LlmRequest request, bool forced, CancellationToken ct)
     {
         var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = request.System } };
         foreach (var m in request.Messages)
@@ -253,9 +256,9 @@ public sealed class OpenAiChatClient(
                     ["parameters"] = t.InputSchema.DeepClone(),
                 },
             }).ToArray());
-            body["tool_choice"] = request.ForceTool is null
-                ? "auto"
-                : new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = request.ForceTool } };
+            body["tool_choice"] = forced && request.ForceTool is not null
+                ? new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = request.ForceTool } }
+                : "auto";
         }
         if (settings.Temperature is double temp) body["temperature"] = temp;
 
@@ -295,12 +298,29 @@ public sealed class AnthropicClient(
 
     public string DisplayName => displayName;
 
-    public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
+    public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct) =>
+        await ForcedTool.CompleteAsync(request, model, SendAsync, logger, ct);
+
+    /// <summary>輸出長度用完（常見於會先思考的模型）時自動放寬到這個上限再試一次。</summary>
+    private const int RaisedMaxTokens = 32000;
+
+    private async Task<LlmResponse> SendAsync(LlmRequest request, bool forced, CancellationToken ct)
+    {
+        var response = await SendOnceAsync(request, forced, settings.MaxOutputTokens, ct);
+        if (response.StopReason == "max_tokens" && response.ToolCalls.Count == 0 && settings.MaxOutputTokens < RaisedMaxTokens)
+        {
+            logger.LogInformation("模型 {Model} 的輸出長度用完（{Max} tokens），放寬到 {Raised} 再試一次", model, settings.MaxOutputTokens, RaisedMaxTokens);
+            response = await SendOnceAsync(request, forced, RaisedMaxTokens, ct);
+        }
+        return response;
+    }
+
+    private async Task<LlmResponse> SendOnceAsync(LlmRequest request, bool forced, int maxTokens, CancellationToken ct)
     {
         var body = new JsonObject
         {
             ["model"] = model,
-            ["max_tokens"] = settings.MaxOutputTokens,
+            ["max_tokens"] = maxTokens,
             ["system"] = request.System,
             ["messages"] = BuildMessages(request.Messages),
         };
@@ -312,9 +332,9 @@ public sealed class AnthropicClient(
                 ["description"] = t.Description,
                 ["input_schema"] = t.InputSchema.DeepClone(),
             }).ToArray());
-            body["tool_choice"] = request.ForceTool is null
-                ? new JsonObject { ["type"] = "auto" }
-                : new JsonObject { ["type"] = "tool", ["name"] = request.ForceTool };
+            body["tool_choice"] = forced && request.ForceTool is not null
+                ? new JsonObject { ["type"] = "tool", ["name"] = request.ForceTool }
+                : new JsonObject { ["type"] = "auto" };
         }
         if (settings.Temperature is double temp) body["temperature"] = temp;
 
@@ -348,7 +368,8 @@ public sealed class AnthropicClient(
             ? new LlmUsage(u["input_tokens"]?.GetValue<int>() ?? 0, u["output_tokens"]?.GetValue<int>() ?? 0)
             : null;
 
-        return new LlmResponse(text.Length == 0 ? null : text.ToString(), calls, json["stop_reason"]?.GetValue<string>(), usage);
+        return new LlmResponse(text.Length == 0 ? null : text.ToString(), calls, json["stop_reason"]?.GetValue<string>(), usage,
+            json["content"] is JsonArray raw ? (JsonArray)raw.DeepClone() : null);
     }
 
     /// <summary>轉成 Anthropic 格式：tool 結果放在 user 訊息；相鄰同角色訊息合併（API 要求 user / assistant 交替）。</summary>
@@ -406,6 +427,7 @@ public sealed class AnthropicClient(
 
     private static JsonArray AssistantBlocks(LlmMessage m)
     {
+        if (m.Raw is { Count: > 0 }) return RawBlocks(m);
         var blocks = new JsonArray();
         if (!string.IsNullOrWhiteSpace(m.Text)) blocks.Add(new JsonObject { ["type"] = "text", ["text"] = m.Text });
         foreach (var c in m.ToolCalls ?? [])
@@ -413,4 +435,101 @@ public sealed class AnthropicClient(
         if (blocks.Count == 0) blocks.Add(new JsonObject { ["type"] = "text", ["text"] = "…" });
         return blocks;
     }
+
+    /// <summary>
+    /// 原樣送回模型的回覆（思考區塊必須保留且排在最前面）。只留下有回覆結果的 tool_use；
+    /// 由文字中的 JSON 轉成的工具呼叫（模型沒有真的呼叫）補成 tool_use 區塊。
+    /// </summary>
+    internal static JsonArray RawBlocks(LlmMessage m)
+    {
+        var ids = (m.ToolCalls ?? []).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var blocks = new JsonArray();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var b in m.Raw!.OfType<JsonObject>())
+        {
+            var type = b["type"]?.GetValue<string>();
+            if (type == "tool_use")
+            {
+                var id = b["id"]?.GetValue<string>() ?? "";
+                if (!ids.Contains(id)) continue;
+                seen.Add(id);
+            }
+            else if (type is not ("thinking" or "redacted_thinking" or "text")) continue;
+            blocks.Add(b.DeepClone());
+        }
+        foreach (var c in (m.ToolCalls ?? []).Where(c => !seen.Contains(c.Id)))
+            blocks.Add(new JsonObject { ["type"] = "tool_use", ["id"] = c.Id, ["name"] = c.Name, ["input"] = c.Arguments.DeepClone() });
+        if (blocks.Count == 0) blocks.Add(new JsonObject { ["type"] = "text", ["text"] = "…" });
+        return blocks;
+    }
+}
+
+/// <summary>
+/// 強制呼叫指定工具（tool_choice）的相容處理：有些模型（例如開啟延伸思考的 Claude、部分推理模型）不接受強制指定工具。
+/// 被拒絕後記住這個模型，改用 auto，並在系統提示要求一定要呼叫；只回文字時再提醒一次。
+/// </summary>
+internal static class ForcedTool
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Unsupported = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static bool IsUnsupportedError(LlmProviderException ex) =>
+        ex.Message.Contains("tool_choice", StringComparison.OrdinalIgnoreCase);
+
+    public static async Task<LlmResponse> CompleteAsync(
+        LlmRequest request, string model, Func<LlmRequest, bool, CancellationToken, Task<LlmResponse>> send, ILogger logger, CancellationToken ct)
+    {
+        if (request.ForceTool is null || request.Tools.Count == 0) return await send(request, false, ct);
+        if (!Unsupported.ContainsKey(model))
+        {
+            try
+            {
+                return await send(request, true, ct);
+            }
+            catch (LlmProviderException ex) when (IsUnsupportedError(ex))
+            {
+                Unsupported[model] = true;
+                logger.LogInformation("模型 {Model} 不支援強制指定工具，改用 auto 並在提示中要求呼叫 {Tool}", model, request.ForceTool);
+            }
+        }
+
+        var nudged = request with { System = request.System + $"\n\n## 回覆方式\n你必須呼叫 {request.ForceTool} 工具提交結果，不要只用文字回答。" };
+        var response = Recover(await send(nudged, false, ct), request.ForceTool);
+        if (response.ToolCalls.Any(c => c.Name == request.ForceTool)) return response;
+        var retry = nudged with
+        {
+            Messages = [.. nudged.Messages,
+                new LlmMessage(LlmRole.Assistant, string.IsNullOrWhiteSpace(response.Text) ? "（沒有內容）" : response.Text, [], Raw: response.Raw),
+                LlmMessage.User($"請呼叫 {request.ForceTool} 工具提交完整結果（用工具的參數，不要只用文字回答）。")],
+        };
+        return Recover(await send(retry, false, ct), request.ForceTool);
+    }
+
+    /// <summary>模型沒有呼叫工具、而是把結果寫成 JSON 文字時，把那段 JSON 當成工具參數。</summary>
+    internal static LlmResponse Recover(LlmResponse response, string tool)
+    {
+        if (response.ToolCalls.Any(c => c.Name == tool) || string.IsNullOrWhiteSpace(response.Text)) return response;
+        var text = response.Text;
+        var fence = System.Text.RegularExpressions.Regex.Match(text, @"```(?:json)?\s*(\{[\s\S]*\})\s*```");
+        var candidate = fence.Success ? fence.Groups[1].Value : null;
+        if (candidate is null)
+        {
+            var start = text.IndexOf('{');
+            var end = text.LastIndexOf('}');
+            if (start < 0 || end <= start) return response;
+            candidate = text[start..(end + 1)];
+        }
+        try
+        {
+            if (JsonNode.Parse(candidate) is not JsonObject args || args.Count == 0) return response;
+            var call = new LlmToolCall("toolu_text_" + Guid.NewGuid().ToString("N")[..16], tool, args);
+            return response with { ToolCalls = [.. response.ToolCalls, call] };
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return response;
+        }
+    }
+
+    /// <summary>測試用：清除記住的模型。</summary>
+    internal static void Reset() => Unsupported.Clear();
 }

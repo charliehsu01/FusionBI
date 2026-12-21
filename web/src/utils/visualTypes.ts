@@ -11,6 +11,7 @@ export const visualTypeGroups: VisualTypeGroup[] = [
     { type: 'bar', label: '群組直條圖', short: '直條圖' },
     { type: 'stacked', label: '堆疊直條圖', short: '堆疊' },
     { type: 'hbar', label: '橫條圖', short: '橫條圖' },
+    { type: 'barlist', label: '排行條（名稱 + 數值 + 進度條）', short: '排行條' },
   ] },
   { name: '趨勢', types: [
     { type: 'line', label: '折線圖', short: '折線圖' },
@@ -29,6 +30,7 @@ export const visualTypeGroups: VisualTypeGroup[] = [
   ] },
   { name: '數值與明細', types: [
     { type: 'kpi', label: '卡片', short: '卡片' },
+    { type: 'gauge', label: '儀表（達成率、滿意度）', short: '儀表' },
     { type: 'table', label: '資料表', short: '資料表' },
   ] },
   { name: '篩選與文字', types: [

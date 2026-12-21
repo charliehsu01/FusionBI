@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import ReportCanvas from '@/components/report/ReportCanvas.vue'
@@ -12,10 +12,12 @@ import ThemePane from '@/components/panes/ThemePane.vue'
 import Modal from '@/components/common/Modal.vue'
 import PublishDialog from '@/components/report/PublishDialog.vue'
 import DataSourceWizard from '@/components/report/DataSourceWizard.vue'
+import BriefDialog from '@/components/brief/BriefDialog.vue'
 import { useReportStore, blankReport, type RightPane } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
 import { errorMessage } from '@/api/client'
-import type { ReportSpec } from '@/api/types'
+import type { ReportBrief, ReportSpec } from '@/api/types'
+import { findLayout } from '@/utils/layouts'
 import { visualTypeGroups } from '@/utils/visualTypes'
 
 const report = useReportStore()
@@ -37,11 +39,13 @@ async function init(id: string) {
   // 打開報表一律是編輯狀態；要給人看時再按「閱讀模式」
   report.mode = 'edit'
   if (report.spec?.id === id && (report.isNew || route.query.draft)) return // AI 草稿已在 store 中
+  report.briefFlow = undefined
+  // 進入報表時預設打開 Copilot
+  report.pane = 'copilot'
   if (id === 'new') {
-    // 建立報表第一步：先從既有的 MCP 資料來源選資料集
+    // 建立報表第一步：先問報告對象、目的、說明與版面風格（也可以跳過，直接選資料手動建立）
     report.load(blankReport(), true)
-    report.pane = 'data'
-    showWizard.value = true
+    report.briefFlow = { scope: 'report', stage: 'brief', brief: {} }
     return
   }
   try {
@@ -49,6 +53,56 @@ async function init(id: string) {
   } catch (e) {
     loadError.value = errorMessage(e)
   }
+}
+
+// ── 引導流程：填需求 → 選資料 → 確認優化後的需求 → 交給 Copilot 產生 ──
+const flow = computed(() => report.briefFlow)
+const flowPageName = computed(() => report.spec?.pages.find(p => p.id === flow.value?.pageId)?.name)
+const hasData = computed(() => !!report.spec?.datasets.length)
+
+function briefNext(brief: ReportBrief) {
+  if (!report.briefFlow) return
+  report.briefFlow.brief = brief
+  if (hasData.value) startGenerate()
+  else report.briefFlow.stage = 'data'
+}
+function briefSkip() {
+  const scope = report.briefFlow?.scope
+  report.briefFlow = undefined
+  if (scope === 'report' && !hasData.value) showWizard.value = true // 跳過：照原本的流程選資料、手動建立
+}
+function briefClose() {
+  const scope = report.briefFlow?.scope
+  report.briefFlow = undefined
+  // 只有「建立新報表」一開始就關掉才回首頁；已存在的報表關掉就留在原地
+  if (scope === 'report' && !hasData.value && report.isNew) void router.push({ name: 'home' })
+}
+function dataDone() {
+  if (report.briefFlow) startGenerate()
+}
+function dataClose() {
+  // 建立報表時取消選資料：精靈自己會回首頁；新增頁面時取消：留下空白頁
+  if (report.briefFlow?.scope === 'page' || hasData.value) report.briefFlow = undefined
+}
+/** 交給 Copilot：先優化需求（對照資料欄位整理成製作指示），接著直接產生，不用再確認 */
+function startGenerate() {
+  const f = report.briefFlow
+  if (!f || !report.spec) return
+  const layout = findLayout(f.brief.layoutId)
+  if (f.scope === 'page' && f.pageId) report.pageId = f.pageId
+  report.pendingGenerate = {
+    brief: f.brief,
+    label: (f.scope === 'report' ? '建立報表' : `製作頁面「${flowPageName.value}」`) + (layout ? `（版面：${layout.name}）` : '（AI 自動編排）'),
+    layoutId: f.brief.layoutId,
+    targetPageId: f.scope === 'page' ? f.pageId : undefined,
+    polish: true,
+  }
+  report.briefFlow = undefined
+  report.pane = 'copilot'
+}
+
+function tidyLayout() {
+  app.notify('success', report.tidyPage() ? '已整理版面：每一列排滿、同列等高' : '這一頁已經很整齊了')
 }
 
 watch(() => route.params.id as string, id => id && init(id), { immediate: true })
@@ -152,7 +206,8 @@ function applyJson() {
           </div>
           <div class="group">
             <button class="rb big" :disabled="report.mode === 'read'" @click="report.addWidget('bar')"><Icon name="viz" :size="22" /><span>新增視覺效果</span></button>
-            <button class="rb big" :disabled="report.mode === 'read'" @click="report.addPage()"><Icon name="page" :size="22" /><span>新增頁面</span></button>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.newPage()"><Icon name="page" :size="22" /><span>新增頁面</span></button>
+            <button class="rb big" :disabled="report.mode === 'read' || !report.page?.widgets.length" title="讓這一頁每一列排滿、同一列等高（不改順序）" @click="tidyLayout"><Icon name="tiles" :size="22" /><span>整理版面</span></button>
             <span class="group-label">插入</span>
           </div>
           <div class="group">
@@ -185,7 +240,7 @@ function applyJson() {
             <span class="group-label">{{ g.name }}</span>
           </div>
           <div class="group">
-            <button class="rb big" :disabled="report.mode === 'read'" @click="report.addPage()"><Icon name="page" :size="22" /><span>新頁面</span></button>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.newPage()"><Icon name="page" :size="22" /><span>新頁面</span></button>
           </div>
         </template>
 
@@ -212,11 +267,12 @@ function applyJson() {
       </div>
 
 
-      <aside v-if="report.pane && report.mode !== 'read'" class="side" :class="{ wide: report.pane === 'copilot' }">
+      <!-- Copilot 一直掛著（只隱藏），切到別的窗格再回來，對話跟進行中的工作都還在 -->
+      <aside v-show="report.pane && report.mode !== 'read'" class="side" :class="{ wide: report.pane === 'copilot' }">
         <VisualizationsPane v-if="report.pane === 'visualizations'" />
         <DataPane v-else-if="report.pane === 'data'" />
         <ThemePane v-else-if="report.pane === 'theme'" />
-        <CopilotPane v-else />
+        <CopilotPane v-show="report.pane === 'copilot'" />
       </aside>
       <div v-if="report.mode !== 'read'" class="rail-right">
         <button :class="{ on: report.pane === 'visualizations' }" title="視覺效果" @click="togglePane('visualizations')"><Icon name="viz" /></button>
@@ -237,6 +293,11 @@ function applyJson() {
     </Modal>
 
     <DataSourceWizard v-if="showWizard && report.spec" mode="create" @close="showWizard = false" @done="showWizard = false" />
+
+    <!-- 引導流程 -->
+    <BriefDialog v-if="flow?.stage === 'brief' && report.spec" :scope="flow.scope" :initial="flow.brief" :page-name="flowPageName" :has-data="hasData"
+                 @next="briefNext" @skip="briefSkip" @close="briefClose" />
+    <DataSourceWizard v-if="flow?.stage === 'data' && report.spec" :mode="flow.scope === 'report' ? 'create' : 'add'" @close="dataClose" @done="dataDone" />
     <DataSourceWizard v-if="report.showAddData && report.spec" mode="add" @close="report.showAddData = false" @done="report.showAddData = false" />
 
     <PublishDialog v-if="showPublish && report.spec" :id="report.spec.id" :can-publish="!report.dirty && !report.isNew" @close="showPublish = false" />

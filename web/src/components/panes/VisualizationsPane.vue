@@ -10,7 +10,7 @@ import ComponentRoles from './ComponentRoles.vue'
 import ComponentOptions from './ComponentOptions.vue'
 import { isComponent, useComponents } from '@/utils/components'
 import { useReportStore } from '@/stores/report'
-import type { WidgetType } from '@/api/types'
+import type { KpiIcon, WidgetSpec, WidgetType } from '@/api/types'
 import { visualTypeGroups } from '@/utils/visualTypes'
 
 const report = useReportStore()
@@ -58,6 +58,21 @@ function toggleY(c: string) {
 }
 
 const needsX = computed(() => w.value && !isComp.value && !['kpi', 'table', 'slicer', 'html', 'text'].includes(w.value.type))
+
+// ── KPI 卡片樣式 ──
+const kpiIcons = [
+  { value: 'money', label: '金額' }, { value: 'cart', label: '購物車' }, { value: 'users', label: '人群' }, { value: 'user', label: '人' },
+  { value: 'chart', label: '長條' }, { value: 'trend', label: '成長' }, { value: 'target', label: '目標' }, { value: 'box', label: '商品' },
+  { value: 'clock', label: '時間' }, { value: 'star', label: '星星' }, { value: 'globe', label: '地球' }, { value: 'percent', label: '百分比' },
+  { value: 'check', label: '完成' }, { value: 'alert', label: '警示' }, { value: 'file', label: '文件' }, { value: 'spark', label: '亮點' },
+] as const
+function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, value: NonNullable<WidgetSpec['kpiStyle']>[K] | undefined) {
+  const w = report.selected
+  if (!w) return
+  const next = { ...(w.kpiStyle ?? {}), [key]: value }
+  for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k]
+  w.kpiStyle = Object.keys(next).length ? next : undefined
+}
 </script>
 
 <template>
@@ -162,6 +177,31 @@ const needsX = computed(() => w.value && !isComp.value && !['kpi', 'table', 'sli
         </template>
 
         <template v-else>
+          <label class="field">
+            <span>{{ w.type === 'text' ? '副標題（主文字下方的小字）' : '副標題（標題下方的灰色說明）' }}</span>
+            <input :value="w.subtitle ?? ''" maxlength="200" placeholder="例如：依月統計，單位：萬元" @input="w.subtitle = ($event.target as HTMLInputElement).value || undefined" />
+          </label>
+          <div v-if="w.type === 'kpi'" class="well kpi-style">
+            <h4>卡片樣式</h4>
+            <label class="field"><span>圖示</span>
+              <select :value="w.kpiStyle?.icon ?? ''" @change="setKpi('icon', ((($event.target as HTMLSelectElement).value || undefined) as KpiIcon | undefined))">
+                <option value="">不顯示</option>
+                <option v-for="i in kpiIcons" :key="i.value" :value="i.value">{{ i.label }}</option>
+              </select>
+            </label>
+            <label class="field"><span>比較說明</span>
+              <input :value="w.kpiStyle?.compareLabel ?? ''" maxlength="30" placeholder="較前期、較上月、YoY…" @input="setKpi('compareLabel', ($event.target as HTMLInputElement).value || undefined)" />
+            </label>
+            <label class="field"><span>趨勢小圖</span>
+              <select :value="w.kpiStyle?.sparkline ?? 'line'" @change="setKpi('sparkline', ($event.target as HTMLSelectElement).value as 'line' | 'bar' | 'none')">
+                <option value="line">折線</option>
+                <option value="bar">長條</option>
+                <option value="none">不顯示</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" :checked="!!w.kpiStyle?.invert" @change="setKpi('invert', ($event.target as HTMLInputElement).checked || undefined)" /> 數字越小越好（下降顯示綠色）</label>
+            <p class="muted small">漲跌與趨勢小圖：在「建置」填 x（時間欄位），SQL 依時間排序回傳多列，最後一列是目前的值。也可以讓 y 有兩個欄位，第二個當比較基準。</p>
+          </div>
           <p v-if="comp" class="muted small comp-desc">{{ comp.description }}</p>
           <ComponentOptions v-if="comp" :widget="w" :def="comp" />
           <div v-if="w.type === 'slicer'" class="slicer-opts">

@@ -6,7 +6,7 @@ namespace FusionBI.Application.Ai;
 /// <summary>給 LLM 的 JSON Schema 與共用提示詞片段。</summary>
 internal static class SpecSchema
 {
-    public const string VisualTypes = "kpi | table | bar | hbar | stacked | line | area | pie | donut | scatter | heatmap | gantt | slicer | html | text";
+    public const string VisualTypes = "kpi | table | bar | hbar | stacked | line | area | pie | donut | scatter | heatmap | gantt | gauge | barlist | slicer | html | text";
 
     /// <summary>HTML 區塊的範本語法說明（給 LLM）。</summary>
     public const string HtmlHelp =
@@ -54,7 +54,8 @@ internal static class SpecSchema
     public static JsonObject Widget() => Obj(
         ("id", Str("唯一 id，例如 v1")),
         ("type", Str(VisualTypes)),
-        ("title", Str("標題")),
+        ("title", Str("標題：寫出重點或問題（「各通路營收：業務最高」），不要只寫欄位名稱")),
+        ("subtitle", Str("選填但建議填：標題下方的灰色說明，例如「每月合計，單位：萬元」「依營收排名前 8」。text 標題列則是主標題下方的說明")),
         ("sql", Str("DuckDB SQL（單一 SELECT/WITH），只查 datasets 的資料表；$param 引用參數。slicer 可留空")),
         ("x", Str("類別軸欄位（SQL 輸出欄位名）")),
         ("y", new JsonObject { ["type"] = "array", ["items"] = Str("數值欄位（SQL 輸出欄位名）") }),
@@ -75,7 +76,19 @@ internal static class SpecSchema
                 ["align"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("left", "center", "right") },
                 ["vAlign"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("top", "middle", "bottom") },
                 ["color"] = Str("文字顏色 #RRGGBB（省略 = 主題文字色）"),
-                ["background"] = Str("省略 = 透明；card = 卡片底色；accent = 主題強調色；或 #RRGGBB"),
+                ["background"] = Str("省略 = 透明；card = 卡片底色；accent = 主題強調色；soft = 主題色淡色漸層加左側色條（報表標題列首選）；或 #RRGGBB"),
+            },
+        }),
+        ("kpiStyle", new JsonObject
+        {
+            ["type"] = "object",
+            ["description"] = "type = kpi 的卡片樣式（建議填）。想顯示漲跌幅與趨勢小圖：KPI 填 x = 時間欄位，SQL 依時間排序回傳多列（例如每月一列），最後一列是目前的值、倒數第二列是比較基準；或 y 填兩個欄位（目前值、比較值）",
+            ["properties"] = new JsonObject
+            {
+                ["icon"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(KpiStyle.Icons.Select(i => (JsonNode)JsonValue.Create(i)!).ToArray()), ["description"] = "左上角圖示：money 金額、cart 訂單、users 客戶、percent 比率、target 目標、box 商品、clock 時間、trend 成長…" },
+                ["compareLabel"] = Str("漲跌幅旁的說明，例如「較上月」「較去年同期」「YoY」"),
+                ["invert"] = new JsonObject { ["type"] = "boolean", ["description"] = "true = 越小越好（成本、客訴、延遲），下降顯示綠色" },
+                ["sparkline"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("line", "bar", "none") },
             },
         }),
         ("slicerStyle", new JsonObject
@@ -92,10 +105,10 @@ internal static class SpecSchema
         ("roles", new JsonObject
         {
             ["type"] = "object",
-            ["description"] = "type = heatmap / gantt 必填：欄位角色 → SQL 輸出欄位別名。" + ComponentHelp(),
+            ["description"] = "type = heatmap / gantt / gauge / barlist 必填：欄位角色 → SQL 輸出欄位別名。" + ComponentHelp(),
             ["additionalProperties"] = new JsonObject { ["type"] = "string" },
         }),
-        ("options", new JsonObject { ["type"] = "object", ["description"] = "type = heatmap / gantt 的專屬設定（選填，見 roles 的說明）" }),
+        ("options", new JsonObject { ["type"] = "object", ["description"] = "type = heatmap / gantt / gauge / barlist 的專屬設定（選填，見 roles 的說明）" }),
         ("width", new JsonObject { ["type"] = "integer", ["description"] = "1-12" }),
         ("height", new JsonObject { ["type"] = "integer", ["description"] = "1-8，1 約 80px；KPI 2、圖表 4、表格 5" }))
         .Required("id", "type", "title");
@@ -129,7 +142,7 @@ internal static class SpecSchema
     public static JsonObject Theme() => new()
     {
         ["type"] = "object",
-        ["description"] = "選填：報表主題。顏色一律 #RRGGBB。沒有參考樣式時省略（使用預設樣式）。",
+        ["description"] = "報表主題。顏色一律 #RRGGBB。建立新報表時建議填：淺色柔和的頁面背景、白色卡片、圓角 12–16、和諧的 6 色配色（見設計規範）。修改報表時沿用原本的主題。",
         ["properties"] = new JsonObject
         {
             ["palette"] = new JsonObject { ["type"] = "array", ["items"] = Str("#RRGGBB"), ["description"] = "圖表系列配色，依序使用，4–8 色" },
@@ -138,6 +151,7 @@ internal static class SpecSchema
             ["text"] = Str("主要文字顏色（深色背景時用淺色）"),
             ["accent"] = Str("強調色：KPI 數值、重點"),
             ["radius"] = new JsonObject { ["type"] = "integer", ["description"] = "卡片圓角 0–24（直角風格 0，圓潤風格 8–16）" },
+            ["look"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("modern", "classic"), ["description"] = "整體風格：modern（預設，柔和陰影、平滑曲線與漸層）；使用者要樸素的商業報表時才用 classic" },
         },
     };
 

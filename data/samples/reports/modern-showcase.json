@@ -1,0 +1,322 @@
+{
+  "version": 2,
+  "id": "modern-showcase",
+  "title": "精緻風格範例：銷售營運總覽",
+  "description": "示範精緻風格：KPI 卡片的漲跌與趨勢小圖、漸層面積圖、甜甜圈合計、排行條、儀表與柔和標題列（資料來自內建的 Google MCP Toolbox 範例）。",
+  "parameters": [
+    {
+      "name": "start_date",
+      "type": "date",
+      "label": "開始日期",
+      "default": "2026-01-01"
+    },
+    {
+      "name": "end_date",
+      "type": "date",
+      "label": "結束日期",
+      "default": "2026-12-31"
+    }
+  ],
+  "datasets": [
+    {
+      "name": "orders",
+      "source": "demo-toolbox",
+      "tool": "get_orders",
+      "args": {
+        "start_date": "{{start_date}}",
+        "end_date": "{{end_date}}"
+      }
+    },
+    {
+      "name": "products",
+      "source": "demo-toolbox",
+      "tool": "list_products",
+      "args": {}
+    }
+  ],
+  "filters": [],
+  "relationships": [],
+  "views": [],
+  "pages": [
+    {
+      "id": "overview",
+      "name": "營運總覽",
+      "widgets": [
+        {
+          "id": "head",
+          "type": "text",
+          "title": "標題",
+          "sql": "",
+          "width": 12,
+          "height": 1,
+          "text": "2026 銷售營運總覽",
+          "subtitle": "Google MCP Toolbox 訂單與產品資料 · 每月更新",
+          "textStyle": {
+            "size": 20,
+            "bold": true,
+            "background": "soft"
+          }
+        },
+        {
+          "id": "k1",
+          "type": "kpi",
+          "title": "本月營收",
+          "sql": "SELECT strftime(date_trunc('month', o.order_date), '%m月') AS 月份, SUM(o.amount) AS 營收 FROM orders o GROUP BY 1 ORDER BY 1",
+          "width": 3,
+          "height": 2,
+          "x": "月份",
+          "y": [
+            "營收"
+          ],
+          "format": "currency",
+          "kpiStyle": {
+            "icon": "money",
+            "compareLabel": "較上月"
+          }
+        },
+        {
+          "id": "k2",
+          "type": "kpi",
+          "title": "本月毛利率",
+          "sql": "SELECT strftime(date_trunc('month', o.order_date), '%m月') AS 月份, SUM((o.amount - o.quantity * p.unit_cost)) / NULLIF(SUM(o.amount),0) AS 毛利率 FROM orders o JOIN products p USING (product_id) GROUP BY 1 ORDER BY 1",
+          "width": 3,
+          "height": 2,
+          "x": "月份",
+          "y": [
+            "毛利率"
+          ],
+          "format": "percent",
+          "kpiStyle": {
+            "icon": "percent",
+            "compareLabel": "較上月"
+          }
+        },
+        {
+          "id": "k3",
+          "type": "kpi",
+          "title": "本月訂單數",
+          "sql": "SELECT strftime(date_trunc('month', o.order_date), '%m月') AS 月份, COUNT(DISTINCT o.order_id) AS 訂單數 FROM orders o GROUP BY 1 ORDER BY 1",
+          "width": 3,
+          "height": 2,
+          "x": "月份",
+          "y": [
+            "訂單數"
+          ],
+          "kpiStyle": {
+            "icon": "cart",
+            "compareLabel": "較上月",
+            "sparkline": "bar"
+          }
+        },
+        {
+          "id": "k4",
+          "type": "kpi",
+          "title": "本月客單價",
+          "sql": "SELECT strftime(date_trunc('month', o.order_date), '%m月') AS 月份, SUM(o.amount) / NULLIF(COUNT(DISTINCT o.order_id),0) AS 客單價 FROM orders o GROUP BY 1 ORDER BY 1",
+          "width": 3,
+          "height": 2,
+          "x": "月份",
+          "y": [
+            "客單價"
+          ],
+          "format": "currency",
+          "kpiStyle": {
+            "icon": "user",
+            "compareLabel": "較上月"
+          }
+        },
+        {
+          "id": "trend",
+          "type": "area",
+          "title": "營收與毛利走勢",
+          "sql": "SELECT strftime(date_trunc('month', o.order_date), '%m月') AS 月份, SUM(o.amount) AS 營收, SUM((o.amount - o.quantity * p.unit_cost)) AS 毛利 FROM orders o JOIN products p USING (product_id) GROUP BY 1 ORDER BY 1",
+          "width": 8,
+          "height": 4,
+          "x": "月份",
+          "y": [
+            "營收",
+            "毛利"
+          ],
+          "format": "currency",
+          "subtitle": "每月合計，單位：元"
+        },
+        {
+          "id": "mix",
+          "type": "donut",
+          "title": "產品類別營收占比",
+          "sql": "SELECT p.category AS 類別, SUM(o.amount) AS 營收 FROM orders o JOIN products p USING (product_id) GROUP BY 1 ORDER BY 2 DESC",
+          "width": 4,
+          "height": 4,
+          "x": "類別",
+          "y": [
+            "營收"
+          ],
+          "format": "currency",
+          "subtitle": "中間為全部營收",
+          "field": "products.category"
+        },
+        {
+          "id": "rank",
+          "type": "barlist",
+          "title": "營收前 8 大產品",
+          "sql": "SELECT p.product_name AS 產品, SUM(o.amount) AS 營收 FROM orders o JOIN products p USING (product_id) GROUP BY 1",
+          "width": 4,
+          "height": 4,
+          "subtitle": "依營收排名",
+          "roles": {
+            "label": "產品",
+            "value": "營收"
+          },
+          "options": {
+            "limit": 8,
+            "showRank": true
+          },
+          "format": "currency",
+          "field": "products.product_name"
+        },
+        {
+          "id": "chan",
+          "type": "bar",
+          "title": "各通路營收",
+          "sql": "SELECT o.channel AS 通路, SUM(o.amount) AS 營收 FROM orders o GROUP BY 1 ORDER BY 2 DESC",
+          "width": 4,
+          "height": 4,
+          "x": "通路",
+          "y": [
+            "營收"
+          ],
+          "format": "currency",
+          "subtitle": "點選長條可篩選整份報表",
+          "field": "orders.channel"
+        },
+        {
+          "id": "gauge",
+          "type": "gauge",
+          "title": "毛利率達成",
+          "sql": "SELECT SUM((o.amount - o.quantity * p.unit_cost)) / NULLIF(SUM(o.amount),0) AS 毛利率, 0.35 AS 目標 FROM orders o JOIN products p USING (product_id)",
+          "width": 4,
+          "height": 4,
+          "subtitle": "目標 35%",
+          "roles": {
+            "value": "毛利率",
+            "target": "目標"
+          },
+          "options": {
+            "min": 0,
+            "max": 0.6,
+            "low": 0.2,
+            "high": 0.3,
+            "label": "target"
+          },
+          "format": "percent"
+        },
+        {
+          "id": "detail",
+          "type": "table",
+          "title": "產品明細",
+          "sql": "SELECT p.product_name AS 產品, p.category AS 類別, SUM(o.quantity) AS 銷量, SUM(o.amount) AS 營收, ROUND(SUM((o.amount - o.quantity * p.unit_cost)) / NULLIF(SUM(o.amount),0), 3) AS 毛利率 FROM orders o JOIN products p USING (product_id) GROUP BY 1,2 ORDER BY 營收 DESC LIMIT 20",
+          "width": 12,
+          "height": 4,
+          "subtitle": "依營收排序"
+        }
+      ]
+    },
+    {
+      "id": "product",
+      "name": "產品與通路",
+      "widgets": [
+        {
+          "id": "h2",
+          "type": "text",
+          "title": "標題",
+          "sql": "",
+          "width": 12,
+          "height": 1,
+          "text": "產品與通路",
+          "subtitle": "哪個類別成長最快、哪個通路貢獻最多",
+          "textStyle": {
+            "size": 20,
+            "bold": true,
+            "background": "soft"
+          }
+        },
+        {
+          "id": "p1",
+          "type": "line",
+          "title": "各類別每月營收",
+          "sql": "SELECT strftime(date_trunc('month', o.order_date), '%m月') AS 月份, p.category AS 類別, SUM(o.amount) AS 營收 FROM orders o JOIN products p USING (product_id) GROUP BY ALL ORDER BY 1",
+          "width": 8,
+          "height": 4,
+          "x": "月份",
+          "y": [
+            "營收"
+          ],
+          "series": "類別",
+          "format": "currency",
+          "subtitle": "每月合計"
+        },
+        {
+          "id": "p2",
+          "type": "barlist",
+          "title": "通路營收占比",
+          "sql": "SELECT o.channel AS 通路, SUM(o.amount) AS 營收 FROM orders o GROUP BY 1",
+          "width": 4,
+          "height": 4,
+          "roles": {
+            "label": "通路",
+            "value": "營收"
+          },
+          "options": {
+            "showShare": true
+          },
+          "format": "currency",
+          "field": "orders.channel"
+        },
+        {
+          "id": "p3",
+          "type": "stacked",
+          "title": "類別 × 通路營收",
+          "sql": "SELECT p.category AS 類別, o.channel AS 通路, SUM(o.amount) AS 營收 FROM orders o JOIN products p USING (product_id) GROUP BY ALL ORDER BY 1",
+          "width": 6,
+          "height": 4,
+          "x": "類別",
+          "y": [
+            "營收"
+          ],
+          "series": "通路",
+          "format": "currency"
+        },
+        {
+          "id": "p4",
+          "type": "heatmap",
+          "title": "類別 × 月份",
+          "sql": "SELECT p.category AS 類別, strftime(date_trunc('month', o.order_date), '%m月') AS 月份, SUM(o.amount) AS 營收 FROM orders o JOIN products p USING (product_id) GROUP BY ALL ORDER BY 2",
+          "width": 6,
+          "height": 4,
+          "roles": {
+            "row": "類別",
+            "column": "月份",
+            "value": "營收"
+          },
+          "format": "currency",
+          "subtitle": "顏色越深營收越高"
+        }
+      ]
+    }
+  ],
+  "theme": {
+    "background": "#F4F6FB",
+    "card": "#FFFFFF",
+    "text": "#1D2433",
+    "accent": "#4F46E5",
+    "palette": [
+      "#4F6BED",
+      "#45B5A4",
+      "#F2B544",
+      "#E8744A",
+      "#8E6CE8",
+      "#3FA7E0"
+    ],
+    "radius": 14
+  }
+}

@@ -20,6 +20,11 @@ public sealed class SettingsService(ISettingsStore store)
         incoming.Anthropic.ApiKey = Keep(incoming.Anthropic.ApiKey, current.Llm.Anthropic.ApiKey);
         KeepFoundry(incoming, current.Llm);
         incoming.MaxOutputTokens = Math.Clamp(incoming.MaxOutputTokens, 256, 64_000);
+        incoming.DesignGuide = string.IsNullOrWhiteSpace(incoming.DesignGuide) || incoming.DesignGuide.Trim() == Ai.DesignGuide.Default.Trim()
+            ? null // 和預設一樣就不存，之後預設更新時跟著更新
+            : incoming.DesignGuide.Trim();
+        if (incoming.DesignGuide?.Length > Ai.DesignGuide.MaxLength)
+            throw new ArgumentException($"報表設計規範太長（最多 {Ai.DesignGuide.MaxLength} 字）。");
         current.Llm = incoming;
         await store.SaveAsync(current, ct);
         return MaskAll(current).Llm;
@@ -212,6 +217,7 @@ public sealed class SettingsService(ISettingsStore store)
             },
             Temperature = s.Llm.Temperature,
             MaxOutputTokens = s.Llm.MaxOutputTokens,
+            DesignGuide = s.Llm.DesignGuide,
             AzureOpenAi = new AzureOpenAiSettings
             {
                 Endpoint = s.Llm.AzureOpenAi.Endpoint,

@@ -106,7 +106,48 @@ public static class VisualComponents
         DefaultWidth: 12, DefaultHeight: 5,
         AiHint: "專案時程、排程、工單進度。SQL 不彙總，每列一個工作，輸出名稱、開始、結束日期（DATE），可加分組、進度、狀態。");
 
-    public static readonly IReadOnlyList<VisualComponent> All = [Heatmap, Gantt];
+    public static readonly VisualComponent Gauge = new(
+        WidgetType.Gauge, "儀表", "半圓形儀表，看一個數值落在範圍中的哪裡，例如達成率、滿意度、使用率。", Aggregates: true,
+        Roles:
+        [
+            new("value", "數值", RoleKind.Number, true, "指針指向的數值（取第一列）", Measure: true),
+            new("target", "目標", RoleKind.Number, false, "在刻度上畫一條目標線", Measure: true),
+        ],
+        Options:
+        [
+            new("min", "最小值", OptionKind.Number, V(0), "", Group: "範圍"),
+            new("max", "最大值", OptionKind.Number, V(100), "百分比填 100；比率（0–1）填 1", Group: "範圍"),
+            new("bands", "色帶", OptionKind.Enum, V("traffic"), "traffic：紅黃綠三段；single：單色進度；reverse：越大越差（綠黃紅）",
+                ["traffic", "single", "reverse"], ["紅黃綠", "單色", "綠黃紅"], Group: "色彩"),
+            new("low", "低區上限", OptionKind.Number, null, "省略 = 範圍的 1/3", VisibleWhen: "bands=traffic", Group: "色彩"),
+            new("high", "高區下限", OptionKind.Number, null, "省略 = 範圍的 2/3", VisibleWhen: "bands=traffic", Group: "色彩"),
+            new("color", "顏色", OptionKind.Color, null, "省略 = 主題強調色", VisibleWhen: "bands=single", Group: "色彩"),
+            new("label", "數值下方的文字", OptionKind.Enum, V("none"), "", ["none", "target", "range"], ["不顯示", "目標", "範圍"], Group: "顯示"),
+        ],
+        DefaultWidth: 4, DefaultHeight: 4,
+        AiHint: "單一數值相對於範圍或目標的位置：達成率、NPS、滿意度、使用率、毛利率。SQL 回傳一列：數值（可加目標）；百分比用 0–100 並設 max 100。");
+
+    public static readonly VisualComponent Barlist = new(
+        WidgetType.Barlist, "排行條", "名稱、數值與細長進度條的清單，適合排行榜、預算分配、各區成長率。比長條圖更精簡好讀。", Aggregates: true,
+        Roles:
+        [
+            new("label", "名稱", RoleKind.Category, true, "每一列一個項目"),
+            new("value", "數值", RoleKind.Number, true, "決定排序與進度條長度", Measure: true),
+            new("note", "補充說明", RoleKind.Any, false, "顯示在名稱下方的小字，例如占比或變化"),
+        ],
+        Options:
+        [
+            new("limit", "最多幾列", OptionKind.Number, V(8), "", Min: 1, Max: 50, Group: "顯示"),
+            new("sort", "排序", OptionKind.Enum, V("desc"), "", ["desc", "asc", "data"], ["由大到小", "由小到大", "照查詢順序"], Group: "顯示"),
+            new("showRank", "顯示名次", OptionKind.Bool, V(false), "名稱前面加 1、2、3…", Group: "顯示"),
+            new("showShare", "顯示占比", OptionKind.Bool, V(false), "數值後面加上占全部的百分比", Group: "顯示"),
+            new("colorMode", "顏色", OptionKind.Enum, V("palette"), "palette：每列不同顏色；single：同一色（第一名最深）",
+                ["palette", "single"], ["多色", "單色"], Group: "色彩"),
+        ],
+        DefaultWidth: 4, DefaultHeight: 4,
+        AiHint: "排行榜、預算或來源分配、各區成長率（名稱 + 數值 + 進度條），一張卡放 5–10 列。SQL 每列一個項目：名稱、數值（可加補充說明）。");
+
+    public static readonly IReadOnlyList<VisualComponent> All = [Heatmap, Gantt, Gauge, Barlist];
 
     public static VisualComponent? Find(WidgetType type) => All.FirstOrDefault(c => c.Type == type);
 

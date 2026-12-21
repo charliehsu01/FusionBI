@@ -26,6 +26,9 @@ public static class FusionJson
 
     public static T? Deserialize<T>(string json) => JsonSerializer.Deserialize<T>(json, Options);
 
+    /// <summary>深層複製（序列化再讀回）。</summary>
+    public static T Clone<T>(T value) => Deserialize<T>(Serialize(value))!;
+
     public static T? Deserialize<T>(JsonNode? node) => node is null ? default : node.Deserialize<T>(Options);
 
     public static JsonObject ToObject<T>(T value) =>

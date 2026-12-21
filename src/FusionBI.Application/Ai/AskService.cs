@@ -115,7 +115,7 @@ public sealed class AskService(
                 return new AskResponse(response.Text ?? "", visual, steps, llm.DisplayName, inTokens, outTokens, instruction);
             }
 
-            messages.Add(LlmMessage.Assistant(response.Text, response.ToolCalls));
+            messages.Add(LlmMessage.FromResponse(response));
             foreach (var call in response.ToolCalls)
             {
                 var sw = Stopwatch.StartNew();
