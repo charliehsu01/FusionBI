@@ -208,7 +208,7 @@ export const api = {
   /** 內建的報表設計規範（設定頁「載入內建規範」用） */
   designGuide: () => get<{ default: string }>('/api/ai/design-guide'),
   /** 提示詞優化：把對象、目的、說明、風格整理成具體的報表製作指示 */
-  refineBrief: (body: { audience?: string | null; purpose?: string | null; description?: string | null; layoutId?: string | null; baseSpec?: ReportSpec; pageId?: string }, signal?: AbortSignal) =>
+  refineBrief: (body: { audience?: string | null; purpose?: string | null; description?: string | null; layoutId?: string | null; baseSpec?: ReportSpec; pageId?: string; images?: string[] }, signal?: AbortSignal) =>
     post<RefinedBrief>('/api/ai/refine-brief', body, signal),
   /** 用一句話請 AI 修改 HTML 區塊的範本 */
   editHtml: (body: { html?: string | null; instruction: string; columns?: ColumnInfo[]; rows?: Row[]; theme?: ReportTheme | null; title?: string; images?: string[] }, signal?: AbortSignal) =>

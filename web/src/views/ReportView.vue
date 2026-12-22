@@ -60,9 +60,10 @@ const flow = computed(() => report.briefFlow)
 const flowPageName = computed(() => report.spec?.pages.find(p => p.id === flow.value?.pageId)?.name)
 const hasData = computed(() => !!report.spec?.datasets.length)
 
-function briefNext(brief: ReportBrief) {
+function briefNext(brief: ReportBrief, images: string[]) {
   if (!report.briefFlow) return
   report.briefFlow.brief = brief
+  report.briefFlow.images = images
   if (hasData.value) startGenerate()
   else report.briefFlow.stage = 'data'
 }
@@ -92,10 +93,11 @@ function startGenerate() {
   if (f.scope === 'page' && f.pageId) report.pageId = f.pageId
   report.pendingGenerate = {
     brief: f.brief,
-    label: (f.scope === 'report' ? '建立報表' : `製作頁面「${flowPageName.value}」`) + (layout ? `（版面：${layout.name}）` : '（AI 自動編排）'),
+    label: (f.scope === 'report' ? '建立報表' : `製作頁面「${flowPageName.value}」`) + (layout ? `（版面：${layout.name}）` : f.images?.length ? '（依參考圖片編排）' : '（AI 自動編排）'),
     layoutId: f.brief.layoutId,
     targetPageId: f.scope === 'page' ? f.pageId : undefined,
     polish: true,
+    images: f.images?.length ? f.images : undefined,
   }
   report.briefFlow = undefined
   report.pane = 'copilot'
@@ -295,7 +297,7 @@ function applyJson() {
     <DataSourceWizard v-if="showWizard && report.spec" mode="create" @close="showWizard = false" @done="showWizard = false" />
 
     <!-- 引導流程 -->
-    <BriefDialog v-if="flow?.stage === 'brief' && report.spec" :scope="flow.scope" :initial="flow.brief" :page-name="flowPageName" :has-data="hasData"
+    <BriefDialog v-if="flow?.stage === 'brief' && report.spec" :scope="flow.scope" :initial="flow.brief" :initial-images="flow.images" :page-name="flowPageName" :has-data="hasData"
                  @next="briefNext" @skip="briefSkip" @close="briefClose" />
     <DataSourceWizard v-if="flow?.stage === 'data' && report.spec" :mode="flow.scope === 'report' ? 'create' : 'add'" @close="dataClose" @done="dataDone" />
     <DataSourceWizard v-if="report.showAddData && report.spec" mode="add" @close="report.showAddData = false" @done="report.showAddData = false" />

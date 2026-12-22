@@ -176,22 +176,23 @@ function flushGenerate() {
   if (g && hasData.value && configured.value && !busy.value && !report.showAddData) {
     report.pendingGenerate = undefined
     report.pane = 'copilot'
-    if (g.prompt) void runEdit(g.prompt, [], true, { label: g.label, layoutId: g.layoutId, targetPageId: g.targetPageId, polish: g.polish })
+    if (g.prompt) void runEdit(g.prompt, g.images ?? [], true, { label: g.label, layoutId: g.layoutId, targetPageId: g.targetPageId, polish: g.polish })
     else if (g.brief) void generateFromBrief(g)
   }
 }
 
 /** 先優化需求（對照實際欄位整理成製作指示），接著直接產生 */
 async function generateFromBrief(g: NonNullable<typeof report.pendingGenerate>) {
-  push({ role: 'user', text: g.label })
+  push({ role: 'user', text: g.label, images: g.images })
   busy.value = true
   phase.value = 'edit'
   const tasks = taskList(!!g.polish, true)
-  setTask(tasks, { id: 'refine', label: '整理需求、對照資料欄位', state: 'running' })
+  const refineLabel = g.images?.length ? `整理需求、看 ${g.images.length} 張參考圖片` : '整理需求、對照資料欄位'
+  setTask(tasks, { id: 'refine', label: refineLabel, state: 'running' })
   void scrollDown()
   try {
-    const r = await api.refineBrief({ ...g.brief, baseSpec: report.spec, pageId: g.targetPageId })
-    setTask(tasks, { id: 'refine', label: '整理需求、對照資料欄位', state: 'done', detail: `「${r.title}」` })
+    const r = await api.refineBrief({ ...g.brief, baseSpec: report.spec, pageId: g.targetPageId, images: g.images })
+    setTask(tasks, { id: 'refine', label: refineLabel, state: 'done', detail: `「${r.title}」` })
     tasks.detail = r.prompt
     if (report.spec) {
       if (g.targetPageId) {
@@ -203,7 +204,7 @@ async function generateFromBrief(g: NonNullable<typeof report.pendingGenerate>) 
       }
     }
     void scrollDown()
-    await runEdit(r.prompt, [], false, { layoutId: g.layoutId, targetPageId: g.targetPageId, polish: g.polish, tasks })
+    await runEdit(r.prompt, g.images ?? [], false, { layoutId: g.layoutId, targetPageId: g.targetPageId, polish: g.polish, tasks })
   } catch (e) {
     finishTasks(tasks, false)
     push({ role: 'assistant', text: errorMessage(e), error: true })

@@ -20,6 +20,8 @@ export interface BriefFlow {
   brief: ReportBrief
   /** scope = page：要填內容的那一頁 */
   pageId?: string
+  /** 參考圖片（data URL）；只用在這次產生，不存進報表 */
+  images?: string[]
 }
 
 /** 交給 Copilot 執行的產生請求：有 brief 時先優化需求再產生 */
@@ -33,6 +35,8 @@ export interface PendingGenerate {
   targetPageId?: string
   /** 通過驗證後再美化一次（較慢，報表較好看） */
   polish?: boolean
+  /** 參考圖片（data URL）：整理需求與產生時都會一起給 AI */
+  images?: string[]
 }
 
 export type Mode = 'edit' | 'read'

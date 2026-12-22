@@ -7,8 +7,10 @@ namespace FusionBI.Application.Ai;
 
 /// <param name="BaseSpec">目前的報表（含使用者選好的資料集）；新增頁面時用來知道已經有哪些頁。</param>
 /// <param name="PageId">選填：新增頁面時，要產生內容的那一頁。</param>
+/// <param name="Images">選填：參考的報表樣式截圖（data URL，最多 4 張）。</param>
 public sealed record RefineBriefRequest(
-    string? Audience, string? Purpose, string? Description, string? LayoutId, ReportSpec? BaseSpec, string? PageId = null);
+    string? Audience, string? Purpose, string? Description, string? LayoutId, ReportSpec? BaseSpec, string? PageId = null,
+    IReadOnlyList<string>? Images = null);
 
 /// <param name="Title">建議的報表（或頁面）標題。</param>
 /// <param name="Prompt">優化後的需求：交給報表產生器的完整指示，使用者可以再修改。</param>
@@ -24,6 +26,7 @@ public sealed class BriefService(ILlmClientFactory llmFactory, CatalogService ca
 
     public async Task<RefinedBrief> RefineAsync(RefineBriefRequest request, CancellationToken ct)
     {
+        var images = LlmImage.Parse(request.Images);
         var llm = await llmFactory.CreateAsync(ct) ?? throw new LlmNotConfiguredException();
         var catalog = await catalogService.GetAsync(false, ct);
         var chosen = request.BaseSpec?.Datasets ?? [];
@@ -75,6 +78,8 @@ public sealed class BriefService(ILlmClientFactory llmFactory, CatalogService ca
 """;
         if (page is not null)
             user += $"\n要製作的是報表「{request.BaseSpec!.Title}」中的新頁面（目前名稱「{page.Name}」）。";
+        if (images.Count > 0)
+            user += "\n\n" + ImageNote(images.Count, layout is not null);
         if (otherPages.Count > 0)
             user += "\n報表已經有這些頁面（不要重複）：" + string.Join("；", otherPages.Select(p => $"{p.Name}（{string.Join("、", p.Widgets.Select(w => w.Title).Where(t => !string.IsNullOrWhiteSpace(t)).Take(8))}）"));
 
@@ -88,8 +93,16 @@ public sealed class BriefService(ILlmClientFactory llmFactory, CatalogService ca
             },
             ["required"] = new JsonArray("title", "prompt"),
         };
-        var response = await llm.CompleteAsync(new LlmRequest(system, [LlmMessage.User(user)],
-            [new LlmToolDefinition(SubmitTool, "提交整理好的報表製作指示。", schema)], ForceTool: SubmitTool), ct);
+        LlmResponse response;
+        try
+        {
+            response = await llm.CompleteAsync(new LlmRequest(system, [LlmMessage.User(user, images)],
+                [new LlmToolDefinition(SubmitTool, "提交整理好的報表製作指示。", schema)], ForceTool: SubmitTool), ct);
+        }
+        catch (LlmProviderException ex) when (images.Count > 0)
+        {
+            throw LlmProviderException.WithImageHint(ex);
+        }
         var call = response.ToolCalls.FirstOrDefault(c => c.Name == SubmitTool)
                    ?? throw new LlmProviderException("模型沒有回傳整理好的需求。" + LlmHint.NoToolCall(response));
         var title = call.Arguments["title"]?.ToString()?.Trim();
@@ -97,6 +110,17 @@ public sealed class BriefService(ILlmClientFactory llmFactory, CatalogService ca
         if (string.IsNullOrWhiteSpace(prompt)) throw new LlmProviderException("模型回傳的需求是空的，請再試一次。");
         return new RefinedBrief(string.IsNullOrWhiteSpace(title) ? (page?.Name ?? "新報表") : title, prompt, llm.DisplayName);
     }
+
+    /// <summary>整理需求時看參考圖：把看到的樣式寫成文字，讓產生器（與使用者）都知道要照什麼做。</summary>
+    internal static string ImageNote(int count, bool hasLayout) => $"""
+使用者附了 {count} 張參考圖片（喜歡的報表樣式）。請仔細看圖，在指示最後加一段「**參考圖片樣式**」，具體寫出：
+{(hasLayout
+    ? "- 版面已由上面的版面風格決定，圖片只參考樣式，不要改變版面的位置與數量。"
+    : "- 版面：由上到下每一列放什麼（例如「上方一排 4 張 KPI 卡、中間左大右小兩張圖、下方明細表」），視覺效果清單（第 4 點）要照這個排列。")}
+- 配色：背景、卡片、文字與強調色（用 #RRGGBB 估計），以及圖表用色。
+- 元件樣式：KPI 卡的樣子（圖示、漲跌標籤、趨勢小圖）、是否有排行條、儀表、甜甜圈、平滑面積圖等。
+- 只學樣式：數字、指標與標題一律來自使用者的資料，不要照抄圖上的數字或公司名稱。
+""";
 
     private static string Or(string? s, string fallback) => string.IsNullOrWhiteSpace(s) ? fallback : s.Trim();
 }

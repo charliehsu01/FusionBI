@@ -94,11 +94,11 @@ public sealed partial class ReportAuthoringService(
             messages.Add(LlmMessage.User(
                 "這是目前的報表規格，請依我的需求修改並提交完整規格（保留 id 與未提到的部分）：\n```json\n" +
                 FusionJson.Serialize(request.BaseSpec, indented: true) + "\n```\n" + BriefNote(request.BaseSpec.Brief) +
-                PageNote(targetPage, currentPage) + "\n修改需求：" + request.Prompt + ImageNote(images), images));
+                PageNote(targetPage, currentPage) + "\n修改需求：" + request.Prompt + ImageNote(images, layout is not null), images));
         }
         else
         {
-            messages.Add(LlmMessage.User(request.Prompt + ImageNote(images), images));
+            messages.Add(LlmMessage.User(request.Prompt + ImageNote(images, layout is not null), images));
         }
 
         var tools = new[] { new LlmToolDefinition(SubmitTool, "提交完整的報表規格。", SpecSchema.Report()) };
@@ -170,7 +170,7 @@ public sealed partial class ReportAuthoringService(
                     return new GenerateReportResult(spec, [], attempt, llm.DisplayName);
                 approved = spec;
                 logger.LogInformation("規格通過驗證，進行美化檢查");
-                messages.Add(LlmMessage.ToolResult(call.Id, PolishPrompt(spec, lastRun, layout is not null)));
+                messages.Add(LlmMessage.ToolResult(call.Id, PolishPrompt(spec, lastRun, layout is not null, images.Count > 0)));
                 step = ("polish", "美化檢查：標題、副標題、KPI 樣式、配色");
                 continue;
             }
@@ -307,8 +307,10 @@ type = text 的位置填 text、subtitle 與 textStyle（標題列：size 20、b
         return null;
     }
 
-    private static string ImageNote(IReadOnlyList<LlmImage> images) =>
-        images.Count == 0 ? "" : $"\n\n（附上 {images.Count} 張參考圖片：請依圖片的版面、圖表類型與配色設計報表，並填入 theme。）";
+    internal static string ImageNote(IReadOnlyList<LlmImage> images, bool hasLayout) =>
+        images.Count == 0 ? "" : hasLayout
+            ? $"\n\n（附上 {images.Count} 張參考圖片：版面依指定的版面風格；配色、卡片與元件樣式照圖片，並填入 theme。）"
+            : $"\n\n（附上 {images.Count} 張參考圖片：請依圖片的版面、圖表類型、元件樣式與配色設計報表，並填入 theme。）";
 
     /// <summary>驗證 + 試跑（抓 tool 參數錯誤與 SQL 錯誤）。回傳問題與試跑結果（美化檢查時給 AI 看資料長什麼樣子）。</summary>
     private async Task<(IReadOnlyList<string> Problems, RunResult? Run)> CheckAsync(ReportSpec spec, ISet<string> sources, CancellationToken ct)
@@ -328,7 +330,7 @@ type = text 的位置填 text、subtitle 與 textStyle（標題列：size 20、b
     /// 美化檢查的指示：以設計師角度逐項檢查，並附上每個視覺效果的試跑結果（筆數、欄位、前兩列），
     /// 讓 AI 知道哪張圖資料太少、類別太多、該換圖表類型。
     /// </summary>
-    internal static string PolishPrompt(ReportSpec spec, RunResult? run, bool fixedLayout)
+    internal static string PolishPrompt(ReportSpec spec, RunResult? run, bool fixedLayout, bool fromImages = false)
     {
         var sb = new System.Text.StringBuilder();
         sb.Append("""
@@ -341,10 +343,13 @@ id、datasets、parameters 與頁面不變，只改善呈現；SQL 只在需要�
 3. 每個圖表都有 subtitle（單位、期間或怎麼看）；標題寫重點或問題，不是欄位名稱。
 4. 每個數值都有合適的 format（金額 currency、0–1 的比率 percent）。
 5. 排名、分配（10 項以內）改用 barlist；比率對目標改用 gauge；占比超過 6 類改 barlist 或 bar；單一數值不要用圖表。
-6. theme 完整：淺色柔和背景、白色卡片、深色文字、accent、6 色 palette、radius 14。
+6. {{THEME}}
 7. 依下方試跑結果：沒有資料或只有 1 列的圖表要調整查詢或換類型；類別太多的圖要限制筆數。
 
 """);
+        sb.Replace("{{THEME}}", fromImages
+            ? "theme 沿用參考圖片的配色（背景、卡片、文字、accent、palette），只補齊缺的欄位，不要改成預設的淺色系；元件樣式也要像圖片。"
+            : "theme 完整：淺色柔和背景、白色卡片、深色文字、accent、6 色 palette、radius 14。");
         if (fixedLayout) sb.Append("使用者指定了版面風格：每頁視覺效果的數量、順序與類型都不能改變（寬高由系統依版面設定），theme 沿用目前的設定。\n\n");
         else sb.Append("版面：每一列排滿 12 欄、同列等高；不要刪掉回答重要問題的視覺效果。\n\n");
         if (run is not null)

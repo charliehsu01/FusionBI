@@ -165,6 +165,27 @@ public class ReportLayoutTests
     }
 
     [Fact]
+    public void ReferenceImagesKeepTheirColorsAndRespectChosenLayout()
+    {
+        var spec = new ReportSpec { Id = "r", Title = "r", Pages = [new ReportPage { Id = "p1", Name = "總覽", Widgets = [W("k1", WidgetType.Kpi, 3, 2)] }] };
+        var plain = ReportAuthoringService.PolishPrompt(spec, null, fixedLayout: false);
+        Assert.Contains("淺色柔和背景", plain);
+        Assert.DoesNotContain("{{THEME}}", plain);
+        var styled = ReportAuthoringService.PolishPrompt(spec, null, fixedLayout: false, fromImages: true);
+        Assert.Contains("沿用參考圖片的配色", styled);
+        Assert.DoesNotContain("淺色柔和背景", styled);
+
+        var img = new[] { new FusionBI.Application.Abstractions.LlmImage("image/png", "AAAA") };
+        Assert.Contains("版面依指定的版面風格", ReportAuthoringService.ImageNote(img, hasLayout: true));
+        Assert.Contains("依圖片的版面", ReportAuthoringService.ImageNote(img, hasLayout: false));
+        Assert.Equal("", ReportAuthoringService.ImageNote([], hasLayout: false));
+
+        Assert.Contains("不要改變版面", BriefService.ImageNote(2, hasLayout: true));
+        Assert.Contains("由上到下每一列放什麼", BriefService.ImageNote(2, hasLayout: false));
+        Assert.Contains("參考圖片樣式", BriefService.ImageNote(1, hasLayout: false));
+    }
+
+    [Fact]
     public void TargetPageRecoversWidgetsPutOnOtherPages()
     {
         var baseSpec = new ReportSpec

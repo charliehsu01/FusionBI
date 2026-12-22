@@ -373,8 +373,9 @@ public static class AiEndpoints
         // 提示詞優化：把「對象、目的、說明、風格」整理成具體的報表製作指示，給使用者確認後再產生
         g.MapPost("/refine-brief", async (RefineBriefRequest body, BriefService briefs, CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(body.Audience) && string.IsNullOrWhiteSpace(body.Purpose) && string.IsNullOrWhiteSpace(body.Description))
-                return Validation.Problem(["請至少填寫報告對象、目的或說明其中一項。"]);
+            if (string.IsNullOrWhiteSpace(body.Audience) && string.IsNullOrWhiteSpace(body.Purpose) && string.IsNullOrWhiteSpace(body.Description)
+                && body.Images is not { Count: > 0 })
+                return Validation.Problem(["請至少填寫報告對象、目的、說明其中一項，或附上參考圖片。"]);
             if (new[] { body.Audience, body.Purpose, body.Description }.Any(x => x?.Length > FusionBI.Domain.Reports.ReportBrief.MaxLength))
                 return Validation.Problem([$"每一欄最多 {FusionBI.Domain.Reports.ReportBrief.MaxLength} 字。"]);
             if (!string.IsNullOrWhiteSpace(body.LayoutId) && FusionBI.Domain.Reports.ReportLayouts.Find(body.LayoutId) is null)
