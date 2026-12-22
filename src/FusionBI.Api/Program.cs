@@ -68,7 +68,10 @@ SpaHost.SeedDataDirectory(app.Environment.ContentRootPath,
         await FusionBI.Infrastructure.Persistence.DatabaseInitializer.InitializeAsync(storage,
             app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FusionBI.Infrastructure.Persistence.StorageOptions>>().Value.DataDirectory,
             app.Logger);
-        app.Logger.LogInformation("後台資料：{Provider}（設定來源：{Source}）", db.Provider, db.Source);
+        if (db.Provider == FusionBI.Infrastructure.Persistence.DatabaseProvider.SqlServer)
+            app.Logger.LogInformation("後台資料：{Provider}，schema {Schema}（設定來源：{Source}）", db.Provider, db.Schema, db.Source);
+        else
+            app.Logger.LogInformation("後台資料：{Provider}（設定來源：{Source}）", db.Provider, db.Source);
     }
     catch (Exception ex)
     {

@@ -163,7 +163,7 @@ sequenceDiagram
 | 方式 | 適合 | 存放位置 |
 |---|---|---|
 | 本機 SQLite（預設） | 單台伺服器 | 資料夾中的 `fusionbi.db`（另有 `-wal` / `-shm` 暫存檔） |
-| 遠端 SQL Server | 多台伺服器共用、交給 DBA 備份 | 資料庫中的 `fb_documents` 資料表 |
+| 遠端 SQL Server | 多台伺服器共用、交給 DBA 備份 | 資料庫中的 `fusionbi.fb_documents` 資料表（schema 可設定） |
 
 資料夾中的其他內容：
 
@@ -179,6 +179,11 @@ sequenceDiagram
   `fb_documents(kind, id, content, version, updated_at)`，用 ADO.NET 直接存取（不用 EF Core、沒有 migration）。
 - 資料庫設定放在資料夾的 `database.json`（資料庫的設定不能存在資料庫裡）。優先順序：環境變數 `FUSIONBI_DB_PROVIDER` / `FUSIONBI_DB_CONNECTION`
   → `database.json` → `appsettings` 的 `Database` 區段 → 預設（資料夾中的 SQLite）。連線字串可以用 `${環境變數}` 放密碼。
+- **SQL Server 的 schema**：資料表放在專案自己的 schema，預設 `fusionbi`（`fusionbi.fb_documents`），和同一個資料庫裡其他系統的資料表分開。
+  可在設定頁、`database.json` 的 `schema`、環境變數 `FUSIONBI_DB_SCHEMA` 或 `appsettings` 的 `Database:Schema` 修改；
+  只能用英文字母、數字與底線。schema 不存在時自動建立（帳號需要 `CREATE SCHEMA` 權限，或請 DBA 先建好並授權）。
+  舊版把資料表放在 `dbo.fb_documents`：升級後第一次啟動會用 `ALTER SCHEMA … TRANSFER` 整張搬到新的 schema（資料不變）；
+  要維持原樣可以把 schema 設成 `dbo`。多台伺服器共用同一個資料庫時，請一起升級。
 - **舊版升級**：以前的版本把資料存成資料夾裡的 JSON 檔（`settings.json`、`users.json`、`keys/`、`reports/`…）。新版第一次啟動時資料庫是空的，
   會自動把這些檔案匯入（加密的金鑰也能照常解密），原本的 JSON 檔保留當備份；匯入只做一次，之後改那些檔案不會再有作用。
 - 加密金鑰環存在資料庫，所以多台伺服器共用同一個 SQL Server 時，加密的金鑰與登入 cookie 都能互通。

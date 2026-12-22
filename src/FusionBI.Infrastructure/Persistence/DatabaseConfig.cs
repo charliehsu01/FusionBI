@@ -19,7 +19,11 @@ public enum DatabaseProvider
 }
 
 /// <param name="Source">設定來自哪裡：environment、file（資料夾的 database.json）、appsettings、default。</param>
-public sealed record DatabaseConfig(DatabaseProvider Provider, string ConnectionString, string Source);
+/// <param name="Schema">SQL Server 的 schema：預設用專案名稱 fusionbi，和同一個資料庫裡其他系統的資料表分開（SQLite 不使用）。</param>
+public sealed record DatabaseConfig(DatabaseProvider Provider, string ConnectionString, string Source, string Schema = DatabaseConfig.DefaultSchema)
+{
+    public const string DefaultSchema = "fusionbi";
+}
 
 public sealed record DatabaseTestResult(bool Ok, string Message);
 
@@ -31,7 +35,19 @@ public static class DatabaseConfigLoader
 {
     public const string FileName = "database.json";
 
-    private sealed record FileModel(string? Provider, string? ConnectionString);
+    private sealed record FileModel(string? Provider, string? ConnectionString, string? Schema = null);
+
+    /// <summary>schema 名稱只允許英數與底線（開頭不能是數字），避免組 SQL 時被注入。</summary>
+    private static readonly System.Text.RegularExpressions.Regex SchemaPattern = new("^[A-Za-z_][A-Za-z0-9_]{0,127}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>整理 schema 名稱：留空用預設 fusionbi；格式不對時丟出看得懂的錯誤。</summary>
+    public static string NormalizeSchema(string? schema)
+    {
+        var s = schema?.Trim();
+        if (string.IsNullOrEmpty(s)) return DatabaseConfig.DefaultSchema;
+        if (!SchemaPattern.IsMatch(s)) throw new ArgumentException($"Schema「{s}」格式不正確：只能用英文字母、數字與底線，且不能以數字開頭。");
+        return s;
+    }
 
     /// <summary>
     /// 解析供應商名稱。舊版的「file」（資料夾 JSON 模式）已移除，一律改用 SQLite（第一次啟動會自動匯入資料夾中的 JSON）。
@@ -50,7 +66,8 @@ public static class DatabaseConfigLoader
     public static DatabaseConfig Load(IConfiguration configuration, string dataDirectory)
     {
         if (ParseProvider(Environment.GetEnvironmentVariable("FUSIONBI_DB_PROVIDER")) is { } p)
-            return Normalize(new DatabaseConfig(p, Environment.GetEnvironmentVariable("FUSIONBI_DB_CONNECTION") ?? "", "environment"), dataDirectory);
+            return Normalize(new DatabaseConfig(p, Environment.GetEnvironmentVariable("FUSIONBI_DB_CONNECTION") ?? "", "environment",
+                NormalizeSchema(Environment.GetEnvironmentVariable("FUSIONBI_DB_SCHEMA"))), dataDirectory);
 
         var file = Path.Combine(dataDirectory, FileName);
         if (File.Exists(file))
@@ -60,22 +77,23 @@ public static class DatabaseConfigLoader
             {
                 // 舊版的資料夾模式設定沒有連線字串可用，改用預設的 SQLite
                 var legacy = model!.Provider!.Trim().Equals("file", StringComparison.OrdinalIgnoreCase);
-                return Normalize(new DatabaseConfig(fp, legacy ? "" : EnvExpander.Expand(model.ConnectionString) ?? "", "file"), dataDirectory);
+                return Normalize(new DatabaseConfig(fp, legacy ? "" : EnvExpander.Expand(model.ConnectionString) ?? "", "file", NormalizeSchema(model.Schema)), dataDirectory);
             }
         }
 
         var section = configuration.GetSection("Database");
         if (ParseProvider(section["Provider"]) is { } cp)
-            return Normalize(new DatabaseConfig(cp, EnvExpander.Expand(section["ConnectionString"]) ?? "", "appsettings"), dataDirectory);
+            return Normalize(new DatabaseConfig(cp, EnvExpander.Expand(section["ConnectionString"]) ?? "", "appsettings", NormalizeSchema(section["Schema"])), dataDirectory);
 
         return Normalize(new DatabaseConfig(DatabaseProvider.Sqlite, "", "default"), dataDirectory);
     }
 
-    public static void Save(string dataDirectory, DatabaseProvider provider, string connectionString)
+    public static void Save(string dataDirectory, DatabaseProvider provider, string connectionString, string? schema = null)
     {
         Directory.CreateDirectory(dataDirectory);
-        var name = provider == DatabaseProvider.SqlServer ? "sqlServer" : "sqlite";
-        File.WriteAllText(Path.Combine(dataDirectory, FileName), JsonSerializer.Serialize(new FileModel(name, connectionString), Json));
+        var sqlServer = provider == DatabaseProvider.SqlServer;
+        var model = new FileModel(sqlServer ? "sqlServer" : "sqlite", connectionString, sqlServer ? NormalizeSchema(schema) : null);
+        File.WriteAllText(Path.Combine(dataDirectory, FileName), JsonSerializer.Serialize(model, Json));
     }
 
     /// <summary>SQLite 的相對路徑一律以資料夾為基準，避免 IIS / Windows 服務的工作目錄不同而找不到檔案。</summary>
@@ -111,11 +129,11 @@ public static class DatabaseConfigLoader
     }
 
     /// <summary>測試連線：SQLite 只檢查資料夾；SQL Server 實際連線（資料庫不存在時確認能連到伺服器）。</summary>
-    public static async Task<DatabaseTestResult> TestAsync(DatabaseProvider provider, string connectionString, string dataDirectory, CancellationToken ct)
+    public static async Task<DatabaseTestResult> TestAsync(DatabaseProvider provider, string connectionString, string dataDirectory, CancellationToken ct, string? schema = null)
     {
-        var config = Normalize(new DatabaseConfig(provider, EnvExpander.Expand(connectionString) ?? "", "test"), dataDirectory);
         try
         {
+            var config = Normalize(new DatabaseConfig(provider, EnvExpander.Expand(connectionString) ?? "", "test", NormalizeSchema(schema)), dataDirectory);
             if (provider == DatabaseProvider.Sqlite)
             {
                 var csb = new SqliteConnectionStringBuilder(config.ConnectionString);
@@ -130,9 +148,24 @@ public static class DatabaseConfigLoader
                 await using var conn = new SqlConnection(builder.ConnectionString);
                 await conn.OpenAsync(ct);
                 await using var cmd = conn.CreateCommand();
-                cmd.CommandText = "SELECT @@VERSION";
-                var version = (await cmd.ExecuteScalarAsync(ct))?.ToString()?.Split('\n').FirstOrDefault()?.Trim();
-                return new(true, $"連線成功：{version}");
+                cmd.CommandText = "SELECT @@VERSION, SCHEMA_ID(@s), OBJECT_ID(QUOTENAME(@s) + N'.' + QUOTENAME(@t), N'U'), OBJECT_ID(N'[dbo].' + QUOTENAME(@t), N'U')";
+                foreach (var (name, value) in new[] { ("@s", config.Schema), ("@t", SqlDocumentStorage.Table) })
+                {
+                    var p = cmd.CreateParameter();
+                    p.ParameterName = name;
+                    p.Value = value;
+                    cmd.Parameters.Add(p);
+                }
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                await r.ReadAsync(ct);
+                var version = r.GetString(0).Split('\n').FirstOrDefault()?.Trim();
+                var where = r.IsDBNull(1) ? $"schema「{config.Schema}」不存在，切換時會自動建立（帳號需要 CREATE SCHEMA 權限）" +
+                                            (r.IsDBNull(3) ? "。" : $"；舊版的 dbo.{SqlDocumentStorage.Table} 會整張搬過去（資料不變）。")
+                    : r.IsDBNull(2) && !r.IsDBNull(3) && !config.Schema.Equals("dbo", StringComparison.OrdinalIgnoreCase)
+                        ? $"找到舊版的 dbo.{SqlDocumentStorage.Table}：切換時會整張搬到 schema「{config.Schema}」（資料不變）。"
+                    : r.IsDBNull(2) ? $"會在 schema「{config.Schema}」建立資料表 {SqlDocumentStorage.Table}。"
+                    : $"schema「{config.Schema}」已有資料表 {SqlDocumentStorage.Table}。";
+                return new(true, $"連線成功：{version}\n{where}");
             }
             catch (SqlException ex) when (ex.Number == 4060 && !string.IsNullOrEmpty(builder.InitialCatalog))
             {
@@ -141,6 +174,10 @@ public static class DatabaseConfigLoader
                 await conn.OpenAsync(ct);
                 return new(true, $"可以連到伺服器，但資料庫「{builder.InitialCatalog}」不存在；切換時會自動建立（帳號需要有建立資料庫的權限）。");
             }
+        }
+        catch (ArgumentException ex) when (ex.Message.StartsWith("Schema", StringComparison.Ordinal))
+        {
+            return new(false, ex.Message);
         }
         catch (Exception ex) when (ex is DbException or ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
         {

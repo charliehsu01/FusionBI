@@ -580,7 +580,10 @@ export interface DatabaseStatus {
   provider: DatabaseProvider
   source: 'environment' | 'file' | 'appsettings' | 'default'
   connection: string
-  configured: { provider: DatabaseProvider; source: string; connection: string }
+  /** SQL Server 的 schema（SQLite 為 null） */
+  schema?: string | null
+  configured: { provider: DatabaseProvider; source: string; connection: string; schema?: string | null }
+  defaultSchema: string
   restartRequired: boolean
   lockedByEnvironment: boolean
   dataDirectory: string

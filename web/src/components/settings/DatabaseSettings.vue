@@ -10,6 +10,10 @@ const app = useAppStore()
 const status = ref<DatabaseStatus>()
 const provider = ref<DatabaseProvider>('sqlite')
 const connection = ref('')
+/** SQL Server 的 schema：預設專案名稱 fusionbi，和同一個資料庫裡其他系統的資料表分開 */
+const schema = ref('')
+const schemaValid = computed(() => !schema.value.trim() || /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(schema.value.trim()))
+const effectiveSchema = computed(() => schema.value.trim() || status.value?.defaultSchema || 'fusionbi')
 const copyData = ref(true)
 const testing = ref(false)
 const saving = ref(false)
@@ -25,14 +29,16 @@ const placeholder = computed(() =>
     ? 'Data Source=fusionbi.db（留空 = 資料夾中的 fusionbi.db；相對路徑以資料夾為基準）'
     : 'Server=sql01;Database=FusionBI;User Id=fusionbi;Password=…;TrustServerCertificate=True',
 )
-const sameAsActive = computed(() => !!status.value && provider.value === status.value.provider && !connection.value.trim())
-const ready = computed(() => provider.value !== 'sqlServer' || !!connection.value.trim())
+const sameAsActive = computed(() => !!status.value && provider.value === status.value.provider && !connection.value.trim()
+  && (provider.value !== 'sqlServer' || effectiveSchema.value.toLowerCase() === (status.value.schema ?? '').toLowerCase()))
+const ready = computed(() => schemaValid.value && (provider.value !== 'sqlServer' || !!connection.value.trim()))
 
 async function load() {
   try {
     const s = await api.databaseStatus()
     status.value = s
     provider.value = s.configured.provider
+    schema.value = s.configured.schema ?? ''
   } catch (e) {
     app.notify('error', errorMessage(e))
   }
@@ -41,13 +47,14 @@ onMounted(load)
 watch(provider, () => {
   result.value = undefined
   connection.value = ''
+  schema.value = provider.value === 'sqlServer' ? (status.value?.configured.schema ?? '') : ''
 })
 
 async function runTest() {
   testing.value = true
   result.value = undefined
   try {
-    result.value = await api.testDatabase({ provider: provider.value, connectionString: connection.value.trim() })
+    result.value = await api.testDatabase({ provider: provider.value, connectionString: connection.value.trim(), schema: provider.value === 'sqlServer' ? effectiveSchema.value : undefined })
   } catch (e) {
     result.value = { ok: false, message: errorMessage(e) }
   } finally {
@@ -63,7 +70,7 @@ async function save() {
   if (!confirm(msg)) return
   saving.value = true
   try {
-    const r = await api.saveDatabase({ provider: provider.value, connectionString: connection.value.trim(), copyData: copyData.value })
+    const r = await api.saveDatabase({ provider: provider.value, connectionString: connection.value.trim(), copyData: copyData.value, schema: provider.value === 'sqlServer' ? effectiveSchema.value : undefined })
     result.value = { ok: r.ok, message: r.ok ? `已儲存${r.copied ? `，複製了 ${r.copied} 份資料` : ''}。請重新啟動服務（IIS：回收應用程式集區）。` : r.message }
     if (r.ok) {
       connection.value = ''
@@ -86,7 +93,8 @@ async function save() {
 
     <div class="current">
       <div><b>目前使用</b>：{{ options.find(o => o.id === status!.provider)?.title }}
-        <code v-if="status.connection">{{ status.connection }}</code></div>
+        <code v-if="status.connection">{{ status.connection }}</code>
+        <span v-if="status.schema"> · schema <code>{{ status.schema }}</code></span></div>
       <div class="muted small">資料夾：<code>{{ status.dataDirectory }}</code></div>
       <div v-if="status.restartRequired" class="warn">
         <Icon name="info" :size="14" /> 已改為「{{ options.find(o => o.id === status!.configured.provider)?.title }}」，重新啟動服務後生效。
@@ -94,7 +102,7 @@ async function save() {
     </div>
 
     <div v-if="status.lockedByEnvironment" class="result bad">
-      目前由環境變數 <code>FUSIONBI_DB_PROVIDER</code> / <code>FUSIONBI_DB_CONNECTION</code> 指定，要切換請修改環境變數。
+      目前由環境變數 <code>FUSIONBI_DB_PROVIDER</code> / <code>FUSIONBI_DB_CONNECTION</code> / <code>FUSIONBI_DB_SCHEMA</code> 指定，要切換請修改環境變數。
     </div>
 
     <template v-else>
@@ -112,6 +120,16 @@ async function save() {
         <p class="muted small">
           連線字串存在資料夾的 <code>database.json</code>（已列入 .gitignore）。密碼也可以寫成 <code>${環境變數名稱}</code>，例如 <code>Password=${FUSIONBI_DB_PASSWORD}</code>。
         </p>
+        <template v-if="provider === 'sqlServer'">
+          <label class="field"><span>Schema</span>
+            <input v-model="schema" :placeholder="status.defaultSchema" autocomplete="off" spellcheck="false" maxlength="128" />
+          </label>
+          <p v-if="!schemaValid" class="bad-text small">只能用英文字母、數字與底線，且不能以數字開頭。</p>
+          <p v-else class="muted small">
+            資料表會建立在 <code>{{ effectiveSchema }}.fb_documents</code>，和同一個資料庫裡其他系統的資料表分開。留空 = 預設的 <code>{{ status.defaultSchema }}</code>；schema 不存在時會自動建立（帳號需要 CREATE SCHEMA 權限）。
+            舊版放在 <code>dbo.fb_documents</code> 的資料，第一次使用時會整張搬過來。
+          </p>
+        </template>
       </div>
 
       <label class="check">
@@ -133,6 +151,7 @@ async function save() {
 </template>
 
 <style scoped>
+.bad-text { color: #B42318; margin: 0; }
 .narrow { max-width: 720px; }
 .narrow > p { line-height: 1.7; }
 .current { background: #fff; border: 1px solid var(--line); padding: 12px 16px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }

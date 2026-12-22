@@ -155,6 +155,19 @@ public sealed class DocumentStorageTests : IDisposable
         Assert.DoesNotContain("Secret!1", masked);
         Assert.Contains("********", masked);
 
+        // SQL Server 預設放在專案名稱的 schema；沒寫 schema 的舊設定也一樣
+        Assert.Equal("fusionbi", fromFile.Schema);
+        DatabaseConfigLoader.Save(_dir, DatabaseProvider.SqlServer, "Server=db;Database=Shared;", "  bi_report ");
+        Assert.Equal("bi_report", DatabaseConfigLoader.Load(empty, _dir).Schema);
+        Assert.Contains("\"schema\": \"bi_report\"", File.ReadAllText(Path.Combine(_dir, DatabaseConfigLoader.FileName)));
+        Assert.Equal("fusionbi", DatabaseConfigLoader.NormalizeSchema(" "));
+        Assert.Equal("dbo", DatabaseConfigLoader.NormalizeSchema("dbo"));
+        foreach (var bad in new[] { "a]; DROP TABLE x;--", "1abc", "fusion-bi", "報表" })
+            Assert.Throws<ArgumentException>(() => DatabaseConfigLoader.NormalizeSchema(bad));
+        // SQLite 不寫 schema
+        DatabaseConfigLoader.Save(_dir, DatabaseProvider.Sqlite, "");
+        Assert.DoesNotContain("schema", File.ReadAllText(Path.Combine(_dir, DatabaseConfigLoader.FileName)));
+
         // 舊版的資料夾模式（provider = file）已移除：改用預設的 SQLite
         File.WriteAllText(Path.Combine(_dir, DatabaseConfigLoader.FileName), "{\"provider\":\"file\",\"connectionString\":\"\"}");
         var legacy = DatabaseConfigLoader.Load(empty, _dir);

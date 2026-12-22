@@ -134,9 +134,9 @@ export const api = {
   saveGeneral: (s: GeneralSettings) => put<GeneralSettings>('/api/settings/general', s),
   saveEntra: (s: EntraIdSettings) => put<EntraIdSettings>('/api/settings/entra', s),
   databaseStatus: () => get<DatabaseStatus>('/api/settings/database'),
-  testDatabase: (body: { provider: DatabaseProvider; connectionString: string }) =>
+  testDatabase: (body: { provider: DatabaseProvider; connectionString: string; schema?: string }) =>
     post<{ ok: boolean; message: string }>('/api/settings/database/test', body),
-  saveDatabase: (body: { provider: DatabaseProvider; connectionString: string; copyData: boolean }) =>
+  saveDatabase: (body: { provider: DatabaseProvider; connectionString: string; copyData: boolean; schema?: string }) =>
     put<{ ok: boolean; message: string; copied?: number; restartRequired?: boolean }>('/api/settings/database', body),
   testEntra: (s: EntraIdSettings) => post<{ ok: boolean; message: string; redirectUri: string }>('/api/settings/entra/test', s),
 

@@ -107,31 +107,40 @@ public static class SettingsEndpoints
                 provider = active.Provider,
                 source = active.Source,
                 connection = DatabaseConfigLoader.Mask(active),
-                configured = new { provider = configured.Provider, source = configured.Source, connection = DatabaseConfigLoader.Mask(configured) },
-                restartRequired = configured.Provider != active.Provider || configured.ConnectionString != active.ConnectionString,
+                schema = active.Provider == DatabaseProvider.SqlServer ? active.Schema : null,
+                configured = new
+                {
+                    provider = configured.Provider, source = configured.Source, connection = DatabaseConfigLoader.Mask(configured),
+                    schema = configured.Provider == DatabaseProvider.SqlServer ? configured.Schema : null,
+                },
+                defaultSchema = DatabaseConfig.DefaultSchema,
+                restartRequired = configured.Provider != active.Provider || configured.ConnectionString != active.ConnectionString
+                                  || (configured.Provider == DatabaseProvider.SqlServer && !configured.Schema.Equals(active.Schema, StringComparison.OrdinalIgnoreCase)),
                 lockedByEnvironment = active.Source == "environment",
                 dataDirectory = dir,
             });
         });
         g.MapPost("/database/test", async (DatabaseRequest body, Microsoft.Extensions.Options.IOptions<StorageOptions> storage, CancellationToken ct) =>
-            Results.Ok(await DatabaseConfigLoader.TestAsync(body.Provider, body.ConnectionString ?? "", storage.Value.DataDirectory, ct)));
+            Results.Ok(await DatabaseConfigLoader.TestAsync(body.Provider, body.ConnectionString ?? "", storage.Value.DataDirectory, ct, body.Schema)));
         g.MapPut("/database", async (DatabaseRequest body, DatabaseConfig active, IDocumentStorage current,
             Microsoft.Extensions.Options.IOptions<StorageOptions> storage, ILoggerFactory loggers, CancellationToken ct) =>
         {
             var dir = storage.Value.DataDirectory;
             if (active.Source == "environment")
-                return Results.Ok(new { ok = false, message = "目前由環境變數 FUSIONBI_DB_PROVIDER / FUSIONBI_DB_CONNECTION 指定資料庫，請改環境變數。" });
+                return Results.Ok(new { ok = false, message = "目前由環境變數 FUSIONBI_DB_PROVIDER / FUSIONBI_DB_CONNECTION / FUSIONBI_DB_SCHEMA 指定資料庫，請改環境變數。" });
 
-            var test = await DatabaseConfigLoader.TestAsync(body.Provider, body.ConnectionString ?? "", dir, ct);
+            var test = await DatabaseConfigLoader.TestAsync(body.Provider, body.ConnectionString ?? "", dir, ct, body.Schema);
             if (!test.Ok) return Results.Ok(new { ok = false, message = test.Message });
 
-            var target = DatabaseConfigLoader.Normalize(new DatabaseConfig(body.Provider, EnvExpander.Expand(body.ConnectionString) ?? "", "file"), dir);
+            var target = DatabaseConfigLoader.Normalize(new DatabaseConfig(body.Provider, EnvExpander.Expand(body.ConnectionString) ?? "", "file",
+                DatabaseConfigLoader.NormalizeSchema(body.Schema)), dir);
             var copied = 0;
             try
             {
                 var targetStorage = new SqlDocumentStorage(target);
                 await targetStorage.EnsureSchemaAsync(ct);
-                var same = target.Provider == active.Provider && target.ConnectionString == active.ConnectionString;
+                var same = target.Provider == active.Provider && target.ConnectionString == active.ConnectionString
+                           && (target.Provider != DatabaseProvider.SqlServer || target.Schema.Equals(active.Schema, StringComparison.OrdinalIgnoreCase));
                 if (body.CopyData && !same) copied = await DocumentCopier.CopyAllAsync(current, targetStorage, ct);
             }
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or IOException or ArgumentException)
@@ -139,7 +148,7 @@ public static class SettingsEndpoints
                 return Results.Ok(new { ok = false, message = "建立資料表或複製資料失敗：" + ex.Message });
             }
 
-            DatabaseConfigLoader.Save(dir, body.Provider, body.ConnectionString ?? "");
+            DatabaseConfigLoader.Save(dir, body.Provider, body.ConnectionString ?? "", body.Schema);
             loggers.CreateLogger("Database").LogWarning("後台資料庫設定已改為 {Provider}，複製了 {Count} 份資料；重新啟動後生效。", body.Provider, copied);
             return Results.Ok(new { ok = true, copied, restartRequired = true, message = test.Message });
         });
@@ -425,4 +434,5 @@ public sealed record KeyStatus(string Source, string? EnvVar, string? Hint, int 
 
 public sealed record RenderHtmlRequest(string? Html, List<System.Text.Json.Nodes.JsonObject>? Rows, ReportTheme? Theme = null);
 
-public sealed record DatabaseRequest(DatabaseProvider Provider, string? ConnectionString, bool CopyData = true);
+/// <param name="Schema">SQL Server 的 schema；留空用預設 fusionbi。</param>
+public sealed record DatabaseRequest(DatabaseProvider Provider, string? ConnectionString, bool CopyData = true, string? Schema = null);

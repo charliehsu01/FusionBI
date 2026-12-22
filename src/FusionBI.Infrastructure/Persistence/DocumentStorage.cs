@@ -137,15 +137,24 @@ public sealed class FileDocumentStorage(string dataDirectory) : IDocumentStorage
 
 /// <summary>
 /// 所有文件放在一張資料表 fb_documents(kind, id, content, version, updated_at)。
+/// SQL Server 放在自己的 schema（預設 fusionbi.fb_documents），不會和同一個資料庫裡其他系統的資料表打架。
 /// 用 ADO.NET 直接下 SQL（不需要 EF Core 與 migration），SQLite 與 SQL Server 只差在建表與 upsert 的語法。
 /// </summary>
 public sealed class SqlDocumentStorage(DatabaseConfig config) : IDocumentStorage
 {
     public const string Table = "fb_documents";
 
-    public string Name => config.Provider == DatabaseProvider.SqlServer ? "SQL Server" : "SQLite";
+    public string Name => config.Provider == DatabaseProvider.SqlServer ? $"SQL Server（schema {Schema}）" : "SQLite";
 
     private bool IsSqlServer => config.Provider == DatabaseProvider.SqlServer;
+
+    /// <summary>SQL 裡用的資料表名稱：SQL Server 帶 schema（[fusionbi].[fb_documents]）。schema 已在載入設定時驗證過格式。</summary>
+    private string T => IsSqlServer ? $"[{Schema}].[{Table}]" : Table;
+
+    private string Schema => DatabaseConfigLoader.NormalizeSchema(config.Schema);
+
+    /// <summary>SQL Server 使用的 schema（SQLite 為 null）。</summary>
+    public string? SchemaName => IsSqlServer ? Schema : null;
 
     private DbConnection CreateConnection() => IsSqlServer
         ? new SqlConnection(config.ConnectionString)
@@ -183,15 +192,41 @@ public sealed class SqlDocumentStorage(DatabaseConfig config) : IDocumentStorage
         _ => DateTimeOffset.MinValue,
     };
 
-    /// <summary>建立資料表（SQL Server 的資料庫不存在時一併建立，帳號需要有權限）。</summary>
+    /// <summary>
+    /// 上一次 <see cref="EnsureSchemaAsync"/> 是否把舊版放在 dbo 的資料表搬進專案的 schema。
+    /// </summary>
+    public bool MovedFromDbo { get; private set; }
+
+    /// <summary>
+    /// 建立資料表（SQL Server 的資料庫與 schema 不存在時一併建立，帳號需要有權限）。
+    /// 舊版把資料表放在 dbo：第一次用新的 schema 時整張表搬過去（ALTER SCHEMA TRANSFER，資料不動）。
+    /// </summary>
     public async Task EnsureSchemaAsync(CancellationToken ct)
     {
+        MovedFromDbo = false;
         if (IsSqlServer) await EnsureSqlServerDatabaseAsync(ct);
         await using var conn = await OpenAsync(ct);
+        if (IsSqlServer)
+        {
+            // CREATE SCHEMA 必須是批次中的第一個敘述，所以用 EXEC；三個步驟分開執行，避免編譯時找不到還沒建立的 schema
+            await using (var cmd = Command(conn, $"IF SCHEMA_ID(@s) IS NULL EXEC(N'CREATE SCHEMA [{Schema}]');", ("@s", Schema)))
+                await cmd.ExecuteNonQueryAsync(ct);
+            if (!Schema.Equals("dbo", StringComparison.OrdinalIgnoreCase))
+            {
+                await using var check = Command(conn,
+                    $"SELECT CASE WHEN OBJECT_ID(N'{T}', N'U') IS NULL AND OBJECT_ID(N'[dbo].[{Table}]', N'U') IS NOT NULL THEN 1 ELSE 0 END");
+                if (Convert.ToInt32(await check.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 1)
+                {
+                    await using var move = Command(conn, $"ALTER SCHEMA [{Schema}] TRANSFER [dbo].[{Table}];");
+                    await move.ExecuteNonQueryAsync(ct);
+                    MovedFromDbo = true;
+                }
+            }
+        }
         var ddl = IsSqlServer
             ? $"""
-               IF OBJECT_ID(N'dbo.{Table}', N'U') IS NULL
-               CREATE TABLE dbo.{Table} (
+               IF OBJECT_ID(N'{T}', N'U') IS NULL
+               CREATE TABLE {T} (
                    kind NVARCHAR(50) NOT NULL,
                    id NVARCHAR(200) NOT NULL,
                    content NVARCHAR(MAX) NOT NULL,
@@ -240,14 +275,14 @@ public sealed class SqlDocumentStorage(DatabaseConfig config) : IDocumentStorage
     public async Task<long> CountAsync(CancellationToken ct)
     {
         await using var conn = await OpenAsync(ct);
-        await using var cmd = Command(conn, $"SELECT COUNT(*) FROM {Table}");
+        await using var cmd = Command(conn, $"SELECT COUNT(*) FROM {T}");
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
     public async Task<StoredDocument?> GetAsync(string kind, string id, CancellationToken ct)
     {
         await using var conn = await OpenAsync(ct);
-        await using var cmd = Command(conn, $"SELECT content, updated_at FROM {Table} WHERE kind = @k AND id = @i", ("@k", kind), ("@i", id));
+        await using var cmd = Command(conn, $"SELECT content, updated_at FROM {T} WHERE kind = @k AND id = @i", ("@k", kind), ("@i", id));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? new StoredDocument(kind, id, r.GetString(0), ReadTime(r.GetValue(1))) : null;
     }
@@ -255,7 +290,7 @@ public sealed class SqlDocumentStorage(DatabaseConfig config) : IDocumentStorage
     public async Task<IReadOnlyList<StoredDocument>> ListAsync(string kind, CancellationToken ct)
     {
         await using var conn = await OpenAsync(ct);
-        await using var cmd = Command(conn, $"SELECT id, content, updated_at FROM {Table} WHERE kind = @k ORDER BY id", ("@k", kind));
+        await using var cmd = Command(conn, $"SELECT id, content, updated_at FROM {T} WHERE kind = @k ORDER BY id", ("@k", kind));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var list = new List<StoredDocument>();
         while (await r.ReadAsync(ct)) list.Add(new StoredDocument(kind, r.GetString(0), r.GetString(1), ReadTime(r.GetValue(2))));
@@ -268,8 +303,8 @@ public sealed class SqlDocumentStorage(DatabaseConfig config) : IDocumentStorage
             ? $"""
                SET XACT_ABORT ON;
                BEGIN TRAN;
-               UPDATE dbo.{Table} WITH (UPDLOCK, HOLDLOCK) SET content = @c, version = version + 1, updated_at = @u WHERE kind = @k AND id = @i;
-               IF @@ROWCOUNT = 0 INSERT INTO dbo.{Table} (kind, id, content, version, updated_at) VALUES (@k, @i, @c, 1, @u);
+               UPDATE {T} WITH (UPDLOCK, HOLDLOCK) SET content = @c, version = version + 1, updated_at = @u WHERE kind = @k AND id = @i;
+               IF @@ROWCOUNT = 0 INSERT INTO {T} (kind, id, content, version, updated_at) VALUES (@k, @i, @c, 1, @u);
                COMMIT;
                """
             : $"""
@@ -284,14 +319,14 @@ public sealed class SqlDocumentStorage(DatabaseConfig config) : IDocumentStorage
     public async Task<bool> DeleteAsync(string kind, string id, CancellationToken ct)
     {
         await using var conn = await OpenAsync(ct);
-        await using var cmd = Command(conn, $"DELETE FROM {Table} WHERE kind = @k AND id = @i", ("@k", kind), ("@i", id));
+        await using var cmd = Command(conn, $"DELETE FROM {T} WHERE kind = @k AND id = @i", ("@k", kind), ("@i", id));
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
     public async Task<DateTimeOffset?> StampAsync(string kind, string id, CancellationToken ct)
     {
         await using var conn = await OpenAsync(ct);
-        await using var cmd = Command(conn, $"SELECT updated_at FROM {Table} WHERE kind = @k AND id = @i", ("@k", kind), ("@i", id));
+        await using var cmd = Command(conn, $"SELECT updated_at FROM {T} WHERE kind = @k AND id = @i", ("@k", kind), ("@i", id));
         var v = await cmd.ExecuteScalarAsync(ct);
         return v is null or DBNull ? null : ReadTime(v);
     }
