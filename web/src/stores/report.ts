@@ -405,7 +405,7 @@ export const useReportStore = defineStore('report', () => {
     if (!spec.value) return
     addPage()
     const b = spec.value.brief
-    briefFlow.value = { scope: 'page', stage: 'brief', pageId: pageId.value, brief: { audience: b?.audience ?? '' } }
+    briefFlow.value = { scope: 'page', stage: spec.value.datasets.length ? 'brief' : 'data', pageId: pageId.value, brief: { audience: b?.audience ?? '' } }
   }
 
   /**
@@ -415,9 +415,11 @@ export const useReportStore = defineStore('report', () => {
   function startBrief() {
     if (!spec.value) return
     const b = spec.value.brief
+    // 還沒有資料：先選資料來源，再填需求
+    const stage = spec.value.datasets.length ? 'brief' : 'data'
     briefFlow.value = spec.value.pages.some(p => p.widgets.length)
-      ? { scope: 'page', stage: 'brief', pageId: pageId.value, brief: { audience: b?.audience ?? '' } }
-      : { scope: 'report', stage: 'brief', brief: { ...(b ?? {}) } }
+      ? { scope: 'page', stage, pageId: pageId.value, brief: { audience: b?.audience ?? '' } }
+      : { scope: 'report', stage, brief: { ...(b ?? {}) } }
   }
 
   /** 整理目前頁面的版面：每一列排滿、同列等高（不改順序） */

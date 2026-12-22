@@ -37,6 +37,16 @@ public class SpecValidatorTests
     }
 
     [Fact]
+    public void Uploaded_datasets_are_always_a_known_source()
+    {
+        // 上傳的 CSV / Excel 用內建的 uploads 來源，不在設定頁的連線清單裡
+        var spec = Valid();
+        spec.Datasets = [new DatasetSpec { Name = "orders", Source = FusionBI.Domain.Uploads.UploadSource.Id, Tool = "u_123" }];
+        Assert.Empty(SpecValidator.Validate(spec, new HashSet<string> { "wh" }));
+        Assert.Empty(SpecValidator.Validate(spec, new HashSet<string>()));
+    }
+
+    [Fact]
     public void Chart_without_x_is_reported()
     {
         var spec = Valid();

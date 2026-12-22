@@ -43,9 +43,9 @@ async function init(id: string) {
   // 進入報表時預設打開 Copilot
   report.pane = 'copilot'
   if (id === 'new') {
-    // 建立報表第一步：先問報告對象、目的、說明與版面風格（也可以跳過，直接選資料手動建立）
+    // 建立報表：先選資料來源，再問報告對象、目的、說明與版面風格（需求要對照資料欄位才整理得好）
     report.load(blankReport(), true)
-    report.briefFlow = { scope: 'report', stage: 'brief', brief: {} }
+    report.briefFlow = { scope: 'report', stage: 'data', brief: {} }
     return
   }
   try {
@@ -55,7 +55,7 @@ async function init(id: string) {
   }
 }
 
-// ── 引導流程：填需求 → 選資料 → 確認優化後的需求 → 交給 Copilot 產生 ──
+// ── 引導流程：（還沒有資料時）選資料 → 填需求 → 交給 Copilot 優化需求並產生 ──
 const flow = computed(() => report.briefFlow)
 const flowPageName = computed(() => report.spec?.pages.find(p => p.id === flow.value?.pageId)?.name)
 const hasData = computed(() => !!report.spec?.datasets.length)
@@ -65,12 +65,12 @@ function briefNext(brief: ReportBrief, images: string[]) {
   report.briefFlow.brief = brief
   report.briefFlow.images = images
   if (hasData.value) startGenerate()
-  else report.briefFlow.stage = 'data'
+  else report.briefFlow.stage = 'data' // 保險：資料被移除了，先回去選資料
 }
 function briefSkip() {
   const scope = report.briefFlow?.scope
   report.briefFlow = undefined
-  if (scope === 'report' && !hasData.value) showWizard.value = true // 跳過：照原本的流程選資料、手動建立
+  if (scope === 'report' && !hasData.value) showWizard.value = true // 保險：還沒有資料時照原本的流程選資料、手動建立
 }
 function briefClose() {
   const scope = report.briefFlow?.scope
@@ -79,7 +79,11 @@ function briefClose() {
   if (scope === 'report' && !hasData.value && report.isNew) void router.push({ name: 'home' })
 }
 function dataDone() {
-  if (report.briefFlow) startGenerate()
+  // 選好資料：接著填報告需求（已經填過的話直接產生）
+  const f = report.briefFlow
+  if (!f) return
+  if (f.brief.audience || f.brief.purpose || f.brief.description || f.images?.length) startGenerate()
+  else f.stage = 'brief'
 }
 function dataClose() {
   // 建立報表時取消選資料：精靈自己會回首頁；新增頁面時取消：留下空白頁
@@ -299,7 +303,7 @@ function applyJson() {
     <!-- 引導流程 -->
     <BriefDialog v-if="flow?.stage === 'brief' && report.spec" :scope="flow.scope" :initial="flow.brief" :initial-images="flow.images" :page-name="flowPageName" :has-data="hasData"
                  @next="briefNext" @skip="briefSkip" @close="briefClose" />
-    <DataSourceWizard v-if="flow?.stage === 'data' && report.spec" :mode="flow.scope === 'report' ? 'create' : 'add'" @close="dataClose" @done="dataDone" />
+    <DataSourceWizard v-if="flow?.stage === 'data' && report.spec" :mode="flow.scope === 'report' ? 'create' : 'add'" guided @close="dataClose" @done="dataDone" />
     <DataSourceWizard v-if="report.showAddData && report.spec" mode="add" @close="report.showAddData = false" @done="report.showAddData = false" />
 
     <PublishDialog v-if="showPublish && report.spec" :id="report.spec.id" :can-publish="!report.dirty && !report.isNew" @close="showPublish = false" />

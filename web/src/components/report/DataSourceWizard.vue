@@ -22,7 +22,8 @@ import type { CatalogDataset, DatasetSpec, Json, ReportParameter, VisualResult, 
  * 建立報表的第一步：從既有的 MCP 資料來源挑選資料集。
  * mode = 'create'：新報表（含報表名稱）；mode = 'add'：在既有報表中加入更多資料集。
  */
-const props = withDefaults(defineProps<{ mode?: 'create' | 'add' }>(), { mode: 'create' })
+/** guided：引導建立流程的第一步，選完資料接著填報告需求 */
+const props = withDefaults(defineProps<{ mode?: 'create' | 'add'; guided?: boolean }>(), { mode: 'create', guided: false })
 const emit = defineEmits<{ close: []; done: [] }>()
 const app = useAppStore()
 const report = useReportStore()
@@ -276,7 +277,8 @@ async function onUploaded(ds: UploadedDataset) {
 
 <template>
   <Modal :title="mode === 'create' ? '建立報表：選擇資料來源' : '加入資料集'" width="1080px" @close="cancel">
-    <div v-if="report.pendingPrompt && mode === 'create'" class="pending"><Icon name="sparkle" :size="14" /> 選完資料後，Copilot 會依這個需求建立報表：「{{ report.pendingPrompt }}」</div>
+    <div v-if="guided" class="pending"><Icon name="sparkle" :size="14" /> 第 1 步：先選要用的資料（MCP 資料集或上傳的檔案）。下一步填報告對象與目的，Copilot 會對照這些欄位建立{{ mode === 'create' ? '報表' : '這一頁' }}。</div>
+    <div v-else-if="report.pendingPrompt && mode === 'create'" class="pending"><Icon name="sparkle" :size="14" /> 選完資料後，Copilot 會依這個需求建立報表：「{{ report.pendingPrompt }}」</div>
     <div class="steps">
       <span :class="{ on: step === 1 }">① 選擇資料集</span>
       <Icon name="chevronRight" :size="12" />
@@ -286,7 +288,7 @@ async function onUploaded(ds: UploadedDataset) {
     <!-- 步驟一：挑資料集 -->
     <div v-if="step === 1" class="pick">
       <div class="left">
-        <label v-if="mode === 'create'" class="field"><span>報表名稱</span><input v-model="title" placeholder="例如：銷售與客戶分析" /></label>
+        <label v-if="mode === 'create'" class="field"><span>報表名稱{{ guided ? '（選填）' : '' }}</span><input v-model="title" :placeholder="guided ? '留空由 AI 依需求命名' : '例如：銷售與客戶分析'" /></label>
         <div class="search-row">
           <input v-model="search" placeholder="搜尋資料集或欄位名稱" />
           <button class="btn sm" :disabled="app.catalogLoading" title="重新讀取 MCP 目錄" @click="app.loadCatalog(true)"><Icon name="refresh" :size="12" /></button>
@@ -402,7 +404,8 @@ async function onUploaded(ds: UploadedDataset) {
       <button class="btn" @click="cancel">取消</button>
       <button v-if="step === 1" class="btn primary" :disabled="!pickedList.length" @click="step = 2">下一步 <Icon name="right" :size="12" /></button>
       <button v-else class="btn primary" :disabled="!!missingRequired.length || !!badNames.length" @click="finish">
-        {{ mode === 'create' ? (report.pendingPrompt ? '建立並交給 Copilot' : '建立報表') : '加入' }}
+        <template v-if="guided">下一步：描述報告需求 <Icon name="right" :size="12" /></template>
+        <template v-else>{{ mode === 'create' ? (report.pendingPrompt ? '建立並交給 Copilot' : '建立報表') : '加入' }}</template>
       </button>
     </template>
     <DataPathPicker v-if="pickingPath && currentDataset" :source="currentDataset.source" :tool="currentDataset.fetchTool" :args="previewArgs"
