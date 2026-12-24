@@ -10,6 +10,8 @@
     <!-- 後台資料庫（選用）：本機 SQLite 或遠端 SQL Server，用 ADO.NET 直接存取 -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.*" />
+    <!-- Oracle 官方 .NET 驅動（純 managed code，不用另外安裝 Oracle Client） -->
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.*" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FusionBI.UnitTests" />

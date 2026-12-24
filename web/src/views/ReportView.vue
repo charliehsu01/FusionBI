@@ -15,7 +15,8 @@ import DataSourceWizard from '@/components/report/DataSourceWizard.vue'
 import BriefDialog from '@/components/brief/BriefDialog.vue'
 import { useReportStore, blankReport, type RightPane } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
-import { errorMessage } from '@/api/client'
+import { api, errorMessage } from '@/api/client'
+import NewPageDialog from '@/components/report/NewPageDialog.vue'
 import type { ReportBrief, ReportSpec } from '@/api/types'
 import { findLayout } from '@/utils/layouts'
 import { visualTypeGroups } from '@/utils/visualTypes'
@@ -153,8 +154,38 @@ async function save() {
   if (await report.save()) await router.replace({ name: 'report', params: { id: report.spec.id } })
 }
 
+// ── 另存副本：伺服器挑不重複的識別碼，副本含畫面上未儲存的修改 ──
+const copyOpen = ref(false)
+const copyTitle = ref('')
+const copying = ref(false)
+function openCopy() {
+  if (!report.spec) return
+  copyTitle.value = report.spec.title.endsWith('（副本）') ? report.spec.title : report.spec.title + '（副本）'
+  copyOpen.value = true
+}
+async function confirmCopy() {
+  if (!report.spec || !copyTitle.value.trim() || copying.value) return
+  copying.value = true
+  try {
+    report.fillAxes()
+    const copy = await api.duplicateReport(report.spec.id, { title: copyTitle.value.trim(), spec: report.spec })
+    copyOpen.value = false
+    await app.loadReports()
+    // 先載入副本（原本報表未儲存的修改已經在副本裡），再切換網址，避免「未儲存」提示
+    report.load(copy, false)
+    await router.replace({ name: 'report', params: { id: copy.id } })
+    app.notify('success', `已建立副本「${copy.title}」，現在編輯的是副本`)
+  } catch (e) {
+    app.notify('error', '複製失敗：' + errorMessage(e), 8000)
+  } finally {
+    copying.value = false
+  }
+}
+
 async function confirmSaveAs() {
   if (!report.spec) return
+  // 識別碼已經被別的報表使用：存下去會覆蓋那一份
+  if (app.reports.some(r => r.id === saveId.value) && !confirm(`識別碼「${saveId.value}」已經有另一份報表在使用，儲存會覆蓋那一份。確定要覆蓋嗎？`)) return
   report.spec.id = saveId.value
   saveAs.value = false
   if (await report.save()) await router.replace({ name: 'report', params: { id: report.spec.id } })
@@ -205,6 +236,7 @@ function applyJson() {
         <template v-if="ribbon === 'home'">
           <div class="group">
             <button class="rb big" :disabled="!report.dirty || report.mode === 'read'" @click="save"><Icon name="save" :size="22" /><span>儲存</span></button>
+            <button class="rb big" :disabled="!report.spec || report.isNew" title="複製這份報表（含畫面上還沒儲存的修改），原本的報表不變" @click="openCopy"><Icon name="copy" :size="22" /><span>另存副本</span></button>
           </div>
           <div class="group">
             <button class="rb big" :disabled="report.running" @click="report.run(true)"><Icon name="refresh" :size="22" /><span>重新整理</span></button>
@@ -212,7 +244,7 @@ function applyJson() {
           </div>
           <div class="group">
             <button class="rb big" :disabled="report.mode === 'read'" @click="report.addWidget('bar')"><Icon name="viz" :size="22" /><span>新增視覺效果</span></button>
-            <button class="rb big" :disabled="report.mode === 'read'" @click="report.newPage()"><Icon name="page" :size="22" /><span>新增頁面</span></button>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showNewPage = true"><Icon name="page" :size="22" /><span>新增頁面</span></button>
             <button class="rb big" :disabled="report.mode === 'read' || !report.page?.widgets.length" title="讓這一頁每一列排滿、同一列等高（不改順序）" @click="tidyLayout"><Icon name="tiles" :size="22" /><span>整理版面</span></button>
             <span class="group-label">插入</span>
           </div>
@@ -246,7 +278,7 @@ function applyJson() {
             <span class="group-label">{{ g.name }}</span>
           </div>
           <div class="group">
-            <button class="rb big" :disabled="report.mode === 'read'" @click="report.newPage()"><Icon name="page" :size="22" /><span>新頁面</span></button>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showNewPage = true"><Icon name="page" :size="22" /><span>新頁面</span></button>
           </div>
         </template>
 
@@ -307,6 +339,17 @@ function applyJson() {
     <DataSourceWizard v-if="report.showAddData && report.spec" mode="add" @close="report.showAddData = false" @done="report.showAddData = false" />
 
     <PublishDialog v-if="showPublish && report.spec" :id="report.spec.id" :can-publish="!report.dirty && !report.isNew" @close="showPublish = false" />
+
+    <NewPageDialog v-if="report.showNewPage && report.spec" @close="report.showNewPage = false" />
+
+    <Modal v-if="copyOpen" title="另存副本" width="440px" @close="copyOpen = false">
+      <label class="field"><span>副本名稱</span><input v-model="copyTitle" maxlength="200" @keydown.enter="confirmCopy" /></label>
+      <p class="muted small">副本包含目前畫面上的內容{{ report.dirty ? '（含還沒儲存的修改）' : '' }}，會另外存成一份新報表；原本的報表維持{{ report.dirty ? '上次儲存的版本' : '不變' }}。</p>
+      <template #footer>
+        <button class="btn" @click="copyOpen = false">取消</button>
+        <button class="btn primary" :disabled="!copyTitle.trim() || copying" @click="confirmCopy">{{ copying ? '複製中…' : '建立副本並開啟' }}</button>
+      </template>
+    </Modal>
 
     <Modal v-if="saveAs" title="儲存報表" width="440px" @close="saveAs = false">
       <label class="field"><span>報表名稱</span><input v-model="report.spec!.title" /></label>

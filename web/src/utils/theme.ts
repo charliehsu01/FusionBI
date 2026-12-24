@@ -27,6 +27,14 @@ export function themeVars(theme?: ReportTheme | null): Record<string, string> {
     vars['--rt-gap'] = '12px'
     vars['--rt-bg'] = '#FFFFFF'
     vars['--rt-page-pad'] = '14px'
+    // 企業看板的樣子：細框面板、灰色橫條標題、表格的灰色長條與分組底色
+    vars['--rt-border'] = '1px solid #D9D9D9'
+    vars['--rt-bar'] = '#A6A6A6'
+    vars['--rt-bar-radius'] = '0px'
+    vars['--rt-band'] = '#EFEFEF'
+    vars['--rt-group'] = '#E4E4E4'
+    vars['--rt-soft-bg'] = 'linear-gradient(90deg, #BFC3D6 0, #BFC3D6 34%, #D9D9D9 34%, #E4E4E4 100%)'
+    vars['--rt-soft-shadow'] = 'none'
   }
   if (!theme) return vars
   if (isColor(theme.background)) vars['--rt-bg'] = theme.background

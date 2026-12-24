@@ -9,7 +9,8 @@ public sealed record LayoutSlot(WidgetType Type, int Width, int Height, string P
 
 /// <summary>預設的版面風格：一組排好的位置，再加上建議的配色。</summary>
 /// <param name="BestFor">適合的報告類型（顯示在選擇畫面）。</param>
-public sealed record ReportLayout(string Id, string Name, string Description, string BestFor, IReadOnlyList<LayoutSlot> Slots, ReportTheme? Theme = null);
+/// <param name="Notes">給 AI 的額外做法說明（例如表格樣式怎麼設定）。</param>
+public sealed record ReportLayout(string Id, string Name, string Description, string BestFor, IReadOnlyList<LayoutSlot> Slots, ReportTheme? Theme = null, string? Notes = null);
 
 /// <summary>
 /// 內建版面風格。每一列的寬度加起來都是 12、同一列高度一致，所以一定整齊。
@@ -121,6 +122,45 @@ public static class ReportLayouts
                 new(WidgetType.Donut, 6, 4, "重點二的組成"),
             ],
             Soft("#FBF8F4", "#EA6A1F", "#F08A24", "#6366F1", "#14B8A6", "#EC4899", "#EAB308", "#64748B")),
+
+        new("operations", "營運監控看板",
+            "企業內部常見的監控看板：灰色標題列、細框直角的面板。上方兩張核心指標的月趨勢折線，接著目標燈號矩陣與年度比較，下方是依分組合併的兩期比較表（灰色長條 + 紅藍增減）與目標燈號表。",
+            "庫存、產能、良率、費用等要對目標追蹤的月報；工廠與營運單位的監控看板",
+            [
+                Header("頁面標題列（灰色橫條）：text 寫看板名稱，subtitle 寫資料月份（例如「資料月份：2026/11」）"),
+                new(WidgetType.Line, 6, 4, "第一個核心指標的月趨勢（實際值一條折線，最近 12–13 期，標題例如「庫存趨勢」）"),
+                new(WidgetType.Line, 6, 4, "第二個核心指標的月趨勢（實際值一條折線）"),
+                new(WidgetType.Table, 6, 4, "目標燈號矩陣：SQL 一列一個類別，tableStyle.transpose true，列依序是 指標A 實際值、指標A 燈號、指標B 實際值、指標B 燈號"),
+                new(WidgetType.Line, 6, 4, "年度比較：x = 月份（01–12）、series = 年度，近 3 年各一條線"),
+                new(WidgetType.Table, 12, 6, "依分組的兩期比較表：merge 分組欄，兩個期間的數值 display bar，最右邊是增減量 display diverging"),
+                new(WidgetType.Table, 6, 6, "依分組的目標燈號表：merge 分組欄，實際值加上燈號"),
+                new(WidgetType.Table, 6, 6, "依分組的目標差距：merge 分組欄，差距（實際 − 目標）display diverging"),
+            ],
+            new ReportTheme
+            {
+                Look = "classic", Background = "#FFFFFF", Card = "#F7F7F7", Text = "#3A3A3A", Accent = "#4472C4", Radius = 0,
+                Palette = ["#5B9B47", "#4472C4", "#9E9AC8", "#ED7D31", "#A5A5A5", "#FFC000"],
+            },
+            """
+            這個版面一定要用 tableStyle 做出監控表的樣子（欄位名稱要和 SQL 的別名一致）：
+            - 目標燈號矩陣：SQL 一列一個類別，例如
+              SELECT 類別, 庫存, 庫存 AS 庫存燈號, 庫存目標, 週轉天數, 週轉天數 AS 週轉燈號, 週轉目標 FROM … ORDER BY …
+              tableStyle {"transpose": true, "columns": [
+                {"name": "庫存燈號", "display": "status", "target": "庫存目標", "label": "目標"},
+                {"name": "庫存目標", "hidden": true},
+                {"name": "週轉燈號", "display": "status", "target": "週轉目標", "label": "目標"},
+                {"name": "週轉目標", "hidden": true}]}
+              沒有目標資料時，燈號用「實際 − 去年同期」這類差值（正數紅燈），不要寫 target。
+            - 兩期比較表：SQL 依 分組欄、項目 排序，回傳 分組欄、項目、上期、本期、增減（本期 − 上期）…；
+              tableStyle {"merge": ["分組欄"], "columns": [
+                {"name": "上期", "display": "bar", "group": "庫存", "label": "2026/10"},
+                {"name": "本期", "display": "bar", "group": "庫存", "label": "2026/11"},
+                {"name": "增減", "display": "diverging", "label": "庫存增減", "legend": ["減少", "增加"]}]}
+              label 寫實際的期間；有第二個指標時也一樣用 group 分組。
+            - 目標燈號表：merge 分組欄，實際值 display bar，燈號欄 display status + target，目標欄 hidden。
+            - 目標差距表：merge 分組欄，差距 display diverging（越大越好的指標填 invert true）。
+            - 折線圖不用 subtitle 以外的裝飾；年度比較用 series = 年度。標題列 textStyle background "soft"。
+            """),
     ];
 
     public static ReportLayout? Find(string? id) =>

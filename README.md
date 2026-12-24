@@ -63,16 +63,19 @@ Windows 可雙擊 `restart.bat`，停止本專案的舊程序並重新啟動前�
 
 ### 內建的範例資料來源（demo 用）
 
-系統內建四個範例資料來源，**全部在伺服器本機執行，不需要網路與任何帳號**，標示「🔒 內建範例」：不能修改或刪除，不需要時可以停用。
+系統內建幾個範例資料來源，**全部在伺服器本機執行，不需要任何帳號**，標示「🔒 內建範例」：不能修改或刪除，不需要時可以停用。
+**內建的範例報表都只用本機的模擬資料**（銷售資料、營運監控、專案時程、模擬 Tableau），安裝好就能開來練習與實驗，不需要網路。
 
 | 資料來源 | 怎麼運作 | 說明 |
 |---|---|---|
-| **Google MCP Toolbox（本機 SQLite 銷售資料庫）** | 真正的 MCP server，FusionBI 以 `npx @toolbox-sdk/server --stdio` 在本機啟動 | 查詢本機的 `data/samples/toolbox/sales.db`（設定檔 `tools.yaml`）。tools：`get_orders`、`list_products`、`sales_by_month`。第一次啟動時 npx 需要下載套件 |
+| **銷售資料（本機模擬資料，練習用）** | 讀取本機 CSV 檔，每個檔案就是一個資料集 | `data/samples/sales/`：`orders`（747 筆訂單）、`products`（10 項產品）、`store_sales`（咖啡連鎖 8 家門市 2025 全年 8,056 筆明細）。範例報表「精緻風格範例」「銷售總覽」「組件示範」都用它 |
+| **營運監控（本機模擬資料）** | 讀取本機 CSV 檔 | `data/samples/operations/`：庫存與週轉天數的月趨勢、對目標、依事業部兩期比較。搭配範例報表「營運監控看板範例」 |
+| **Google MCP Toolbox（本機 SQLite 銷售資料庫）** | 真正的 MCP server，FusionBI 以 `npx @toolbox-sdk/server --stdio` 在本機啟動 | 查詢本機的 `data/samples/toolbox/sales.db`（設定檔 `tools.yaml`，資料和「銷售資料」相同）。tools：`get_orders`、`list_products`、`sales_by_month`。第一次啟動時 npx 需要網路下載套件，用來練習接真正的 MCP server |
 | **Tableau CRM 客戶（本機模擬資料）** | 讀取本機 JSON 檔，模擬 Tableau 的資料 | `data/samples/tableau/`，用來示範跨來源融合；要接真正的 Tableau 見下方「練習 Tableau MCP」 |
 | **Tableau MCP 模擬伺服器（Superstore，官方回傳格式）** | 以 `node data/samples/tableau-mcp/server.mjs` 在本機啟動的 MCP server，tool 名稱、參數與回傳格式和官方 tableau-mcp 相同 | 不需要 Tableau 帳號就能練習：`query-datasource`（VizQL：維度、彙總、日期函數、篩選、排序）把一個資料來源拆成多個資料集，以及 `get-view-data` 的三種回傳格式。搭配範例報表「Tableau MCP 範例：拆解與融合」 |
 | **政府開放資料（本機 CSV / JSON 資料夾）** | 讀取本機資料夾，每個檔案就是一個資料集 | 把 [政府資料開放平臺](https://data.gov.tw/) 下載的 CSV 放進 `data/opendata/` |
 
-範例報表「銷售總覽」把 Toolbox 的訂單、產品和模擬 Tableau 的客戶在 DuckDB 中 JOIN，點選圖表或交叉分析篩選器會連動篩選；
+範例報表「銷售總覽」把本機銷售資料的訂單、產品和模擬 Tableau 的客戶在 DuckDB 中 JOIN，點選圖表或交叉分析篩選器會連動篩選；
 「Tableau MCP 範例：拆解與融合」示範用 `query-datasource` 把一個 Tableau 資料來源拆成多張表、和另一個資料來源（業績目標）JOIN 算達成率，以及讀取工作簿檢視。
 
 正式的資料來源（公司資料庫的 MCP Toolbox、Tableau Cloud / Server、其他 MCP server）由**系統管理員**在「設定 → 資料來源 → 新增資料來源」設定；一般員工只能使用，看不到連線網址與金鑰。
@@ -93,6 +96,10 @@ AI 只是輔助，所有融合都能手動完成：
 
 ### 接上你自己的資料
 
+- **資料庫直接連線（SQL Server / Oracle）**：在「設定 → 資料來源 → 新增資料來源」選「資料庫直接連線」，填主機、資料庫（Oracle 是服務名稱）、帳號密碼，按「測試連線」。
+  接著決定開放什麼：按「從資料庫讀取清單」勾選**資料表 / 檢視表**（整張取回），或寫**自訂查詢**（只能 `SELECT` / `WITH`，可以帶參數：SQL Server 寫 `@start_date`、Oracle 寫 `:start_date`，按「從 SQL 找出參數」自動加入）。
+  每個開放的資料表或查詢就是一個資料集，員工只看得到開放的部分；報表 SQL 在 DuckDB 上執行，不會直接打到公司資料庫。
+  SQL Server 帳號留空 = Windows 驗證（IIS 應用程式集區的身分）；自行簽發的憑證在「其他連線參數」加 `TrustServerCertificate=True`。Oracle 使用官方純 .NET 驅動，伺服器不用安裝 Oracle Client。
 - **Google MCP Toolbox**：用「Google MCP Toolbox（本機啟動）」範本指向你的 `tools.yaml`，或用 HTTP 範本連到 `http://127.0.0.1:5000/mcp`。
 - **資料模型**：在「治理」頁把不同來源的資料集用欄位連起來，並寫下指標定義（AI 會讀取）。
 
@@ -188,6 +195,7 @@ FusionBI.sln
 - **機密加密**：AI 金鑰、Tableau PAT、HTTP 標頭中標記為機密的值，以 ASP.NET Core Data Protection 加密後寫入 `data/settings.json`；API 只回傳遮罩值。正式環境建議把金鑰環改存 Azure Key Vault / 憑證（`DependencyInjection.cs`）。
 - **SQL 沙箱**：視覺效果 SQL 只允許單一 SELECT / WITH，並在關閉外部存取、鎖定設定的記憶體內 DuckDB 執行，碰不到檔案系統、網路或原始資料庫。
 - **最小權限**：真正存取資料庫的只有 tools.yaml 中預先定義的 tool（建議 Toolbox 用唯讀帳號）；Tableau 用 `INCLUDE_TOOLS` 只開放讀取 tool。
+- **資料庫直接連線**：密碼以 Data Protection 加密後存檔、API 只回傳遮罩（也可以寫 `${環境變數}`）；只執行管理員開放的資料表與自訂查詢，資料表一律 `SELECT`（名稱加引號），自訂查詢存檔與執行前都檢查是單一 `SELECT` / `WITH`（擋下 INSERT / UPDATE / DELETE / MERGE / DDL / EXEC / SELECT INTO / FOR UPDATE / OPENROWSET / DBMS_ 等）；參數一律用驅動的參數綁定，不拼接進 SQL；每次最多取回設定的列數並有逾時。這是第二道防線——**請用唯讀帳號連線**。列出資料表與預覽查詢只有管理員能用。
 - **資料量上限**：每次 tool 呼叫的列數上限、每個視覺效果的列數上限可在設定調整。
 - **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。Microsoft Entra ID 登入使用 OpenID Connect 授權碼 + PKCE，ID token 以 Microsoft 公開金鑰驗證簽章、issuer、audience、nonce 與有效期限（`src/FusionBI.Infrastructure/Auth/EntraIdClient.cs`）。
 - 一般員工可以呼叫管理員設定好的連線上的任何 tool；若某個 MCP server 含有會寫入資料的 tool，請在 MCP 端（例如 tools.yaml、Tableau `INCLUDE_TOOLS`）只開放唯讀 tool。
@@ -210,7 +218,7 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 
 後台資料預設存在資料夾中的**本機 SQLite**（`fusionbi.db`），也可以在「設定 → 資料庫」改成**遠端 SQL Server**（資料表放在自己的 schema，預設 `fusionbi.fb_documents`，不會和同一個資料庫裡其他系統的資料表打架）；舊版存成 JSON 檔的資料，第一次啟動會自動匯入（說明見 [docs/architecture.md](docs/architecture.md#改用-sqlite--sql-server)）。
 
-資料位置：本機開發用專案的 `data/`；正式環境（IIS）預設是**站台資料夾裡的 `App_Data`**（`appsettings.Production.json`，IIS 預設禁止從網址存取）。部署包不含 `App_Data`，覆蓋更新不會動到報表、設定與帳號；第一次啟動時資料夾若是空的，會自動放入範例資料。
+資料位置：本機開發用專案的 `data/`；正式環境（IIS）預設是**站台資料夾裡的 `App_Data`**（`appsettings.Production.json`，IIS 預設禁止從網址存取）。部署包不含 `App_Data`，覆蓋更新不會動到報表、設定與帳號；第一次啟動時資料夾若是空的，會自動放入範例資料；之後更新版本時，內建範例（`samples/` 底下的範例資料與範例報表）會自動換成新版，不需要手動複製檔案——資料庫裡的範例報表只有在沒被修改過時才會更新，改過的保留。
 
 ## API
 

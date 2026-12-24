@@ -8,7 +8,9 @@ public static class BuiltInSources
     public const string TableauMcp = "demo-tableau-mcp";
     public const string OpenData = "opendata-files";
     public const string Projects = "demo-projects";
-    public static readonly IReadOnlySet<string> Ids = new HashSet<string>([Toolbox, Tableau, TableauMcp, Projects, OpenData]);
+    public const string Operations = "demo-operations";
+    public const string Sales = "demo-sales";
+    public static readonly IReadOnlySet<string> Ids = new HashSet<string>([Sales, Toolbox, Tableau, TableauMcp, Projects, Operations, OpenData]);
 
     /// <summary>舊版預設、已移除的線上範例（id → 端點）。設定檔中若仍是原始設定，啟動時自動移除。</summary>
     public static readonly IReadOnlyDictionary<string, string> Retired = new Dictionary<string, string>
@@ -18,7 +20,7 @@ public static class BuiltInSources
     };
 }
 
-/// <summary>一個 MCP 資料來源連線（在設定頁管理）。</summary>
+/// <summary>一個資料來源連線（MCP、本機檔案或資料庫直接連線，在設定頁管理）。</summary>
 public sealed class DataSourceConnection
 {
     /// <summary>穩定的識別碼，報表 dataset.source 引用它。</summary>
@@ -44,6 +46,9 @@ public sealed class DataSourceConnection
     /// <summary>Mock：範例資料資料夾。</summary>
     public string? SampleDataPath { get; set; }
 
+    /// <summary>Database：資料庫直接連線（SQL Server / Oracle）的設定。</summary>
+    public DatabaseSourceSettings? Database { get; set; }
+
     public int TimeoutSeconds { get; set; } = 120;
 
     /// <summary>內建範例資料來源：不能修改或刪除（只能啟用 / 停用）。由 Id 決定，不存檔。</summary>
@@ -53,7 +58,8 @@ public sealed class DataSourceConnection
     public string Fingerprint() => string.Join("|",
         Kind, Transport, Endpoint, Command, string.Join(" ", Args), SampleDataPath,
         string.Join(";", Headers.Select(h => h.Name + "=" + h.Value)),
-        string.Join(";", Env.Select(e => e.Name + "=" + e.Value)));
+        string.Join(";", Env.Select(e => e.Name + "=" + e.Value)),
+        Database is null ? "" : System.Text.Json.JsonSerializer.Serialize(Database));
 }
 
 public enum DataSourceKind
@@ -68,6 +74,8 @@ public enum DataSourceKind
     Mock,
     /// <summary>使用者上傳的 CSV / Excel（不是設定頁的連線，只出現在目錄中）。</summary>
     Upload,
+    /// <summary>資料庫直接連線（SQL Server / Oracle）：管理員開放的資料表與自訂查詢，每個是一個資料集。</summary>
+    Database,
 }
 
 public enum McpTransportKind

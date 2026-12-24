@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
+import DatabaseSourceForm from './DatabaseSourceForm.vue'
 import { api, errorMessage } from '@/api/client'
-import type { ConnectionTestResult, DataSourceConnection, DataSourceKind, McpTransportKind, SecretPair } from '@/api/types'
+import type { ConnectionTestResult, DataSourceConnection, DataSourceKind, DatabaseSourceSettings, McpTransportKind, SecretPair } from '@/api/types'
 
 const props = defineProps<{ source?: DataSourceConnection }>()
 const emit = defineEmits<{ close: []; saved: [s: DataSourceConnection] }>()
@@ -16,7 +17,18 @@ interface Preset {
   make: () => Partial<DataSourceConnection>
 }
 
+/** 資料庫直接連線的預設值 */
+const blankDatabase = (): DatabaseSourceSettings => ({
+  engine: 'sqlServer', host: '', port: null, database: '', user: '', password: '', options: '',
+  maxRows: 100000, tables: [], queries: [],
+})
+
 const presets: Preset[] = [
+  {
+    key: 'database', title: '資料庫直接連線（SQL Server / Oracle）', icon: 'database',
+    desc: '直接連公司的 SQL Server 或 Oracle。由管理員勾選開放的資料表、或寫好查詢（只能 SELECT），員工只看得到開放的部分。',
+    make: () => ({ name: '公司資料庫', kind: 'database', timeoutSeconds: 120, database: blankDatabase() }),
+  },
   {
     key: 'toolbox', title: 'Google MCP Toolbox', icon: 'google',
     desc: 'MCP Toolbox for Databases（tools.yaml），HTTP 連線。每個 tool 是一個資料集。',
@@ -85,9 +97,13 @@ const kinds: { value: DataSourceKind; label: string }[] = [
   { value: 'tableau', label: 'Tableau MCP' },
   { value: 'genericMcp', label: '其他 MCP Server' },
   { value: 'mock', label: '本機檔案（CSV / JSON）' },
+  { value: 'database', label: '資料庫直接連線（SQL Server / Oracle）' },
 ]
 
 const isMock = computed(() => form.value.kind === 'mock')
+const isDb = computed(() => form.value.kind === 'database')
+// 改成資料庫類型時補上預設的連線設定
+watch(() => form.value.kind, k => { if (k === 'database' && !form.value.database) form.value.database = blankDatabase() }, { immediate: true })
 
 function usePreset(p: Preset) {
   form.value = { ...blank(), ...p.make() } as DataSourceConnection
@@ -135,7 +151,7 @@ function setTransport(t: McpTransportKind) {
 </script>
 
 <template>
-  <Modal :title="source ? '編輯資料來源' : '新增資料來源'" width="720px" @close="emit('close')">
+  <Modal :title="source ? '編輯資料來源' : '新增資料來源'" :width="isDb && step === 'form' ? '900px' : '720px'" @close="emit('close')">
     <div v-if="step === 'preset'" class="presets">
       <button v-for="p in presets" :key="p.key" class="preset" @click="usePreset(p)">
         <Icon :name="p.icon" :size="26" />
@@ -153,6 +169,11 @@ function setTransport(t: McpTransportKind) {
 
       <template v-if="isMock">
         <label class="field"><span>範例資料夾（相對於 data/）</span><input v-model="form.sampleDataPath" placeholder="samples/tableau" /></label>
+      </template>
+
+      <template v-else-if="isDb && form.database">
+        <DatabaseSourceForm :source="form" :current="current" />
+        <label class="field"><span>識別碼（報表引用，留空自動產生）</span><input v-model="form.id" :disabled="!!source" placeholder="自動" /></label>
       </template>
 
       <template v-else>
@@ -209,7 +230,7 @@ function setTransport(t: McpTransportKind) {
 
       <div v-if="test" class="test" :class="test.ok ? 'ok' : 'bad'">
         <template v-if="test.ok">
-          <Icon name="check" /> 連線成功（{{ test.elapsedMs }} ms），共 {{ test.toolCount }} 個 tools：
+          <Icon name="check" /> 連線成功（{{ test.elapsedMs }} ms），{{ isDb ? `目前開放 ${test.toolCount} 個資料表 / 查詢` : `共 ${test.toolCount} 個 tools` }}：
           <div class="tools"><code v-for="t in test.tools.slice(0, 40)" :key="t">{{ t }}</code></div>
         </template>
         <template v-else><Icon name="warning" /> 連線失敗：{{ test.error }}</template>

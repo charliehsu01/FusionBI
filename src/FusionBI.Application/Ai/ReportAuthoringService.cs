@@ -145,6 +145,7 @@ public sealed partial class ReportAuthoringService(
             {
                 spec = Normalize(FusionJson.Deserialize<ReportSpec>(call.Arguments) ?? throw new JsonException("空的規格"), request.BaseSpec);
                 var layoutProblems = Arrange(spec, request.BaseSpec, layout, targetPage);
+                spec.Brief?.ClipPrompt();
                 var (checkProblems, run) = await CheckAsync(spec, sources, ct);
                 problems = [.. layoutProblems, .. checkProblems];
                 lastRun = run;
@@ -210,6 +211,7 @@ public sealed partial class ReportAuthoringService(
 {string.Join("\n", layout.Slots.Select((s, i) => $"{i + 1}. type = {s.Type.ToString().ToLowerInvariant()}，width {s.Width}、height {s.Height}：{s.Purpose}"))}
 type = text 的位置填 text、subtitle 與 textStyle（標題列：size 20、bold、background "soft"；分段標題：size 15、bold、background "card"），不需要 SQL。
 可互換的類型（bar / hbar / stacked / barlist、line / area、pie / donut、kpi / gauge）只在資料不適合原本的類型時才換。
+{(layout.Notes is null ? "" : "\n" + layout.Notes)}
 """;
 
     private static string BriefNote(ReportBrief? brief) =>
@@ -264,7 +266,14 @@ type = text 的位置填 text、subtitle 與 textStyle（標題列：size 20、b
             if (made.Widgets.Count == 0)
                 problems.Add($"頁面「{made.Name}」（id = {made.Id}）沒有任何視覺效果。這次要製作的就是這一頁：請把視覺效果放在 id = {made.Id} 的頁面的 widgets 裡，其他頁面不要動。");
         }
-        if (layout is not null && spec.Theme is null && baseSpec?.Theme is null) spec.Theme = layout.Theme;
+        if (layout is not null && spec.Theme is null && baseSpec?.Theme is null) spec.Theme = FusionJson.Clone(layout.Theme);
+        // 版面指定了外觀（例如營運監控看板是傳統直角風格）：整份報表照版面的外觀，配色仍可沿用 AI 的設定
+        if (layout?.Theme?.Look is { } look && targetPage is null)
+        {
+            spec.Theme ??= new ReportTheme();
+            spec.Theme.Look = look;
+            spec.Theme.Radius = layout.Theme.Radius;
+        }
         spec.Brief ??= baseSpec?.Brief;
 
         foreach (var page in ChangedPages(spec, baseSpec))
@@ -323,6 +332,7 @@ type = text 的位置填 text、subtitle 與 textStyle（標題列：size 20、b
         errors.AddRange(run.Visuals.Where(v => v.Error is not null).Select(v => $"視覺效果「{v.Id}」執行錯誤：{v.Error}"));
         errors.AddRange(run.Datasets.Where(d => d.Error is null && d.RowCount == 0).Select(d => $"dataset「{d.Name}」沒有任何資料，請確認參數與篩選。"));
         errors.AddRange(HtmlTemplateProblems(spec, run.Visuals));
+        errors.AddRange(TableStyleProblems(spec, run.Visuals));
         return (errors, run);
     }
 
@@ -369,6 +379,24 @@ id、datasets、parameters 與頁面不變，只改善呈現；SQL 只在需要�
     }
 
     /// <summary>HTML 區塊：用試跑的資料實際套一次範本，找出不存在的欄位、script 等問題（AI 改壞範本時會被退回修正）。</summary>
+    /// <summary>表格樣式提到的欄位要真的在查詢結果裡（AI 常把欄位別名寫錯）。</summary>
+    internal static IEnumerable<string> TableStyleProblems(ReportSpec spec, IReadOnlyList<VisualResult> visuals)
+    {
+        var byId = visuals.GroupBy(v => v.Id).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        foreach (var w in spec.AllWidgets.Where(w => w.Type == WidgetType.Table && w.TableStyle is not null))
+        {
+            if (!byId.TryGetValue(w.Id, out var v) || v.Error is not null) continue;
+            var names = v.Columns.Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
+            var refs = (w.TableStyle!.Merge ?? []).Concat((w.TableStyle.Columns ?? []).SelectMany(c => new[] { c.Name, c.Target }))
+                .Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal)
+                .Where(n => !names.Contains(n!)).ToList();
+            if (refs.Count > 0)
+                yield return $"表格「{w.Id}」的 tableStyle 用到查詢結果沒有的欄位：{string.Join("、", refs)}（查詢結果的欄位：{string.Join("、", names)}）。";
+            if (w.TableStyle.Transpose == true && w.TableStyle.Merge is { Count: > 0 })
+                yield return $"表格「{w.Id}」轉置（transpose）時不能同時合併分組欄（merge）。";
+        }
+    }
+
     internal static IEnumerable<string> HtmlTemplateProblems(ReportSpec spec, IReadOnlyList<VisualResult> visuals)
     {
         var byId = visuals.GroupBy(v => v.Id).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);

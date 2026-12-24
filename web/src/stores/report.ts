@@ -114,6 +114,8 @@ export const useReportStore = defineStore('report', () => {
   const selectedId = ref<string>()
   /** 開啟「加入資料集」精靈 */
   const showAddData = ref(false)
+  /** 「新增頁面」視窗：請 Copilot 協助、複製現有頁面、空白頁 */
+  const showNewPage = ref(false)
   /** 開啟「加入資料集」時預先勾選的資料集（例如從資料窗格加入需要參數的資料集） */
   const addDataPreselect = ref<CatalogDataset>()
   /** Agent 決定要建立報表但還沒選資料：選完資料集後自動交給 Copilot 建立 */
@@ -400,6 +402,36 @@ export const useReportStore = defineStore('report', () => {
     pageId.value = id
   }
 
+  /**
+   * 複製一頁來改：視覺效果都換成新的識別碼，放在原本那一頁後面並切換過去。
+   * 視覺效果之間沒有用識別碼互相引用，所以整頁複製不會影響原本那一頁。
+   */
+  function duplicatePage(sourceId: string, name?: string) {
+    if (!spec.value) return
+    const i = spec.value.pages.findIndex(p => p.id === sourceId)
+    if (i < 0) return
+    const src = spec.value.pages[i]!
+    let id = `${src.id}_copy`
+    for (let n = 2; spec.value.pages.some(p => p.id === id); n++) id = `${src.id}_copy${n}`
+    // 新的視覺效果識別碼：要同時避開整份報表和這一頁已經配好的（newId 只看已經在報表裡的）
+    const used = new Set(spec.value.pages.flatMap(p => p.widgets.map(w => w.id)))
+    const nextId = () => { let n = 1; while (used.has(`v${n}`)) n++; used.add(`v${n}`); return `v${n}` }
+    // 名稱：「原名（副本）」，已經有了就「原名（副本 2）」…；複製副本時不會疊成「（副本）（副本）」
+    const names = new Set(spec.value.pages.map(p => p.name))
+    const base = src.name.replace(/（副本(?: \d+)?）$/, '')
+    let autoName = `${base}（副本）`
+    for (let n = 2; names.has(autoName); n++) autoName = `${base}（副本 ${n}）`
+    const page: ReportPage = {
+      ...clone(src),
+      id,
+      name: name?.trim() || autoName,
+      widgets: src.widgets.map(w => ({ ...clone(w), id: nextId() })),
+    }
+    spec.value.pages.splice(i + 1, 0, page)
+    pageId.value = id
+    selectedId.value = undefined
+  }
+
   /** 新增頁面並詢問這一頁要呈現什麼（可以選擇先建立空白頁） */
   function newPage() {
     if (!spec.value) return
@@ -575,7 +607,7 @@ export const useReportStore = defineStore('report', () => {
 
   return {
     copilotFocus, copilotFocusSeq, askCopilot, buildFocus,
-    showAddData, addDataPreselect, pendingPrompt, briefFlow, pendingGenerate, revealSeq, newPage, startBrief, tidyPage, spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
+    showAddData, showNewPage, duplicatePage, fillAxes, addDataPreselect, pendingPrompt, briefFlow, pendingGenerate, revealSeq, newPage, startBrief, tidyPage, spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
     params, slicers, crossFilter, runtimeFilters, result, results, running, runError,
     columnsOf, columnsReset, tableNames, datasetFields, fieldsLoading, loadDatasetFields, distinctValues, open, load, run, toggleCrossFilter, setSlicer, clearFilters,
     addWidget, changeType, removeWidget, duplicateWidget, moveWidget, addPage, removePage, pin, save, close,

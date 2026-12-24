@@ -225,6 +225,9 @@ public sealed class WidgetSpec
 
     /// <summary>KPI 卡片的樣式：圖示、比較說明、趨勢小圖。</summary>
     public KpiStyle? KpiStyle { get; set; }
+
+    /// <summary>表格的樣式：合併分組欄、轉置、欄位內長條、正負長條、目標燈號、欄標題分組。</summary>
+    public TableStyle? TableStyle { get; set; }
 }
 
 /// <summary>
@@ -249,6 +252,65 @@ public sealed class KpiStyle
 
     /// <summary>趨勢小圖：line（預設）、bar、none。</summary>
     public string? Sparkline { get; set; }
+}
+
+/// <summary>
+/// 表格樣式（企業看板常見的寫法）。全部選填；沒填就是一般表格。
+/// </summary>
+public sealed class TableStyle
+{
+    public const int MaxColumns = 40;
+
+    /// <summary>要合併的分組欄（由左到右，例如 ["事業群"]）：連續相同的值只顯示一次、跨列合併，並以分組交錯底色。</summary>
+    public List<string>? Merge { get; set; }
+
+    /// <summary>
+    /// 轉置：第一欄的值變成欄標題、其餘每個欄位變成一列。
+    /// 適合「指標 × 類別」的小矩陣，例如列是 庫存 / 目標燈號 / 週轉天數，欄是各產品類別。
+    /// </summary>
+    public bool? Transpose { get; set; }
+
+    /// <summary>總計列：true 顯示、false 不顯示；省略 = 沒有設定樣式時自動判斷，有設定樣式時不顯示。</summary>
+    public bool? Totals { get; set; }
+
+    /// <summary>個別欄位的顯示方式（依欄位名稱對應 SQL 回傳的欄位）。</summary>
+    public List<TableColumnStyle>? Columns { get; set; }
+}
+
+/// <summary>表格中一個欄位的顯示方式。</summary>
+public sealed class TableColumnStyle
+{
+    /// <summary>text = 一般文字（預設）；bar = 數字加欄位內長條；diverging = 正負長條（減少往左、增加往右）；status = 燈號圓點。</summary>
+    public static readonly IReadOnlyList<string> Displays = ["text", "bar", "diverging", "status"];
+
+    /// <summary>SQL 回傳的欄位名稱。</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>顯示方式（見 Displays）。</summary>
+    public string? Display { get; set; }
+
+    /// <summary>
+    /// status：要比較的目標欄位。數值超過目標 = 紅、未超過 = 綠、目標或數值空白 = 灰。
+    /// 省略時看這個欄位自己的值：正數 = 紅、0 或負數 = 綠；也接受 good / bad / warn / none 等文字。
+    /// </summary>
+    public string? Target { get; set; }
+
+    /// <summary>true = 數字越大越好：status 改成超過目標為綠；diverging 改成增加為藍（好）、減少為紅。</summary>
+    public bool? Invert { get; set; }
+
+    /// <summary>欄標題上方的分組標題（相鄰且相同的會合併），例如兩個期間的欄位都寫「庫存」。</summary>
+    public string? Group { get; set; }
+
+    /// <summary>顯示的欄標題（省略 = 欄位名稱）。</summary>
+    public string? Label { get; set; }
+
+    /// <summary>true = 不顯示（例如只拿來當 status 目標的欄位）。</summary>
+    public bool? Hidden { get; set; }
+
+    /// <summary>
+    /// 圖例文字。status：[超過目標, 未超過, 無資料]；diverging：[減少, 增加]。省略用預設的中文說明。
+    /// </summary>
+    public List<string>? Legend { get; set; }
 }
 
 /// <summary>交叉分析篩選器的顯示設定。全部選填。</summary>
@@ -319,7 +381,11 @@ public readonly record struct FieldRef(string Dataset, string Column)
 /// <summary>建立報表時的需求說明。</summary>
 public sealed class ReportBrief
 {
+    /// <summary>使用者填的欄位（對象、目的、說明）上限（字元數）。</summary>
     public const int MaxLength = 2000;
+
+    /// <summary>AI 整理出的製作指示上限（字元數）：附參考圖片、欄位多時會比較長。</summary>
+    public const int PromptMaxLength = 20000;
 
     /// <summary>報告對象（例如：業務主管、全體同仁）。</summary>
     public string? Audience { get; set; }
@@ -335,6 +401,14 @@ public sealed class ReportBrief
 
     /// <summary>經過 AI 優化後、實際用來產生報表的需求。</summary>
     public string? Prompt { get; set; }
+
+    /// <summary>
+    /// 製作指示只是留存紀錄：超過上限時截短，不讓它擋住產生或儲存報表。
+    /// </summary>
+    public void ClipPrompt()
+    {
+        if (Prompt is { Length: > PromptMaxLength }) Prompt = Prompt[..PromptMaxLength];
+    }
 }
 
 /// <summary>

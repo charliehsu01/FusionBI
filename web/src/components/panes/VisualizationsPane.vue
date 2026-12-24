@@ -8,6 +8,7 @@ import TextBlockEditor from './TextBlockEditor.vue'
 import ComponentBuilder from './ComponentBuilder.vue'
 import ComponentRoles from './ComponentRoles.vue'
 import ComponentOptions from './ComponentOptions.vue'
+import TableStyleEditor from './TableStyleEditor.vue'
 import { isComponent, useComponents } from '@/utils/components'
 import { useReportStore } from '@/stores/report'
 import type { KpiIcon, WidgetSpec, WidgetType } from '@/api/types'
@@ -202,6 +203,7 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
             <label class="check"><input type="checkbox" :checked="!!w.kpiStyle?.invert" @change="setKpi('invert', ($event.target as HTMLInputElement).checked || undefined)" /> 數字越小越好（下降顯示綠色）</label>
             <p class="muted small">漲跌與趨勢小圖：在「建置」填 x（時間欄位），SQL 依時間排序回傳多列，最後一列是目前的值。也可以讓 y 有兩個欄位，第二個當比較基準。</p>
           </div>
+          <TableStyleEditor v-if="w.type === 'table'" :widget="w" :columns="columns" />
           <p v-if="comp" class="muted small comp-desc">{{ comp.description }}</p>
           <ComponentOptions v-if="comp" :widget="w" :def="comp" />
           <div v-if="w.type === 'slicer'" class="slicer-opts">

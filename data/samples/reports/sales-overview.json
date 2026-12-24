@@ -1,0 +1,213 @@
+{
+  "version": 2,
+  "id": "sales-overview",
+  "title": "銷售總覽",
+  "description": "本機範例「銷售資料」的訂單、產品 × 模擬 Tableau CRM 客戶，兩個來源在 DuckDB 中融合（全部是本機資料，不需網路）。",
+  "parameters": [
+    {
+      "name": "start_date",
+      "type": "date",
+      "label": "開始日期",
+      "default": "2026-01-01"
+    },
+    {
+      "name": "end_date",
+      "type": "date",
+      "label": "結束日期",
+      "default": "2026-12-31"
+    }
+  ],
+  "datasets": [
+    {
+      "name": "orders",
+      "source": "demo-sales",
+      "tool": "orders",
+      "args": {
+        "start_date": "{{start_date}}",
+        "end_date": "{{end_date}}"
+      }
+    },
+    {
+      "name": "products",
+      "source": "demo-sales",
+      "tool": "products",
+      "args": {}
+    },
+    {
+      "name": "customers",
+      "source": "demo-tableau",
+      "tool": "tableau_crm_customers",
+      "args": {}
+    }
+  ],
+  "filters": [],
+  "pages": [
+    {
+      "id": "overview",
+      "name": "總覽",
+      "widgets": [
+        {
+          "id": "kpi_revenue",
+          "type": "kpi",
+          "title": "營收",
+          "format": "currency",
+          "width": 3,
+          "height": 2,
+          "sql": "SELECT SUM(amount) AS revenue FROM orders",
+          "y": [
+            "revenue"
+          ]
+        },
+        {
+          "id": "kpi_margin",
+          "type": "kpi",
+          "title": "毛利率",
+          "format": "percent",
+          "width": 3,
+          "height": 2,
+          "sql": "SELECT SUM(o.amount - o.quantity * p.unit_cost) / NULLIF(SUM(o.amount), 0) AS margin_rate FROM orders o JOIN products p USING (product_id)",
+          "y": [
+            "margin_rate"
+          ]
+        },
+        {
+          "id": "kpi_orders",
+          "type": "kpi",
+          "title": "訂單數",
+          "format": "number",
+          "width": 3,
+          "height": 2,
+          "sql": "SELECT COUNT(DISTINCT order_id) AS orders FROM orders",
+          "y": [
+            "orders"
+          ]
+        },
+        {
+          "id": "slicer_region",
+          "type": "slicer",
+          "title": "區域",
+          "width": 3,
+          "height": 2,
+          "field": "customers.region"
+        },
+        {
+          "id": "monthly_by_region",
+          "type": "line",
+          "title": "各區每月營收",
+          "format": "currency",
+          "width": 8,
+          "height": 4,
+          "sql": "SELECT strftime(date_trunc('month', o.order_date), '%Y-%m') AS month, c.region, SUM(o.amount) AS revenue FROM orders o JOIN customers c USING (customer_id) GROUP BY ALL ORDER BY month, c.region",
+          "x": "month",
+          "y": [
+            "revenue"
+          ],
+          "series": "region"
+        },
+        {
+          "id": "category_share",
+          "type": "donut",
+          "title": "產品類別營收占比",
+          "format": "currency",
+          "width": 4,
+          "height": 4,
+          "sql": "SELECT p.category, SUM(o.amount) AS revenue FROM orders o JOIN products p USING (product_id) GROUP BY ALL ORDER BY revenue DESC",
+          "x": "category",
+          "y": [
+            "revenue"
+          ],
+          "field": "products.category"
+        },
+        {
+          "id": "segment_channel",
+          "type": "stacked",
+          "title": "客群 × 通路 毛利",
+          "format": "currency",
+          "width": 6,
+          "height": 4,
+          "sql": "SELECT c.segment, o.channel, SUM(o.amount - o.quantity * p.unit_cost) AS gross_profit FROM orders o JOIN customers c USING (customer_id) JOIN products p USING (product_id) GROUP BY ALL ORDER BY c.segment, o.channel",
+          "x": "segment",
+          "y": [
+            "gross_profit"
+          ],
+          "series": "channel",
+          "field": "customers.segment"
+        },
+        {
+          "id": "top_customers",
+          "type": "hbar",
+          "title": "營收前 10 大客戶",
+          "format": "currency",
+          "width": 6,
+          "height": 4,
+          "sql": "SELECT c.customer_name, SUM(o.amount) AS revenue FROM orders o JOIN customers c USING (customer_id) GROUP BY ALL ORDER BY revenue DESC LIMIT 10",
+          "x": "customer_name",
+          "y": [
+            "revenue"
+          ],
+          "field": "customers.customer_name"
+        }
+      ]
+    },
+    {
+      "id": "customers",
+      "name": "客戶明細",
+      "widgets": [
+        {
+          "id": "slicer_segment",
+          "type": "slicer",
+          "title": "客群",
+          "width": 3,
+          "height": 2,
+          "field": "customers.segment"
+        },
+        {
+          "id": "kpi_customers",
+          "type": "kpi",
+          "title": "下單客戶數",
+          "format": "number",
+          "width": 3,
+          "height": 2,
+          "sql": "SELECT COUNT(DISTINCT customer_id) AS customers FROM orders",
+          "y": [
+            "customers"
+          ]
+        },
+        {
+          "id": "kpi_aov",
+          "type": "kpi",
+          "title": "客單價",
+          "format": "currency",
+          "width": 3,
+          "height": 2,
+          "sql": "SELECT SUM(amount) / NULLIF(COUNT(DISTINCT order_id), 0) AS aov FROM orders",
+          "y": [
+            "aov"
+          ]
+        },
+        {
+          "id": "channel_share",
+          "type": "pie",
+          "title": "通路占比",
+          "format": "currency",
+          "width": 3,
+          "height": 2,
+          "sql": "SELECT channel, SUM(amount) AS revenue FROM orders GROUP BY ALL ORDER BY revenue DESC",
+          "x": "channel",
+          "y": [
+            "revenue"
+          ],
+          "field": "orders.channel"
+        },
+        {
+          "id": "detail",
+          "type": "table",
+          "title": "客戶明細",
+          "width": 12,
+          "height": 6,
+          "sql": "SELECT c.customer_name AS 客戶, c.region AS 區域, c.segment AS 客群, COUNT(DISTINCT o.order_id) AS 訂單數, SUM(o.amount) AS 營收, ROUND(SUM(o.amount - o.quantity * p.unit_cost) / NULLIF(SUM(o.amount), 0), 3) AS 毛利率, MAX(o.order_date) AS 最近下單 FROM orders o JOIN customers c USING (customer_id) JOIN products p USING (product_id) WHERE o.order_date BETWEEN $start_date AND $end_date GROUP BY ALL ORDER BY 營收 DESC"
+        }
+      ]
+    }
+  ]
+}

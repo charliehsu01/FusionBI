@@ -85,6 +85,22 @@ public sealed record DataShapeNode(string Path, string Name, string Kind, int? C
 /// <param name="Raw">原始回傳（截斷），解析不出結構時讓使用者看實際收到什麼。</param>
 public sealed record DataShape(DataShapeNode Root, string? AutoPath, string? Raw = null);
 
+/// <summary>資料庫裡的一個資料表或檢視表（給管理員勾選要開放哪些）。</summary>
+public sealed record DatabaseObject(string Schema, string Name, string Type);
+
+/// <summary>管理員預覽資料表或自訂查詢的結果。</summary>
+public sealed record DatabasePreview(IReadOnlyList<ColumnInfo> Columns, IReadOnlyList<JsonObject> Rows, bool Truncated, long ElapsedMs);
+
+/// <summary>資料庫直接連線的管理功能：列出資料表、預覽查詢（只給系統管理員）。</summary>
+public interface IDatabaseBrowser
+{
+    Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(DataSourceConnection connection, CancellationToken ct);
+
+    /// <param name="table">預覽開放的資料表（schema.名稱）；和 query 二選一。</param>
+    /// <param name="query">預覽還沒存檔的自訂查詢。</param>
+    Task<DatabasePreview> PreviewAsync(DataSourceConnection connection, string? table, DatabaseQuery? query, JsonObject args, int maxRows, CancellationToken ct);
+}
+
 public interface IConnectorRegistry
 {
     IDataSourceConnector Get(DataSourceKind kind);

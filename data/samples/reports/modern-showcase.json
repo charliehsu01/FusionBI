@@ -2,7 +2,7 @@
   "version": 2,
   "id": "modern-showcase",
   "title": "精緻風格範例：銷售營運總覽",
-  "description": "示範精緻風格：KPI 卡片的漲跌與趨勢小圖、漸層面積圖、甜甜圈合計、排行條、儀表與柔和標題列（資料來自內建的 Google MCP Toolbox 範例）。",
+  "description": "示範精緻風格：KPI 卡片的漲跌與趨勢小圖、漸層面積圖、甜甜圈合計、排行條、儀表與柔和標題列（資料來自內建的本機範例「銷售資料」）。",
   "parameters": [
     {
       "name": "start_date",
@@ -20,8 +20,8 @@
   "datasets": [
     {
       "name": "orders",
-      "source": "demo-toolbox",
-      "tool": "get_orders",
+      "source": "demo-sales",
+      "tool": "orders",
       "args": {
         "start_date": "{{start_date}}",
         "end_date": "{{end_date}}"
@@ -29,8 +29,8 @@
     },
     {
       "name": "products",
-      "source": "demo-toolbox",
-      "tool": "list_products",
+      "source": "demo-sales",
+      "tool": "products",
       "args": {}
     }
   ],
@@ -50,7 +50,7 @@
           "width": 12,
           "height": 1,
           "text": "2026 銷售營運總覽",
-          "subtitle": "Google MCP Toolbox 訂單與產品資料 · 每月更新",
+          "subtitle": "本機範例：訂單與產品資料 · 每月更新",
           "textStyle": {
             "size": 20,
             "bold": true,

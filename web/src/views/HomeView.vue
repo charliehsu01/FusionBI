@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
+import Modal from '@/components/common/Modal.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
-import { api } from '@/api/client'
+import { api, errorMessage } from '@/api/client'
 import { kindIcon, kindLabel } from '@/utils/catalog'
 import { timeAgo } from '@/utils/format'
 
@@ -13,6 +14,30 @@ const router = useRouter()
 const auth = useAuthStore()
 
 onMounted(() => { if (!auth.user?.mustChangePassword) { void app.loadReports(); void app.loadStatus() } })
+
+// ── 複製報表：伺服器挑不重複的識別碼，複製後直接打開副本 ──
+const copyFrom = ref<{ id: string; title: string }>()
+const copyTitle = ref('')
+const copying = ref(false)
+function openCopy(id: string, title: string) {
+  copyFrom.value = { id, title }
+  copyTitle.value = title.endsWith('（副本）') ? title : title + '（副本）'
+}
+async function confirmCopy() {
+  if (!copyFrom.value || !copyTitle.value.trim() || copying.value) return
+  copying.value = true
+  try {
+    const copy = await api.duplicateReport(copyFrom.value.id, { title: copyTitle.value.trim() })
+    copyFrom.value = undefined
+    await app.loadReports()
+    app.notify('success', `已建立副本「${copy.title}」`)
+    await router.push({ name: 'report', params: { id: copy.id } })
+  } catch (e) {
+    app.notify('error', '複製失敗：' + errorMessage(e), 8000)
+  } finally {
+    copying.value = false
+  }
+}
 
 async function remove(id: string, title: string) {
   if (!confirm(`確定刪除報表「${title}」？此動作無法復原。`)) return
@@ -62,6 +87,7 @@ async function remove(id: string, title: string) {
               <td class="muted">{{ timeAgo(r.updatedAt) }}</td>
               <td class="acts">
                 <button class="btn-icon sm" title="常駐顯示（即時）" @click.stop="router.push({ name: 'view', params: { id: r.id } })"><Icon name="focus" :size="14" /></button>
+                <button class="btn-icon sm" title="複製報表" @click.stop="openCopy(r.id, r.title)"><Icon name="copy" :size="14" /></button>
                 <button class="btn-icon sm" title="刪除" @click.stop="remove(r.id, r.title)"><Icon name="trash" :size="14" /></button>
               </td>
             </tr>
@@ -91,6 +117,15 @@ async function remove(id: string, title: string) {
         </div>
       </section>
     </div>
+
+    <Modal v-if="copyFrom" title="複製報表" width="440px" @close="copyFrom = undefined">
+      <label class="field"><span>副本名稱</span><input v-model="copyTitle" maxlength="200" @keydown.enter="confirmCopy" /></label>
+      <p class="muted small">會複製「{{ copyFrom.title }}」上次儲存的版本（所有頁面、資料集、主題與設定），另外存成一份新報表；原本的報表不變。</p>
+      <template #footer>
+        <button class="btn" @click="copyFrom = undefined">取消</button>
+        <button class="btn primary" :disabled="!copyTitle.trim() || copying" @click="confirmCopy">{{ copying ? '複製中…' : '建立副本並開啟' }}</button>
+      </template>
+    </Modal>
   </div>
 </template>
 

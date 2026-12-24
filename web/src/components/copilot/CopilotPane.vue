@@ -199,7 +199,8 @@ async function generateFromBrief(g: NonNullable<typeof report.pendingGenerate>) 
         const page = report.spec.pages.find(p => p.id === g.targetPageId)
         if (page && r.title) page.name = r.title
       } else {
-        report.spec.brief = { ...g.brief, prompt: r.prompt }
+        // 製作指示只是留存紀錄，超過上限就截短（和後端 ReportBrief.PromptMaxLength 一致）
+        report.spec.brief = { ...g.brief, prompt: r.prompt.slice(0, 20000) }
         if (r.title) report.spec.title = r.title
       }
     }
@@ -266,6 +267,13 @@ watch(() => [report.pane, sessionKey.value], async () => {
 })
 watch(() => [hasData.value, report.showAddData], flushPending)
 watch(() => [report.pendingGenerate, hasData.value, configured.value], flushGenerate)
+
+/** 清除這份報表的對話紀錄：之後的提問不會再帶入先前的對話（報表本身不變） */
+function clearChat() {
+  if (busy.value || !messages.value.length) return
+  if (!confirm('清除這份報表的 Copilot 對話紀錄？\n\n報表本身不會改變；之後的提問不會再參考先前的對話。')) return
+  copilot.clear(sessionKey.value)
+}
 
 async function send(text = input.value) {
   const q = text.trim() || (images.value.length && mode.value === 'agent' ? '照這張圖的版面與配色設計報表' : '')
@@ -383,7 +391,10 @@ function pin(m: Message) {
   <div class="pane copilot">
     <div class="pane-head">
       <h2><Icon name="sparkle" /> Copilot</h2>
-      <button class="btn-icon" title="關閉" @click="report.pane = null"><Icon name="right" /></button>
+      <div class="head-actions">
+        <button class="btn-icon" title="清除對話紀錄（重新開始）" :disabled="busy || !messages.length" @click="clearChat"><Icon name="trash" /></button>
+        <button class="btn-icon" title="關閉" @click="report.pane = null"><Icon name="right" /></button>
+      </div>
     </div>
 
     <div ref="list" class="messages">
@@ -512,6 +523,8 @@ function pin(m: Message) {
 <style scoped>
 .copilot { display: flex; flex-direction: column; }
 .pane-head h2 { display: flex; align-items: center; gap: 6px; }
+.head-actions { display: flex; align-items: center; gap: 2px; }
+.head-actions .btn-icon:disabled { opacity: .35; cursor: default; }
 .messages { flex: 1; overflow-y: auto; padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .notice { background: #FFF4CE; border: 1px solid #F2C811; padding: 8px 10px; font-size: 12px; line-height: 1.6; }
 .welcome { text-align: center; padding: 12px 4px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }

@@ -37,6 +37,40 @@ public class SpecValidatorTests
     }
 
     [Fact]
+    public async Task Report_copies_get_a_new_unused_id_and_title()
+    {
+        var used = new HashSet<string> { "sales", "sales-copy", "sales-copy-2" };
+        Task<bool> Exists(string id) => Task.FromResult(used.Contains(id));
+        Assert.Equal("sales-copy-3", await ReportCopies.NewIdAsync("sales", Exists));
+        Assert.Equal("sales-copy-3", await ReportCopies.NewIdAsync("sales-copy-2", Exists)); // 複製副本：接著編號
+        Assert.Equal("report-copy", await ReportCopies.NewIdAsync("---", Exists));
+        var longId = new string('a', 64);
+        var id = await ReportCopies.NewIdAsync(longId, Exists);
+        Assert.True(id.Length <= 64);
+        Assert.True(SpecValidator.Slug().IsMatch(id));
+        Assert.Equal("銷售總覽（副本）", ReportCopies.DefaultTitle("銷售總覽"));
+        Assert.Equal("銷售總覽（副本）", ReportCopies.DefaultTitle("銷售總覽（副本）"));
+    }
+
+    [Fact]
+    public void Long_refined_prompt_does_not_block_the_report()
+    {
+        // AI 整理的製作指示可以比使用者填的欄位長很多；超過上限時截短而不是擋下
+        var spec = Valid();
+        spec.Brief = new ReportBrief { Purpose = "看業績", Prompt = new string('指', 5000) };
+        Assert.Empty(SpecValidator.Validate(spec, new HashSet<string> { "wh" }));
+
+        spec.Brief.Prompt = new string('指', ReportBrief.PromptMaxLength + 10);
+        Assert.Contains(SpecValidator.Validate(spec, new HashSet<string> { "wh" }), e => e.Contains("製作指示太長"));
+        spec.Brief.ClipPrompt();
+        Assert.Equal(ReportBrief.PromptMaxLength, spec.Brief.Prompt.Length);
+        Assert.Empty(SpecValidator.Validate(spec, new HashSet<string> { "wh" }));
+
+        spec.Brief.Description = new string('說', ReportBrief.MaxLength + 1);
+        Assert.Contains(SpecValidator.Validate(spec, new HashSet<string> { "wh" }), e => e.Contains("對象、目的或說明太長"));
+    }
+
+    [Fact]
     public void Uploaded_datasets_are_always_a_known_source()
     {
         // 上傳的 CSV / Excel 用內建的 uploads 來源，不在設定頁的連線清單裡

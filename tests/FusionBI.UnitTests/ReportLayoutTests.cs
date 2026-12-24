@@ -211,4 +211,44 @@ public class ReportLayoutTests
         var empty = FusionBI.Application.Common.FusionJson.Clone(baseSpec);
         Assert.Contains(ReportAuthoringService.Arrange(empty, baseSpec, null, baseSpec.Pages[2]), p => p.Contains("id = p3"));
     }
+
+    [Fact]
+    public void TableStyleIsValidatedAndCheckedAgainstQueryColumns()
+    {
+        TableStyle Style(params TableColumnStyle[] cols) => new() { Merge = ["BU"], Columns = [.. cols] };
+        ReportSpec Spec(TableStyle ts) => new()
+        {
+            Id = "r", Title = "r",
+            Datasets = [new DatasetSpec { Name = "inv", Source = "wh", Tool = "t" }],
+            Pages = [new ReportPage { Id = "p1", Name = "p", Widgets = [new WidgetSpec { Id = "t1", Type = WidgetType.Table, Title = "t", Sql = "SELECT * FROM inv", TableStyle = ts }] }],
+        };
+        var ok = Style(new() { Name = "增減", Display = "diverging" }, new() { Name = "燈號", Display = "status", Target = "目標" }, new() { Name = "目標", Hidden = true });
+        Assert.Empty(SpecValidator.Validate(Spec(ok)));
+
+        var bad = SpecValidator.Validate(Spec(Style(new() { Name = "x", Display = "sparkle" }, new() { Name = "y", Target = "z" }, new() { Name = "" }))).ToList();
+        Assert.Contains(bad, e => e.Contains("顯示方式只能是"));
+        Assert.Contains(bad, e => e.Contains("只有 display = status 才能設定 target"));
+        Assert.Contains(bad, e => e.Contains("沒有填欄位名稱"));
+
+        // 樣式提到的欄位要在查詢結果裡
+        var cols = new[] { "BU", "類別", "增減", "燈號" }.Select(n => new FusionBI.Application.Abstractions.ColumnInfo(n, "string")).ToList();
+        var result = new FusionBI.Application.Reports.VisualResult("t1", cols, [], false, null);
+        var problems = ReportAuthoringService.TableStyleProblems(Spec(ok), [result]).ToList();
+        Assert.Single(problems);
+        Assert.Contains("目標", problems[0]);
+
+        var both = new TableStyle { Merge = ["BU"], Transpose = true };
+        Assert.Contains(ReportAuthoringService.TableStyleProblems(Spec(both), [result]), e => e.Contains("不能同時合併"));
+    }
+
+    [Fact]
+    public void OperationsLayoutUsesClassicLookAndExplainsTableStyles()
+    {
+        var layout = ReportLayouts.Find("operations");
+        Assert.NotNull(layout);
+        Assert.Equal("classic", layout!.Theme?.Look);
+        Assert.Equal(0, layout.Theme?.Radius);
+        Assert.Contains("tableStyle", layout.Notes);
+        Assert.Equal(4, layout.Slots.Count(s => s.Type == WidgetType.Table));
+    }
 }

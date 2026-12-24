@@ -154,7 +154,7 @@ function exportCsv() {
   background: var(--rt-card, #fff);
   color: var(--rt-text, inherit);
   border-radius: var(--rt-radius, 12px);
-  border: 1px solid transparent;
+  border: var(--rt-border, 1px solid transparent);
   display: flex;
   flex-direction: column;
   padding: var(--rt-pad, 12px 14px 10px);
@@ -196,8 +196,9 @@ footer { font-size: 11px; margin-top: 2px; }
 .t-text.bg-accent :deep(.sub) { color: rgba(255, 255, 255, 0.82); }
 /* 柔和的標題列：主題色淡色漸層 + 左側色條 */
 .t-text.bg-soft {
-  background: linear-gradient(100deg, color-mix(in srgb, var(--rt-accent, #4F46E5) 12%, var(--rt-card, #fff)) 0%, color-mix(in srgb, var(--rt-accent, #4F46E5) 4%, var(--rt-card, #fff)) 60%, var(--rt-card, #fff) 100%);
-  box-shadow: inset 4px 0 0 var(--rt-accent, #4F46E5), var(--rt-shadow, 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 14px rgba(16, 24, 40, 0.06));
+  /* 傳統風格（--rt-soft-bg）是灰色橫條；精緻風格是主題色淡色漸層 + 左側色條 */
+  background: var(--rt-soft-bg, linear-gradient(100deg, color-mix(in srgb, var(--rt-accent, #4F46E5) 12%, var(--rt-card, #fff)) 0%, color-mix(in srgb, var(--rt-accent, #4F46E5) 4%, var(--rt-card, #fff)) 60%, var(--rt-card, #fff) 100%));
+  box-shadow: var(--rt-soft-shadow, inset 4px 0 0 var(--rt-accent, #4F46E5), var(--rt-shadow, 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 14px rgba(16, 24, 40, 0.06)));
   padding-left: 18px;
 }
 .text-tools { position: absolute; top: 2px; right: 2px; z-index: 2; background: rgba(255, 255, 255, 0.92); border-radius: 2px; }

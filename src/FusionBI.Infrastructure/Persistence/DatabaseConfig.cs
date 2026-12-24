@@ -223,27 +223,112 @@ public static class DatabaseInitializer
 
     private const string SeededId = "sample-reports";
 
+    /// <summary>範例紀錄裡的特殊值：使用者改過（不是任何一版發出去的內容），新版範例永遠不覆蓋。</summary>
+    private const string UserEdited = "edited";
+
     /// <summary>
-    /// 新版本附帶的範例報表（samples/reports/*.json）：每份只放進資料庫一次。
-    /// 已經有同 id 的報表不覆蓋；使用者刪掉範例後也不會再出現。
+    /// 新版本附帶的範例報表（samples/reports/*.json）：
+    /// - 第一次看到就放進資料庫，並記下放進去的內容指紋（SHA-256）。
+    /// - 之後新版本改了範例檔：資料庫裡那份如果還是當初放進去的內容（使用者沒改過），就換成新版；改過的保留。
+    /// - 使用者刪掉的範例不會再出現；已經有同 id 的報表不覆蓋。
+    /// 舊版只記 id（沒有指紋）：內容和以前發出去的某一版一模一樣才更新；否則當成使用者改過，永遠不覆蓋。
     /// </summary>
     internal static async Task SeedSampleReportsAsync(IDocumentStorage storage, string dataDirectory, ILogger logger, CancellationToken ct)
     {
         var dir = Path.Combine(dataDirectory, "samples", "reports");
         if (!Directory.Exists(dir)) return;
         var seededDoc = await storage.GetAsync(DocKinds.Meta, SeededId, ct);
-        var seeded = seededDoc is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<string>>(seededDoc.Content) ?? [];
-        var changed = false;
+        var (seeded, currentFormat) = ReadSeeded(seededDoc?.Content);
+        var changed = seededDoc is not null && !currentFormat; // 舊格式：改存成目前的格式
         foreach (var file in Directory.EnumerateFiles(dir, "*.json").Order(StringComparer.Ordinal))
         {
             var id = Path.GetFileNameWithoutExtension(file);
-            if (seeded.Contains(id)) continue;
-            seeded.Add(id);
+            var content = await File.ReadAllTextAsync(file, ct);
+            var fileHash = Hash(content);
+            var existing = await storage.GetAsync(DocKinds.Report, id, ct);
+            if (!seeded.TryGetValue(id, out var seededHash))
+            {
+                changed = true;
+                if (existing is null)
+                {
+                    seeded[id] = fileHash;
+                    await storage.PutAsync(DocKinds.Report, id, content, ct);
+                    logger.LogInformation("已加入範例報表 {Id}", id);
+                    continue;
+                }
+                // 已經有同 id 的報表（例如以前從 data/reports 匯入的範例）：是以前發出去的某一版才更新，否則是使用者的報表
+                if (PreviousSampleHashes.TryGetValue(id, out var shipped) && shipped.Contains(Hash(existing.Content)))
+                {
+                    if (Hash(existing.Content) != fileHash)
+                    {
+                        await storage.PutAsync(DocKinds.Report, id, content, ct);
+                        logger.LogInformation("已更新範例報表 {Id}（新版本的範例有變更，原本那份沒有被修改過）", id);
+                    }
+                    seeded[id] = fileHash;
+                }
+                else seeded[id] = UserEdited;
+                continue;
+            }
+            if (existing is null) continue; // 使用者刪掉了
+            if (seededHash is null)
+            {
+                // 舊格式沒有指紋：內容和以前發出去的某一版範例一模一樣，才確定沒被改過
+                var current = Hash(existing.Content);
+                seededHash = PreviousSampleHashes.TryGetValue(id, out var known) && known.Contains(current) ? current : null;
+                // 不是任何一版發出去的內容：當成使用者改過，之後的新版範例都不覆蓋
+                if (seededHash is null) { seeded[id] = UserEdited; changed = true; continue; }
+            }
+            if (seededHash == fileHash) continue; // 範例沒變
+            if (Hash(existing.Content) != seededHash) continue; // 使用者改過：保留
+            await storage.PutAsync(DocKinds.Report, id, content, ct);
+            seeded[id] = fileHash;
             changed = true;
-            if (await storage.GetAsync(DocKinds.Report, id, ct) is not null) continue;
-            await storage.PutAsync(DocKinds.Report, id, await File.ReadAllTextAsync(file, ct), ct);
-            logger.LogInformation("已加入範例報表 {Id}", id);
+            logger.LogInformation("已更新範例報表 {Id}（新版本的範例有變更，原本那份沒有被修改過）", id);
         }
-        if (changed) await storage.PutAsync(DocKinds.Meta, SeededId, System.Text.Json.JsonSerializer.Serialize(seeded), ct);
+        if (changed) await storage.PutAsync(DocKinds.Meta, SeededId, System.Text.Json.JsonSerializer.Serialize(new { version = SeededVersion, reports = seeded }), ct);
     }
+
+    private const int SeededVersion = 2;
+
+    /// <summary>以前發出去的範例內容指紋（舊格式升級時用來判斷資料庫那份有沒有被改過）。</summary>
+    private static readonly Dictionary<string, string[]> PreviousSampleHashes = new(StringComparer.Ordinal)
+    {
+        ["operations-monitor"] = ["FCCC8B24F4A9D91D6F2BDC4DA24E6D88FAA14FB420619FC37FEE880692EB3BC4", "349483637C56CC18460D86EEC05531DF9567C38FAEDE8E021AAAD49969F73B73"],
+        // 改用本機資料之前（使用 Google MCP Toolbox）的版本
+        ["modern-showcase"] = ["38F053603EE09CA56148066419BC964A254ACCF0EAD2B7F19324FB5878DBCC2B"],
+        ["components-demo"] = ["34B614F1E9706EDE34580CBB91EFC0611C186CB8613802F4C64E3086AA035E56"],
+        // 以前放在 data/reports、第一次啟動時匯入的範例
+        ["sales-overview"] = ["DD6E99C4D9A56861C0DC3312062BA04848F703E8221ED84B7F328AFBE0C0C65E", "087280446E1E89050CDEFE69AFAF128D5914E185E7963E0E9F7465ACDC6118A5"],
+    };
+
+    /// <summary>
+    /// 已放進資料庫的範例：id → 放進去時的內容指紋。current = 目前的格式（{"version":2,"reports":{…}}）。
+    /// 舊格式：只有 id 的清單（指紋為 null）；或沒有版本號的 id → 指紋（那一版可能把使用者改過的內容當成基準，
+    /// 所以只信任「以前發出去的範例」的指紋，其餘重新比對）。
+    /// </summary>
+    private static (Dictionary<string, string?> Seeded, bool Current) ReadSeeded(string? json)
+    {
+        var empty = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(json)) return (empty, true);
+        try
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(json);
+            if (node is System.Text.Json.Nodes.JsonArray list)
+                return (list.Select(x => x?.ToString()).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.Ordinal)
+                    .ToDictionary(x => x!, _ => (string?)null, StringComparer.Ordinal), false);
+            if (node is System.Text.Json.Nodes.JsonObject obj && obj["version"] is not null && obj["reports"] is System.Text.Json.Nodes.JsonObject reports)
+                return (reports.ToDictionary(kv => kv.Key, kv => kv.Value?.ToString(), StringComparer.Ordinal), true);
+            if (node is System.Text.Json.Nodes.JsonObject old)
+                return (old.ToDictionary(kv => kv.Key, kv =>
+                {
+                    var h = kv.Value?.ToString();
+                    return h is not null && PreviousSampleHashes.TryGetValue(kv.Key, out var known) && known.Contains(h) ? h : null;
+                }, StringComparer.Ordinal), false);
+        }
+        catch (System.Text.Json.JsonException) { }
+        return (empty, true);
+    }
+
+    private static string Hash(string content) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content)));
 }

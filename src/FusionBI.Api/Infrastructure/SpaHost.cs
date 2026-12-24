@@ -60,21 +60,12 @@ public static class SpaHost
         Directory.CreateDirectory(dataDirectory);
         if (File.Exists(Path.Combine(dataDirectory, "model.json")) || Directory.Exists(Path.Combine(dataDirectory, "reports")))
         {
-            // 已經有資料：只補上新版本新增的內建範例檔（samples/ 底下缺少的檔案），不動使用者的報表與設定
-            var added = 0;
-            var seedSamples = Path.Combine(seed, "samples");
-            if (Directory.Exists(seedSamples))
-            {
-                foreach (var src in Directory.EnumerateFiles(seedSamples, "*", SearchOption.AllDirectories))
-                {
-                    var dest = Path.Combine(dataDirectory, Path.GetRelativePath(seed, src));
-                    if (File.Exists(dest)) continue;
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                    File.Copy(src, dest);
-                    added++;
-                }
-            }
-            if (added > 0) logger.LogInformation("已補上 {Count} 個新的內建範例檔到 {DataDirectory}", added, dataDirectory);
+            // 已經有資料：內建範例（samples/ 底下，系統擁有、介面上不能修改）跟著新版本更新——
+            // 缺少的補上、內容不同的換成新版；不動使用者的報表、設定與其他資料夾（例如 opendata/）。
+            // 資料庫裡的範例報表是否跟著更新，由 DatabaseInitializer 依「使用者有沒有改過」決定。
+            var (added, updated) = SyncSamples(Path.Combine(seed, "samples"), Path.Combine(dataDirectory, "samples"));
+            if (added + updated > 0)
+                logger.LogInformation("內建範例檔：新增 {Added} 個、更新 {Updated} 個（{DataDirectory}）", added, updated, dataDirectory);
             return;
         }
 
@@ -85,5 +76,37 @@ public static class SpaHost
             if (!File.Exists(dest)) File.Copy(src, dest);
         }
         logger.LogInformation("已把範例資料複製到資料資料夾 {DataDirectory}", dataDirectory);
+    }
+
+    /// <summary>把隨程式發佈的內建範例同步到資料資料夾：缺少的補上、內容不同的覆蓋（不刪除任何檔案）。</summary>
+    internal static (int Added, int Updated) SyncSamples(string seedSamples, string destSamples)
+    {
+        int added = 0, updated = 0;
+        if (!Directory.Exists(seedSamples)) return (0, 0);
+        foreach (var src in Directory.EnumerateFiles(seedSamples, "*", SearchOption.AllDirectories))
+        {
+            var dest = Path.Combine(destSamples, Path.GetRelativePath(seedSamples, src));
+            if (File.Exists(dest))
+            {
+                if (SameContent(src, dest)) continue;
+                File.Copy(src, dest, overwrite: true);
+                updated++;
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Copy(src, dest);
+                added++;
+            }
+        }
+        return (added, updated);
+    }
+
+    private static bool SameContent(string a, string b)
+    {
+        var fa = new FileInfo(a);
+        var fb = new FileInfo(b);
+        if (fa.Length != fb.Length) return false;
+        return File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b));
     }
 }

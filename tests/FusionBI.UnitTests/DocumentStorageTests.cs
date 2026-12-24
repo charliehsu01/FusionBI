@@ -183,4 +183,67 @@ public sealed class DocumentStorageTests : IDisposable
         var ok = await DatabaseConfigLoader.TestAsync(DatabaseProvider.Sqlite, "", _dir, default);
         Assert.True(ok.Ok);
     }
+
+    [Fact]
+    public async Task SampleReportsUpdateOnlyWhenTheUserHasNotEditedThem()
+    {
+        var samples = Path.Combine(_dir, "samples", "reports");
+        Directory.CreateDirectory(samples);
+        var file = Path.Combine(samples, "demo.json");
+        var db = Sqlite();
+        await db.EnsureSchemaAsync(default);
+        async Task Seed() => await DatabaseInitializer.SeedSampleReportsAsync(db, _dir, NullLogger.Instance, default);
+        async Task<string?> Report(string id = "demo") => (await db.GetAsync(DocKinds.Report, id, default))?.Content;
+
+        // 第一次：放進資料庫
+        await File.WriteAllTextAsync(file, "{\"v\":1}");
+        await Seed();
+        Assert.Equal("{\"v\":1}", await Report());
+
+        // 新版本的範例改了，資料庫那份沒被改過 → 換成新版
+        await File.WriteAllTextAsync(file, "{\"v\":2}");
+        await Seed();
+        Assert.Equal("{\"v\":2}", await Report());
+
+        // 使用者改過 → 新版本的範例不覆蓋
+        await db.PutAsync(DocKinds.Report, "demo", "{\"mine\":true}", default);
+        await File.WriteAllTextAsync(file, "{\"v\":3}");
+        await Seed();
+        Assert.Equal("{\"mine\":true}", await Report());
+
+        // 使用者刪掉 → 不會再出現
+        await db.DeleteAsync(DocKinds.Report, "demo", default);
+        await Seed();
+        Assert.Null(await Report());
+
+        // 舊格式（只有 id）：內容不是已知的舊版範例 → 視為改過，不覆蓋
+        await db.PutAsync(DocKinds.Meta, "sample-reports", "[\"other\"]", default);
+        await db.PutAsync(DocKinds.Report, "other", "{\"unknown\":1}", default);
+        await File.WriteAllTextAsync(Path.Combine(samples, "other.json"), "{\"v\":9}");
+        await Seed();
+        Assert.Equal("{\"unknown\":1}", await Report("other"));
+        Assert.StartsWith("{", (await db.GetAsync(DocKinds.Meta, "sample-reports", default))!.Content);
+        // 之後的新版範例也不覆蓋（不會把改過的內容當成基準）
+        await File.WriteAllTextAsync(Path.Combine(samples, "other.json"), "{\"v\":10}");
+        await Seed();
+        Assert.Equal("{\"unknown\":1}", await Report("other"));
+        Assert.Contains("\"version\":2", (await db.GetAsync(DocKinds.Meta, "sample-reports", default))!.Content);
+
+        // 沒有版本號的指紋紀錄（中間一版的格式）：指紋是使用者改過的內容 → 不信任，不覆蓋
+        static string H(string s) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)));
+        await db.PutAsync(DocKinds.Report, "other", "{\"edited\":2}", default);
+        await db.PutAsync(DocKinds.Meta, "sample-reports", $"{{\"other\":\"{H("{\"edited\":2}")}\"}}", default);
+        await File.WriteAllTextAsync(Path.Combine(samples, "other.json"), "{\"v\":11}");
+        await Seed();
+        Assert.Equal("{\"edited\":2}", await Report("other"));
+
+        // 第一次看到、但資料庫已經有同 id 的報表（以前從 data/reports 匯入）且不是已知的範例 → 使用者的報表，不覆蓋
+        await db.PutAsync(DocKinds.Report, "mine", "{\"user\":1}", default);
+        await File.WriteAllTextAsync(Path.Combine(samples, "mine.json"), "{\"sample\":1}");
+        await Seed();
+        Assert.Equal("{\"user\":1}", await Report("mine"));
+        await File.WriteAllTextAsync(Path.Combine(samples, "mine.json"), "{\"sample\":2}");
+        await Seed();
+        Assert.Equal("{\"user\":1}", await Report("mine"));
+    }
 }

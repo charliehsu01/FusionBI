@@ -216,6 +216,34 @@ public static class SourceEndpoints
         g.MapGet("/{id}/tools", (string id, DataSourceService sources, CancellationToken ct) => sources.ListToolsAsync(id, ct))
             .RequireAuthorization(Policies.Admin);
 
+        // 資料庫直接連線（管理員）：列出資料表 / 檢視表，讓管理員勾選要開放哪些（用畫面上還沒存檔的設定，密碼沿用已存的）
+        g.MapPost("/db-objects", async (DataSourceConnection body, SettingsService s, IDatabaseBrowser db, CancellationToken ct) =>
+        {
+            if (body.Kind != DataSourceKind.Database || body.Database is null) return Validation.Problem(["請先填寫資料庫連線設定。"]);
+            try
+            {
+                return Results.Ok(await db.ListObjectsAsync(await s.MergeSourceAsync(body, ct), ct));
+            }
+            catch (Exception ex) when (ex is System.Data.Common.DbException or ArgumentException or InvalidOperationException)
+            {
+                return Validation.Problem([$"讀取資料表清單失敗：{ex.Message}"]);
+            }
+        }).RequireAuthorization(Policies.Admin);
+
+        // 資料庫直接連線（管理員）：預覽資料表或還沒存檔的自訂查詢（前 50 列）
+        g.MapPost("/db-preview", async (DatabasePreviewRequest body, SettingsService s, IDatabaseBrowser db, CancellationToken ct) =>
+        {
+            if (body.Source.Kind != DataSourceKind.Database || body.Source.Database is null) return Validation.Problem(["請先填寫資料庫連線設定。"]);
+            try
+            {
+                return Results.Ok(await db.PreviewAsync(await s.MergeSourceAsync(body.Source, ct), body.Table, body.Query, body.Args ?? new JsonObject(), 50, ct));
+            }
+            catch (Exception ex) when (ex is System.Data.Common.DbException or ArgumentException or InvalidOperationException or FormatException)
+            {
+                return Validation.Problem([ex.Message]);
+            }
+        }).RequireAuthorization(Policies.Admin);
+
         // 一般員工也可以：用管理員定義好的連線預覽資料
 
         // 資料位置：回傳內容的結構，讓使用者像選資料夾一樣挑要用哪一層
@@ -256,6 +284,12 @@ public static class CatalogEndpoints
     }
 }
 
+/// <summary>預覽資料庫的資料表（Table）或自訂查詢（Query，二選一）；Args 是查詢參數。</summary>
+public sealed record DatabasePreviewRequest(DataSourceConnection Source, string? Table, DatabaseQuery? Query, JsonObject? Args);
+
+/// <summary>複製報表：title 留空 =「原名（副本）」；spec 選填（複製畫面上含未儲存修改的內容）。</summary>
+public sealed record DuplicateReportRequest(string? Title, ReportSpec? Spec);
+
 public static class ReportEndpoints
 {
     public static RouteGroupBuilder MapReportEndpoints(this RouteGroupBuilder api)
@@ -270,10 +304,32 @@ public static class ReportEndpoints
         g.MapGet("/{id}", async (string id, IReportRepository repo, CancellationToken ct) =>
             await repo.GetAsync(id, ct) is { } spec ? Results.Ok(spec) : Results.NotFound());
 
+        // 複製報表：伺服器挑一個不重複的識別碼（不會覆蓋現有報表）。
+        // 有傳 spec（例如報表畫面上含未儲存的修改）就複製它，否則複製已儲存的版本。
+        g.MapPost("/{id}/duplicate", async (string id, DuplicateReportRequest? body, IReportRepository repo, ISettingsStore settings, CancellationToken ct) =>
+        {
+            var source = body?.Spec ?? await repo.GetAsync(id, ct);
+            if (source is null) return Results.NotFound();
+            var copy = FusionJson.Clone(source)!;
+            copy.Id = await ReportCopies.NewIdAsync(id, async x => await repo.GetAsync(x, ct) is not null);
+            var title = body?.Title?.Trim();
+            copy.Title = string.IsNullOrEmpty(title) ? ReportCopies.DefaultTitle(source.Title) : title;
+            if (copy.Title.Length > ReportCopies.MaxTitleLength) return Validation.Problem([$"報表名稱最多 {ReportCopies.MaxTitleLength} 字。"]);
+            copy.Version = ReportSpec.CurrentVersion;
+            copy.Brief?.ClipPrompt();
+            var sources = (await settings.GetAsync(ct)).Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+            var errors = SpecValidator.Validate(copy, sources);
+            if (errors.Count > 0) return Validation.Problem(errors);
+            copy.SavedAt = DateTimeOffset.UtcNow;
+            await repo.SaveAsync(copy, ct);
+            return Results.Ok(copy);
+        });
+
         g.MapPut("/{id}", async (string id, ReportSpec spec, bool? force, IReportRepository repo, ISettingsStore settings, CancellationToken ct) =>
         {
             spec.Id = id;
             spec.Version = ReportSpec.CurrentVersion;
+            spec.Brief?.ClipPrompt();
             var sources = (await settings.GetAsync(ct)).Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
             var errors = SpecValidator.Validate(spec, sources);
             if (errors.Count > 0) return Validation.Problem(errors);

@@ -1,5 +1,6 @@
 import { withBase } from '@/utils/base'
 import type {
+  DatabaseObject, DatabasePreview, DatabaseQuery,
   GenerationStep,
   RefinedBrief,
   ReportLayout,
@@ -145,6 +146,11 @@ export const api = {
   updateSource: (c: DataSourceConnection) => put<DataSourceConnection>(`/api/sources/${enc(c.id)}`, c),
   deleteSource: (id: string) => del(`/api/sources/${enc(id)}`),
   testSource: (c: DataSourceConnection) => post<ConnectionTestResult>('/api/sources/test', c),
+  /** 資料庫直接連線：列出資料表 / 檢視表（管理員） */
+  dbObjects: (c: DataSourceConnection) => post<DatabaseObject[]>('/api/sources/db-objects', c),
+  /** 資料庫直接連線：預覽資料表或還沒存檔的查詢（前 50 列） */
+  dbPreview: (source: DataSourceConnection, target: { table?: string; query?: DatabaseQuery }, args?: Record<string, string>) =>
+    post<DatabasePreview>('/api/sources/db-preview', { source, ...target, args }),
   sourceTools: (id: string) => get<McpToolInfo[]>(`/api/sources/${enc(id)}/tools`),
   preview: (source: string, tool: string, args: Record<string, Json>, sql?: string, dataPath?: string | null) =>
     post<QueryResponse>('/api/sources/preview', { source, tool, args, sql, dataPath: dataPath || null }),
@@ -180,6 +186,8 @@ export const api = {
   report: (id: string) => get<ReportSpec>(`/api/reports/${enc(id)}`),
   saveReport: (spec: ReportSpec, force = false) => put<ReportSpec>(`/api/reports/${enc(spec.id)}${force ? '?force=true' : ''}`, spec),
   deleteReport: (id: string) => del(`/api/reports/${enc(id)}`),
+  /** 複製報表：伺服器挑不重複的識別碼；spec 選填（複製畫面上含未儲存修改的內容） */
+  duplicateReport: (id: string, body: { title?: string; spec?: ReportSpec }) => post<ReportSpec>(`/api/reports/${enc(id)}/duplicate`, body),
   runSaved: (id: string, p: RunPayload, signal?: AbortSignal) => post<RunResult>(`/api/reports/${enc(id)}/run`, p, signal),
   runDraft: (spec: ReportSpec, p: RunPayload, signal?: AbortSignal) => post<RunResult>('/api/reports/run-draft', { spec, ...p }, signal),
   query: (datasets: DatasetSpec[], sql: string, parameters?: Record<string, Scalar>, views?: DerivedTable[]) =>

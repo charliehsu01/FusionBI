@@ -1,0 +1,274 @@
+{
+  "version": 2,
+  "id": "operations-monitor",
+  "title": "營運監控看板範例：庫存與週轉天數",
+  "description": "示範「營運監控看板」版面：灰色標題列、細框面板、月趨勢折線、目標燈號矩陣、年度比較，以及依事業部 合併分組的兩期比較表（灰色長條 + 紅藍增減）與目標燈號表（資料來自內建的「營運監控」範例）。",
+  "parameters": [],
+  "filters": [],
+  "relationships": [],
+  "views": [],
+  "datasets": [
+    {
+      "name": "inv_trend",
+      "source": "demo-operations",
+      "tool": "inventory_trend",
+      "args": {}
+    },
+    {
+      "name": "inv_cat",
+      "source": "demo-operations",
+      "tool": "inventory_by_category",
+      "args": {}
+    },
+    {
+      "name": "turn_year",
+      "source": "demo-operations",
+      "tool": "turnover_annual",
+      "args": {}
+    },
+    {
+      "name": "inv_unit",
+      "source": "demo-operations",
+      "tool": "inventory_by_unit",
+      "args": {}
+    }
+  ],
+  "theme": {
+    "look": "classic",
+    "background": "#FFFFFF",
+    "card": "#F7F7F7",
+    "text": "#3A3A3A",
+    "accent": "#4472C4",
+    "radius": 0,
+    "palette": [
+      "#5B9B47",
+      "#4472C4",
+      "#9E9AC8",
+      "#ED7D31",
+      "#A5A5A5",
+      "#FFC000"
+    ]
+  },
+  "brief": {
+    "audience": "營運與生管主管",
+    "purpose": "每月追蹤庫存與週轉天數是否超過目標，找出需要處理的事業部與類別",
+    "layoutId": "operations"
+  },
+  "pages": [
+    {
+      "id": "p1",
+      "name": "庫存總覽",
+      "widgets": [
+        {
+          "id": "head",
+          "type": "text",
+          "title": "標題",
+          "sql": "",
+          "width": 12,
+          "height": 1,
+          "text": "營運監控看板：庫存與週轉天數",
+          "subtitle": "資料月份：2026/11 · 範例：營運監控（本機模擬資料）",
+          "textStyle": {
+            "size": 20,
+            "bold": true,
+            "background": "soft"
+          }
+        },
+        {
+          "id": "inv_line",
+          "type": "line",
+          "title": "庫存趨勢",
+          "subtitle": "近 13 個月，單位：百萬元",
+          "sql": "SELECT month AS 月份, inventory AS \"庫存 - 實際\" FROM inv_trend ORDER BY 1",
+          "x": "月份",
+          "y": [
+            "庫存 - 實際"
+          ],
+          "format": "number",
+          "width": 6,
+          "height": 4,
+          "options": {
+            "colors": [
+              "#5B9B47"
+            ]
+          }
+        },
+        {
+          "id": "turn_line",
+          "type": "line",
+          "title": "週轉天數趨勢",
+          "subtitle": "近 13 個月，單位：天",
+          "sql": "SELECT month AS 月份, turnover_days AS \"週轉天數 - 實際\" FROM inv_trend ORDER BY 1",
+          "x": "月份",
+          "y": [
+            "週轉天數 - 實際"
+          ],
+          "format": "number",
+          "width": 6,
+          "height": 4,
+          "options": {
+            "colors": [
+              "#4472C4"
+            ]
+          }
+        },
+        {
+          "id": "target",
+          "type": "table",
+          "title": "庫存 / 週轉天數對目標",
+          "subtitle": "2026/11 · 超過目標顯示紅燈",
+          "sql": "SELECT category AS 類別, inventory AS 庫存, inventory AS 庫存燈號, inventory_target AS 庫存目標, turnover_days AS 週轉天數, turnover_days AS 週轉燈號, turnover_target AS 週轉目標 FROM inv_cat ORDER BY CASE category WHEN '成品' THEN 1 WHEN '半成品' THEN 2 WHEN '原物料' THEN 3 WHEN '包材' THEN 4 WHEN '在製品' THEN 5 ELSE 6 END",
+          "width": 6,
+          "height": 4,
+          "format": "number",
+          "tableStyle": {
+            "transpose": true,
+            "columns": [
+              {
+                "name": "庫存燈號",
+                "display": "status",
+                "target": "庫存目標",
+                "label": "目標"
+              },
+              {
+                "name": "庫存目標",
+                "hidden": true
+              },
+              {
+                "name": "週轉燈號",
+                "display": "status",
+                "target": "週轉目標",
+                "label": "目標"
+              },
+              {
+                "name": "週轉目標",
+                "hidden": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "annual",
+          "type": "line",
+          "title": "年度週轉天數比較",
+          "subtitle": "每月週轉天數（天），近三年",
+          "sql": "SELECT lpad(CAST(month AS VARCHAR), 2, '0') || '月' AS 月份, CAST(year AS VARCHAR) AS 年度, turnover_days AS 週轉天數 FROM turn_year ORDER BY year DESC, month",
+          "x": "月份",
+          "y": [
+            "週轉天數"
+          ],
+          "series": "年度",
+          "format": "number",
+          "width": 6,
+          "height": 4,
+          "options": {
+            "colors": [
+              "#4472C4",
+              "#5B9B47",
+              "#9E9AC8"
+            ]
+          }
+        },
+        {
+          "id": "by_unit",
+          "type": "table",
+          "title": "依事業部：兩期比較",
+          "subtitle": "庫存單位：百萬元；週轉天數單位：天；庫存增減 = 本期 − 上期",
+          "sql": "SELECT unit AS 事業部, category AS 類別, inventory_prev AS 上期庫存, inventory_curr AS 本期庫存, turnover_prev AS 上期週轉, turnover_curr AS 本期週轉, inventory_curr - inventory_prev AS 庫存增減 FROM inv_unit ORDER BY CASE unit WHEN '北辰' THEN 1 WHEN '海嶼' THEN 2 WHEN '青岳' THEN 3 WHEN '星河' THEN 4 WHEN '新創' THEN 5 ELSE 6 END, CASE category WHEN '成品' THEN 1 WHEN '半成品' THEN 2 WHEN '原物料' THEN 3 WHEN '包材' THEN 4 WHEN '在製品' THEN 5 ELSE 6 END",
+          "width": 12,
+          "height": 6,
+          "format": "number",
+          "tableStyle": {
+            "merge": [
+              "事業部"
+            ],
+            "columns": [
+              {
+                "name": "上期庫存",
+                "display": "bar",
+                "group": "庫存",
+                "label": "2026/10"
+              },
+              {
+                "name": "本期庫存",
+                "display": "bar",
+                "group": "庫存",
+                "label": "2026/11"
+              },
+              {
+                "name": "上期週轉",
+                "group": "週轉天數",
+                "label": "2026/10"
+              },
+              {
+                "name": "本期週轉",
+                "group": "週轉天數",
+                "label": "2026/11"
+              },
+              {
+                "name": "庫存增減",
+                "display": "diverging",
+                "legend": [
+                  "減少",
+                  "增加"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "unit_status",
+          "type": "table",
+          "title": "庫存對目標（依事業部）",
+          "subtitle": "2026/11 · 單位：百萬元",
+          "sql": "SELECT unit AS 事業部, category AS 類別, inventory_curr AS 庫存, inventory_target AS 目標, inventory_curr AS 燈號 FROM inv_unit ORDER BY CASE unit WHEN '北辰' THEN 1 WHEN '海嶼' THEN 2 WHEN '青岳' THEN 3 WHEN '星河' THEN 4 WHEN '新創' THEN 5 ELSE 6 END, CASE category WHEN '成品' THEN 1 WHEN '半成品' THEN 2 WHEN '原物料' THEN 3 WHEN '包材' THEN 4 WHEN '在製品' THEN 5 ELSE 6 END",
+          "width": 6,
+          "height": 6,
+          "format": "number",
+          "tableStyle": {
+            "merge": [
+              "事業部"
+            ],
+            "columns": [
+              {
+                "name": "庫存",
+                "display": "bar"
+              },
+              {
+                "name": "燈號",
+                "display": "status",
+                "target": "目標",
+                "label": "對目標"
+              }
+            ]
+          }
+        },
+        {
+          "id": "unit_gap",
+          "type": "table",
+          "title": "週轉天數與目標差距（依事業部）",
+          "subtitle": "2026/11 · 差距 = 週轉天數 − 目標（天）",
+          "sql": "SELECT unit AS 事業部, category AS 類別, turnover_curr AS 週轉天數, turnover_target AS 目標, turnover_curr - turnover_target AS 差距 FROM inv_unit ORDER BY CASE unit WHEN '北辰' THEN 1 WHEN '海嶼' THEN 2 WHEN '青岳' THEN 3 WHEN '星河' THEN 4 WHEN '新創' THEN 5 ELSE 6 END, CASE category WHEN '成品' THEN 1 WHEN '半成品' THEN 2 WHEN '原物料' THEN 3 WHEN '包材' THEN 4 WHEN '在製品' THEN 5 ELSE 6 END",
+          "width": 6,
+          "height": 6,
+          "format": "number",
+          "tableStyle": {
+            "merge": [
+              "事業部"
+            ],
+            "columns": [
+              {
+                "name": "差距",
+                "display": "diverging",
+                "legend": [
+                  "低於目標",
+                  "高於目標"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

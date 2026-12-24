@@ -77,15 +77,23 @@ public sealed class SettingsService(ISettingsStore store)
             await store.SaveAsync(current, ct);
             return existing;
         }
+        if (incoming.Kind == DataSourceKind.Database)
+        {
+            var errors = DatabaseSourceValidator.Validate(incoming.Database);
+            if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors));
+        }
+        else incoming.Database = null;
         if (existing is not null)
         {
             MergeSecrets(incoming.Env, existing.Env);
             MergeSecrets(incoming.Headers, existing.Headers);
+            MergeDatabasePassword(incoming, existing);
             current.Sources[current.Sources.IndexOf(existing)] = incoming;
         }
         else
         {
             foreach (var p in incoming.Env.Concat(incoming.Headers).Where(p => p.Value == Mask)) p.Value = null;
+            if (incoming.Database is { Password: Mask } db) db.Password = null;
             current.Sources.Add(incoming);
         }
 
@@ -110,8 +118,18 @@ public sealed class SettingsService(ISettingsStore store)
         {
             MergeSecrets(incoming.Env, existing.Env);
             MergeSecrets(incoming.Headers, existing.Headers);
+            MergeDatabasePassword(incoming, existing);
         }
+        else if (incoming.Database is { Password: Mask } db) db.Password = null;
         return incoming;
+    }
+
+    /// <summary>畫面上的密碼是遮罩（或留空）時，沿用已存的密碼。</summary>
+    private static void MergeDatabasePassword(DataSourceConnection incoming, DataSourceConnection existing)
+    {
+        if (incoming.Database is not { } db) return;
+        // 留空或遮罩 = 不變更（Windows 驗證不需要密碼，留著也不影響）
+        if (string.IsNullOrEmpty(db.Password) || db.Password == Mask) db.Password = existing.Database?.Password;
     }
 
     public async Task<bool> DeleteSourceAsync(string id, CancellationToken ct)
@@ -254,7 +272,17 @@ public sealed class SettingsService(ISettingsStore store)
         TimeoutSeconds = c.TimeoutSeconds,
         Env = c.Env.Select(MaskPair).ToList(),
         Headers = c.Headers.Select(MaskPair).ToList(),
+        Database = MaskDatabase(c.Database),
     };
+
+    /// <summary>資料庫密碼遮罩（${ENV} 佔位符照原樣顯示）；其他設定照原樣給管理員編輯。</summary>
+    private static DatabaseSourceSettings? MaskDatabase(DatabaseSourceSettings? d)
+    {
+        if (d is null) return null;
+        var copy = System.Text.Json.JsonSerializer.Deserialize<DatabaseSourceSettings>(System.Text.Json.JsonSerializer.Serialize(d))!;
+        if (!string.IsNullOrEmpty(copy.Password) && !copy.Password.StartsWith("${", StringComparison.Ordinal)) copy.Password = Mask;
+        return copy;
+    }
 
     private static SecretPair MaskPair(SecretPair p) => new()
     {

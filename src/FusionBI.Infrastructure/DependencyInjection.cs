@@ -61,6 +61,11 @@ public static class DependencyInjection
         services.AddSingleton<IDataSourceConnector, GenericMcpConnector>();
         services.AddSingleton<IDataSourceConnector, TableauConnector>();
         services.AddSingleton<IDataSourceConnector, MockConnector>();
+        // 資料庫直接連線（SQL Server / Oracle）：同一個實例也提供管理員的資料表清單與查詢預覽
+        services.AddSingleton<IDatabaseConnectionFactory, DatabaseConnectionFactory>();
+        services.AddSingleton<DatabaseConnector>();
+        services.AddSingleton<IDataSourceConnector>(sp => sp.GetRequiredService<DatabaseConnector>());
+        services.AddSingleton<IDatabaseBrowser>(sp => sp.GetRequiredService<DatabaseConnector>());
         services.AddSingleton<IConnectorRegistry, ConnectorRegistry>();
 
         // 融合引擎與 LLM

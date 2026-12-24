@@ -50,7 +50,9 @@ const option = computed<EChartsOption>(() => {
   const w = props.widget
   const fmt = (v: unknown) => formatValue(v as Scalar, w.format, true)
   const fmtFull = (v: unknown) => formatValue(v as Scalar, w.format)
-  const c = colors.value
+  // 這張圖自己的配色（options.colors）：例如兩張單線趨勢圖各用一個顏色
+  const own = Array.isArray(w.options?.colors) ? (w.options!.colors as unknown[]).filter((v): v is string => typeof v === 'string' && isHex(v)) : []
+  const c = own.length ? { ...colors.value, palette: own } : colors.value
   const m = modern.value
   const base = {
     color: c.palette,
@@ -64,7 +66,7 @@ const option = computed<EChartsOption>(() => {
     : {}
   const legendStyle = m
     ? { icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 14, textStyle: { fontSize: 11.5, color: c.label } }
-    : { itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: c.label } }
+    : { icon: 'rect', itemWidth: 10, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11, color: c.label } }
 
   if (w.type === 'pie' || w.type === 'donut') {
     const y = yCols.value[0]
@@ -149,9 +151,10 @@ const option = computed<EChartsOption>(() => {
   }
   return {
     ...base,
-    grid: { left: 4, right: 12, top: series.length > 1 ? 30 : 12, bottom: 4, containLabel: true },
+    grid: { left: 4, right: 12, top: series.length > 1 || !m ? 30 : 12, bottom: 4, containLabel: true },
     tooltip: { trigger: 'axis', valueFormatter: fmtFull, axisPointer: { type: isLine ? 'line' : 'shadow', lineStyle: { color: c.axis, type: 'dashed' }, shadowStyle: { color: rgba(isHex(c.text) ? c.text : '#000000', 0.04) } }, ...tooltipStyle },
-    legend: series.length > 1 ? { type: 'scroll', top: 0, left: 0, ...legendStyle } : undefined,
+    // 傳統風格：圖例在右上角（單一系列也顯示，像企業看板的「指標 - Actual」）
+    legend: !m ? { type: 'scroll', top: 0, right: 0, ...legendStyle } : series.length > 1 ? { type: 'scroll', top: 0, left: 0, ...legendStyle } : undefined,
     xAxis: horizontal ? valAxis : catAxis,
     yAxis: horizontal ? catAxis : valAxis,
     series: series.map((s, si) => {

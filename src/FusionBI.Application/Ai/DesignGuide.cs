@@ -46,6 +46,15 @@ public static class DesignGuide
 - 兩個類別交叉：heatmap；兩個指標的關聯：scatter；時程：gantt。
 - 同一頁不要放兩張回答同一個問題的圖。
 
+### 4-1. 表格樣式（tableStyle，企業看板常見的監控表）
+- **分組表**（例如 事業群 → 產品類別）：SQL 最左邊放分組欄、依它排序，tableStyle.merge ["事業群"]，相同的值會跨列合併。
+- **兩期比較 + 增減**：兩個期間的欄位 group 都寫「庫存」、label 寫期間（「2026/10」「2026/11」），數值欄 display "bar"；
+  增減欄（本期 − 上期）display "diverging"，減少藍色往左、增加紅色往右，一眼看出誰在惡化。
+- **對目標的燈號**：SQL 同時回傳實際值與目標值，實際值欄位 display "status"、target 填目標欄位，目標欄位 hidden true；
+  超過目標紅燈、未超過綠燈、沒有目標灰燈。越大越好（例如達成率）填 invert true。
+- **指標 × 類別的小矩陣**（列是 庫存 / 燈號 / 週轉天數，欄是各產品類別）：SQL 一列一個類別，tableStyle.transpose true。
+- 有設定樣式的表格預設不顯示總計列；要顯示時填 totals true。
+
 ### 5. 讓重點明顯
 - **每個圖表都填 subtitle**：說明單位、期間或怎麼看（「每月合計，單位：元」「依營收排名前 8」「顏色越深營收越高」）。
 - 標題寫結論或問題：「各通路營收：業務最高」而不是「channel amount」。

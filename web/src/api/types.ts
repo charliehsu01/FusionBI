@@ -73,6 +73,8 @@ export interface WidgetSpec {
   subtitle?: string | null
   /** KPI 卡片的圖示、比較說明與趨勢小圖 */
   kpiStyle?: KpiStyle | null
+  /** 表格樣式：分組合併、轉置、欄位內長條、正負長條、目標燈號 */
+  tableStyle?: TableStyle | null
 }
 
 export type KpiIcon = 'money' | 'cart' | 'users' | 'user' | 'chart' | 'trend' | 'target' | 'box' | 'clock' | 'star' | 'globe' | 'percent' | 'check' | 'alert' | 'file' | 'spark'
@@ -88,6 +90,38 @@ export interface KpiStyle {
   /** true = 越小越好（下降顯示綠色） */
   invert?: boolean | null
   sparkline?: 'line' | 'bar' | 'none' | null
+}
+
+export type TableColumnDisplay = 'text' | 'bar' | 'diverging' | 'status'
+
+/** 表格中一個欄位的顯示方式 */
+export interface TableColumnStyle {
+  /** SQL 回傳的欄位名稱 */
+  name: string
+  /** text 一般；bar 欄位內長條；diverging 正負長條（減少往左、增加往右）；status 燈號 */
+  display?: TableColumnDisplay | null
+  /** status：要比較的目標欄位（超過 = 紅、未超過 = 綠、空白 = 灰） */
+  target?: string | null
+  /** true = 越大越好 */
+  invert?: boolean | null
+  /** 欄標題上方的分組標題（相鄰相同的合併） */
+  group?: string | null
+  /** 顯示的欄標題 */
+  label?: string | null
+  hidden?: boolean | null
+  /** 圖例文字：status [超過, 未超過, 無資料]；diverging [減少, 增加] */
+  legend?: string[] | null
+}
+
+/** 表格樣式（企業看板常見的監控表）。全部選填 */
+export interface TableStyle {
+  /** 要合併的分組欄（由左到右） */
+  merge?: string[] | null
+  /** 轉置：第一欄的值變成欄標題、其餘欄位各成一列 */
+  transpose?: boolean | null
+  /** 總計列（有設定樣式時預設不顯示） */
+  totals?: boolean | null
+  columns?: TableColumnStyle[] | null
 }
 
 export interface SlicerStyle {
@@ -296,7 +330,51 @@ export interface QueryResponse {
 
 // ---------- 資料來源與目錄 ----------
 
-export type DataSourceKind = 'googleToolbox' | 'tableau' | 'genericMcp' | 'mock' | 'upload'
+export type DataSourceKind = 'googleToolbox' | 'tableau' | 'genericMcp' | 'mock' | 'upload' | 'database'
+
+export type DatabaseEngine = 'sqlServer' | 'oracle'
+export type DatabaseParameterType = 'string' | 'number' | 'date'
+
+/** 開放給報表的資料表或檢視表（schema.名稱） */
+export interface DatabaseTable { name: string; description?: string | null }
+
+export interface DatabaseQueryParameter {
+  name: string
+  type: DatabaseParameterType
+  required: boolean
+  /** 預設值（日期寫 yyyy-MM-dd） */
+  default?: string | null
+  description?: string | null
+}
+
+/** 管理員寫好的查詢：只能 SELECT / WITH；參數 SQL Server 寫 @名稱、Oracle 寫 :名稱 */
+export interface DatabaseQuery {
+  name: string
+  label?: string | null
+  description?: string | null
+  sql: string
+  parameters: DatabaseQueryParameter[]
+}
+
+/** 資料庫直接連線（SQL Server / Oracle）的設定 */
+export interface DatabaseSourceSettings {
+  engine: DatabaseEngine
+  host: string
+  port?: number | null
+  /** SQL Server：資料庫名稱；Oracle：服務名稱 */
+  database?: string | null
+  /** SQL Server 留空 = Windows 驗證 */
+  user?: string | null
+  /** 已存的密碼會顯示成遮罩；也可以寫 ${環境變數} */
+  password?: string | null
+  options?: string | null
+  maxRows: number
+  tables: DatabaseTable[]
+  queries: DatabaseQuery[]
+}
+
+export interface DatabaseObject { schema: string; name: string; type: string }
+export interface DatabasePreview { columns: ColumnInfo[]; rows: Row[]; truncated: boolean; elapsedMs: number }
 export type McpTransportKind = 'http' | 'stdio' | 'sse'
 
 export interface SecretPair {
@@ -319,6 +397,8 @@ export interface DataSourceConnection {
   args: string[]
   env: SecretPair[]
   sampleDataPath?: string
+  /** 資料庫直接連線的設定（kind = database） */
+  database?: DatabaseSourceSettings | null
   timeoutSeconds: number
 }
 

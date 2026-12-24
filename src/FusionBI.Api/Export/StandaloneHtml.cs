@@ -75,7 +75,15 @@ __ECHARTS__
   if (th.palette && th.palette.filter(ok).length) palette = th.palette.filter(ok);
   var accent = ok(th.accent) ? th.accent : null, textColor = ok(th.text) ? th.text : null;
   if (ok(th.background)) { document.querySelector('main').style.background = th.background; document.body.style.background = th.background; }
+  // 傳統（企業看板）風格：細框、直角、表格長條用灰色
+  var classic = th.look === 'classic';
+  if (classic) {
+    var rs = document.documentElement.style;
+    rs.setProperty('--rt-bar', '#A6A6A6'); rs.setProperty('--rt-bar-radius', '0px');
+    rs.setProperty('--rt-band', '#F2F2F2'); rs.setProperty('--rt-group', '#E7E7E7'); rs.setProperty('--rt-line', '#D9D9D9');
+  }
   function themeBox(box) {
+    if (classic) { box.style.border = '1px solid #D9D9D9'; box.style.boxShadow = 'none'; }
     if (ok(th.card)) box.style.background = th.card;
     if (textColor) box.style.color = textColor;
     if (typeof th.radius === 'number' && th.radius >= 0 && th.radius <= 24) box.style.borderRadius = th.radius + 'px';
@@ -94,6 +102,11 @@ __ECHARTS__
     if (st.background === 'card') themeBox(box);
     else if (st.background === 'accent') { box.style.background = accent || '#118DFF'; box.style.color = '#fff'; }
     else if (ok(st.background)) box.style.background = st.background;
+    else if (st.background === 'soft') {
+      // 標題列：傳統風格是灰色橫條（左側深一點的標題區），精緻風格是主題色淡色漸層
+      if (classic) { box.style.background = 'linear-gradient(90deg, #BFC3D6 0, #BFC3D6 34%, #D9D9D9 34%, #E4E4E4 100%)'; box.style.boxShadow = 'none'; box.style.color = textColor || '#262626'; }
+      else { var a7 = accent && accent.length === 7 ? accent : '#4F46E5'; box.style.background = 'linear-gradient(100deg, ' + a7 + '1F 0%, ' + a7 + '0A 60%, ' + themeCard + ' 100%)'; box.style.boxShadow = 'inset 4px 0 0 ' + a7; if (textColor) box.style.color = textColor; }
+    }
     else { box.style.background = 'transparent'; box.style.boxShadow = 'none'; box.style.border = '0'; if (textColor) box.style.color = textColor; }
     if (typeof th.radius === 'number' && st.background) box.style.borderRadius = th.radius + 'px';
     var p = el('div', '', String(w.text || '').replace(/\{\{\s*([\w.-]+)\s*\}\}/g, function (m, k) { return params[k] != null ? String(params[k]) : m; }));
@@ -160,6 +173,12 @@ __ECHARTS__
         }
         return;
       }
+      if (w.type === 'table' && window.FusionVisuals && window.FusionVisuals.table) {
+        // 表格與報表畫面共用同一份繪製程式（分組合併、長條、增減、燈號）
+        if (!document.getElementById('fbt-css')) { var css = el('style'); css.id = 'fbt-css'; css.textContent = window.FusionVisuals.tableCss; document.head.appendChild(css); }
+        body.innerHTML = window.FusionVisuals.table(w, r, function (c, v) { return fmt(v, typeof v === 'number' && /率|rate|ratio|pct|percent/i.test(c) ? 'percent' : w.format); });
+        return;
+      }
       if (w.type === 'table' || w.type === 'slicer') {
         var t = el('table'), hr = el('tr'); cols.forEach(function (c) { hr.appendChild(el('th', num.indexOf(c) >= 0 ? 'n' : '', c)); });
         var th = el('thead'); th.appendChild(hr); t.appendChild(th); var tb = el('tbody');
@@ -171,11 +190,14 @@ __ECHARTS__
       var ys = (w.y && w.y.length) ? w.y : num.filter(function (c) { return c !== x; }).slice(0, 1);
       var chart = echarts.init(body); charts.push(chart);
       var tip = function (v) { return fmt(v, w.format); };
+      // 這張圖自己的配色（options.colors）
+      var own = (w.options && Array.isArray(w.options.colors) ? w.options.colors : []).filter(ok), palette0 = palette;
+      if (own.length) palette = own;
       if (w.type === 'pie' || w.type === 'donut') {
         chart.setOption({ color: palette, textStyle: axisText, tooltip: { trigger: 'item', valueFormatter: tip }, legend: { type: 'scroll', bottom: 0, textStyle: axisText },
           series: [{ type: 'pie', radius: w.type === 'donut' ? ['42%', '66%'] : [0, '66%'], center: ['50%', '45%'], label: { formatter: '{d}%', color: textColor || undefined, textBorderWidth: 0 },
             data: r.rows.map(function (row) { return { name: String(row[x]), value: row[ys[0]] }; }) }] });
-        return;
+        palette = palette0; return;
       }
       var cats = []; r.rows.forEach(function (row) { var k = String(row[x]); if (cats.indexOf(k) < 0) cats.push(k); });
       var series;
@@ -191,6 +213,7 @@ __ECHARTS__
         tooltip: { trigger: 'axis', valueFormatter: tip }, legend: series.length > 1 ? { type: 'scroll', top: 0, textStyle: axisText } : undefined,
         xAxis: h ? val : cat, yAxis: h ? cat : val,
         series: series.map(function (s) { return { name: s.name, type: line ? 'line' : 'bar', data: s.data, stack: w.type === 'stacked' ? 't' : undefined, areaStyle: w.type === 'area' ? { opacity: .2 } : undefined, barMaxWidth: 40 }; }) });
+      palette = palette0;
     });
   }
   var tabs = document.getElementById('tabs');

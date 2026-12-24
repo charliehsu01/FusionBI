@@ -97,6 +97,9 @@ public sealed class SettingsStore : ISettingsStore
         s.EntraId.ClientSecret = f(s.EntraId.ClientSecret);
         foreach (var p in s.Sources.SelectMany(src => src.Env.Concat(src.Headers)).Where(p => p.Secret))
             p.Value = f(p.Value);
+        // 資料庫直接連線的密碼（${ENV} 佔位符不是機密，但加密也沒關係，讀回來一樣）
+        foreach (var db in s.Sources.Select(src => src.Database).OfType<DatabaseSourceSettings>())
+            db.Password = f(db.Password);
         return s;
     }
 
@@ -143,11 +146,13 @@ public sealed class SettingsStore : ISettingsStore
     }
 
     /// <summary>
-    /// 第一次啟動的預設資料來源：五個內建範例，全部在本機執行（不需網路與帳號），不能修改或刪除。
+    /// 第一次啟動的預設資料來源：七個內建範例，全部在本機執行（不需網路與帳號），不能修改或刪除。
+    ///   0. 銷售資料（本機 CSV：訂單、產品、門市銷售明細）：內建範例報表都用本機資料，不需網路就能練習
     ///   1. 真正的 Google MCP Toolbox server（以 npx 在本機啟動，查詢本機 SQLite 範例資料庫）
     ///   2. 模擬的 Tableau CRM 客戶資料（本機 JSON 檔）
     ///   3. Tableau MCP 模擬伺服器（node 在本機啟動，tool 與回傳格式和官方 tableau-mcp 相同）
     ///   4. 專案時程（本機 JSON 檔，示範甘特圖）
+    ///   4-1. 營運監控（本機 CSV 檔，示範營運監控看板：庫存、週轉天數 對目標）
     ///   5. 政府開放資料（本機 CSV / JSON 資料夾）
     /// 正式的 MCP 資料來源由管理員在「設定 → 資料來源」新增。
     /// </summary>
@@ -155,6 +160,11 @@ public sealed class SettingsStore : ISettingsStore
 
     private static List<DataSourceConnection> BuiltInDefaults() =>
         [
+            new DataSourceConnection
+            {
+                Id = BuiltInSources.Sales, Name = "範例：銷售資料（本機模擬資料，練習用）",
+                Kind = DataSourceKind.Mock, SampleDataPath = "samples/sales",
+            },
             new DataSourceConnection
             {
                 Id = BuiltInSources.Toolbox, Name = "範例：Google MCP Toolbox（本機 SQLite 銷售資料庫）",
@@ -180,6 +190,11 @@ public sealed class SettingsStore : ISettingsStore
             {
                 Id = BuiltInSources.Projects, Name = "範例：專案時程（本機模擬資料，甘特圖用）",
                 Kind = DataSourceKind.Mock, SampleDataPath = "samples/projects",
+            },
+            new DataSourceConnection
+            {
+                Id = BuiltInSources.Operations, Name = "範例：營運監控（庫存與 週轉天數，本機模擬資料）",
+                Kind = DataSourceKind.Mock, SampleDataPath = "samples/operations",
             },
             new DataSourceConnection
             {

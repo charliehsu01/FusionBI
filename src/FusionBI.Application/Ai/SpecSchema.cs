@@ -91,6 +91,37 @@ internal static class SpecSchema
                 ["sparkline"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("line", "bar", "none") },
             },
         }),
+        ("tableStyle", new JsonObject
+        {
+            ["type"] = "object",
+            ["description"] = "type = table 的樣式（選填），做出企業看板常見的表格：分組合併、欄位內長條、正負增減長條、目標燈號。欄位名稱要和 SQL 回傳的欄位一致",
+            ["properties"] = new JsonObject
+            {
+                ["merge"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "要合併的分組欄（放在 SQL 最左邊、依它排序），例如 [\"事業群\"]：相同的值跨列合併、分組交錯底色" },
+                ["transpose"] = new JsonObject { ["type"] = "boolean", ["description"] = "轉置：第一欄的值變成欄標題、其餘欄位各成一列。用在「指標 × 類別」的小矩陣（例如列 = 庫存 / 燈號 / 週轉天數，欄 = 各產品類別）" },
+                ["totals"] = new JsonObject { ["type"] = "boolean", ["description"] = "是否顯示總計列（有設定樣式時預設不顯示）" },
+                ["columns"] = new JsonObject
+                {
+                    ["type"] = "array",
+                    ["items"] = new JsonObject
+                    {
+                        ["type"] = "object",
+                        ["properties"] = new JsonObject
+                        {
+                            ["name"] = Str("SQL 回傳的欄位名稱"),
+                            ["display"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("text", "bar", "diverging", "status"), ["description"] = "bar = 數字加灰色欄位內長條；diverging = 增減量的正負長條（減少藍色往左、增加紅色往右）；status = 燈號圓點（和 target 欄位比較：超過紅、未超過綠、無資料灰）" },
+                            ["target"] = Str("display = status 時要比較的目標欄位（通常同時把目標欄位設為 hidden）"),
+                            ["invert"] = new JsonObject { ["type"] = "boolean", ["description"] = "true = 越大越好（超過目標為綠、增加為藍）" },
+                            ["group"] = Str("欄標題上方的分組標題，相鄰相同的合併，例如兩個期間的欄位都寫「庫存」"),
+                            ["label"] = Str("顯示的欄標題，例如期間「2026/11」"),
+                            ["hidden"] = new JsonObject { ["type"] = "boolean" },
+                            ["legend"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "圖例文字：status 為 [超過目標, 未超過, 無資料]，diverging 為 [減少, 增加]" },
+                        },
+                        ["required"] = new JsonArray("name"),
+                    },
+                },
+            },
+        }),
         ("slicerStyle", new JsonObject
         {
             ["type"] = "object",
@@ -108,7 +139,7 @@ internal static class SpecSchema
             ["description"] = "type = heatmap / gantt / gauge / barlist 必填：欄位角色 → SQL 輸出欄位別名。" + ComponentHelp(),
             ["additionalProperties"] = new JsonObject { ["type"] = "string" },
         }),
-        ("options", new JsonObject { ["type"] = "object", ["description"] = "type = heatmap / gantt / gauge / barlist 的專屬設定（選填，見 roles 的說明）" }),
+        ("options", new JsonObject { ["type"] = "object", ["description"] = "type = heatmap / gantt / gauge / barlist 的專屬設定（選填，見 roles 的說明）；圖表（bar / line / area / pie…）可填 {\"colors\": [\"#4472C4\"]} 指定這張圖自己的配色（例如兩張單線趨勢圖用不同顏色）" }),
         ("width", new JsonObject { ["type"] = "integer", ["description"] = "1-12" }),
         ("height", new JsonObject { ["type"] = "integer", ["description"] = "1-8，1 約 80px；KPI 2、圖表 4、表格 5" }))
         .Required("id", "type", "title");

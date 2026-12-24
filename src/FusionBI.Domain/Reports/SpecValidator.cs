@@ -35,8 +35,10 @@ public static partial class SpecValidator
         if (spec.Theme is { } theme) ValidateTheme(theme, errors);
         if (spec.Brief is { } brief)
         {
-            if (new[] { brief.Audience, brief.Purpose, brief.Description, brief.Prompt }.Any(x => x?.Length > ReportBrief.MaxLength))
-                errors.Add($"報表需求說明太長（每一欄最多 {ReportBrief.MaxLength} 字）。");
+            if (new[] { brief.Audience, brief.Purpose, brief.Description }.Any(x => x?.Length > ReportBrief.MaxLength))
+                errors.Add($"報表需求的對象、目的或說明太長（每一欄最多 {ReportBrief.MaxLength} 字）。");
+            if (brief.Prompt?.Length > ReportBrief.PromptMaxLength)
+                errors.Add($"報表的製作指示太長（最多 {ReportBrief.PromptMaxLength} 字）。");
             if (!string.IsNullOrWhiteSpace(brief.LayoutId) && ReportLayouts.Find(brief.LayoutId) is null)
                 errors.Add($"找不到版面風格「{brief.LayoutId}」。");
         }
@@ -81,6 +83,25 @@ public static partial class SpecValidator
         return errors;
     }
 
+    private static void ValidateTableStyle(TableStyle ts, string label, List<string> errors)
+    {
+        if (ts.Merge is { Count: > 5 }) errors.Add($"{label} 最多合併 5 個分組欄。");
+        if (ts.Columns is not { } cols) return;
+        if (cols.Count > TableStyle.MaxColumns) errors.Add($"{label} 的欄位樣式太多（最多 {TableStyle.MaxColumns} 個）。");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var c in cols)
+        {
+            if (string.IsNullOrWhiteSpace(c.Name)) { errors.Add($"{label} 有欄位樣式沒有填欄位名稱（name）。"); continue; }
+            if (!seen.Add(c.Name)) errors.Add($"{label} 的欄位「{c.Name}」樣式重複。");
+            if (c.Display is not null && !TableColumnStyle.Displays.Contains(c.Display))
+                errors.Add($"{label} 的欄位「{c.Name}」顯示方式只能是 {string.Join("、", TableColumnStyle.Displays)}。");
+            if (c.Target is not null && c.Display != "status") errors.Add($"{label} 的欄位「{c.Name}」只有 display = status 才能設定 target。");
+            if (c.Label?.Length > 60 || c.Group?.Length > 60) errors.Add($"{label} 的欄位「{c.Name}」標題太長（最多 60 字）。");
+            if (c.Legend is { } lg && (lg.Count > 3 || lg.Any(x => x is null || x.Length > 30)))
+                errors.Add($"{label} 的欄位「{c.Name}」圖例最多 3 項、每項 30 字以內。");
+        }
+    }
+
     private static void ValidateWidget(WidgetSpec w, HashSet<string> ids, HashSet<string> datasets, List<string> errors, bool forExecution)
     {
         var label = $"視覺效果「{(string.IsNullOrWhiteSpace(w.Title) ? w.Id : w.Title)}」";
@@ -93,6 +114,7 @@ public static partial class SpecValidator
             if (ks.Sparkline is not null && !KpiStyle.Sparklines.Contains(ks.Sparkline)) errors.Add($"{label} 的趨勢小圖只能是 {string.Join("、", KpiStyle.Sparklines)}。");
             if (ks.CompareLabel?.Length > 30) errors.Add($"{label} 的比較說明太長（最多 30 字）。");
         }
+        if (w.TableStyle is { } tableStyle) ValidateTableStyle(tableStyle, label, errors);
         if (w.SlicerStyle is { } ss)
         {
             if (ss.Layout is not null && !SlicerStyle.Layouts.Contains(ss.Layout)) errors.Add($"{label} 的排列方式只能是 {string.Join("、", SlicerStyle.Layouts)}。");

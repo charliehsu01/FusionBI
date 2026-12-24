@@ -20,8 +20,8 @@
   "datasets": [
     {
       "name": "orders",
-      "source": "demo-toolbox",
-      "tool": "get_orders",
+      "source": "demo-sales",
+      "tool": "orders",
       "args": {
         "start_date": "{{start_date}}",
         "end_date": "{{end_date}}"
@@ -29,8 +29,8 @@
     },
     {
       "name": "products",
-      "source": "demo-toolbox",
-      "tool": "list_products",
+      "source": "demo-sales",
+      "tool": "products",
       "args": {}
     },
     {
