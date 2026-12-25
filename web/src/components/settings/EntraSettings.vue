@@ -8,6 +8,7 @@ import { absoluteUrl } from '@/utils/base'
 import type { EntraIdSettings } from '@/api/types'
 
 /** 管理員：Microsoft Entra ID（Azure AD）單一登入設定。存檔後立即生效。 */
+const emit = defineEmits<{ saved: [] }>()
 const app = useAppStore()
 const auth = useAuthStore()
 const form = ref<EntraIdSettings>()
@@ -66,8 +67,9 @@ async function save() {
   saving.value = true
   try {
     form.value = await api.saveEntra(form.value)
-    auth.entra = { enabled: form.value.enabled, buttonText: form.value.buttonText }
-    app.notify('success', form.value.enabled ? '已儲存並啟用 Entra ID 登入，登入頁會出現 Microsoft 登入按鈕。' : '已儲存（Entra ID 登入目前未啟用）。', 6000)
+    auth.entra = { ...auth.entra, enabled: form.value.enabled, buttonText: form.value.buttonText }
+    app.notify('success', form.value.enabled ? '已儲存，登入頁的 Microsoft 登入立即使用新設定。' : '已儲存。要讓員工用 Microsoft 帳號登入，請在上方把登入方式切換成「Microsoft Entra ID」。', 6000)
+    emit('saved')
   } catch (e) {
     app.notify('error', errorMessage(e))
   } finally {
@@ -77,20 +79,10 @@ async function save() {
 </script>
 
 <template>
-  <section v-if="form" class="narrow">
-    <h2>單一登入：Microsoft Entra ID</h2>
+  <section v-if="form">
     <p class="muted">
-      啟用後，登入頁會多一個「使用 Microsoft 帳號登入」按鈕，一般員工可以用公司的 Microsoft 365 / Azure AD 帳號登入。
-      系統管理員一律用帳號密碼登入。設定存檔後立即生效，不需重新啟動。
+      一般員工用公司的 Microsoft 365 / Azure AD 帳號登入。設定存檔後立即生效，不需重新啟動。
     </p>
-
-    <label class="switch" :class="{ on: form.enabled }">
-      <input v-model="form.enabled" type="checkbox" />
-      <div>
-        <b>啟用 Entra ID 登入</b>
-        <span>{{ form.enabled ? '登入頁會顯示 Microsoft 登入按鈕' : '目前關閉' }}</span>
-      </div>
-    </label>
 
     <div class="step">
       <div class="step-head">① 回傳網址：在 Azure 註冊應用程式時，填到「重新導向 URI」，平台選「{{ platform }}」</div>
@@ -179,8 +171,7 @@ async function save() {
 </template>
 
 <style scoped>
-.narrow { max-width: 720px; }
-.narrow > p { line-height: 1.7; }
+section > p { line-height: 1.7; }
 .switch, .check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); background: #fff; font-size: 13px; line-height: 1.6; cursor: pointer; margin: 12px 0; }
 .switch.on { border-color: #F2C811; background: #FFFBEA; }
 .switch input, .check input { margin-top: 4px; }

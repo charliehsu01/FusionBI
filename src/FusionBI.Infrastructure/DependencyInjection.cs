@@ -45,12 +45,15 @@ public static class DependencyInjection
         services.AddHttpClient("llm", c => c.Timeout = TimeSpan.FromMinutes(5));
         services.AddHttpClient("entra", c => c.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<Auth.EntraIdClient>();
+        services.AddHttpClient(Auth.CompanySsoClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(130));
+        services.AddSingleton<Auth.CompanySsoClient>();
 
         // 持久化
         services.AddSingleton<ISettingsStore, SettingsStore>();
         services.AddSingleton<IModelStore, ModelStore>();
         services.AddSingleton<ICatalogCacheStore, FileCatalogCacheStore>();
         services.AddSingleton<IReportRepository, ReportRepository>();
+        services.AddSingleton<SampleReports>();
         services.AddSingleton<Application.Reports.ISnapshotStore, SnapshotStore>();
         services.AddSingleton<Application.Users.IUserStore, UserStore>();
         services.AddSingleton<Application.Uploads.IUploadStore, UploadStore>();

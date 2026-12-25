@@ -33,6 +33,16 @@ export function datasetFromCatalog(d: CatalogDataset, existingNames: string[]): 
   return { name, source: d.source, tool: d.fetchTool, args: JSON.parse(JSON.stringify(d.defaultArgs ?? {})) }
 }
 
+/** 內建的範例資料來源（練習資料，都在這台伺服器上）。政府開放資料資料夾雖然也是內建的，但放的是真實資料，不算範例。 */
+export const BUILT_IN_SOURCES = new Set(['demo-sales', 'demo-tableau', 'demo-tableau-mcp', 'demo-projects', 'demo-operations'])
+export const isBuiltInSource = (id?: string | null) => !!id && BUILT_IN_SOURCES.has(id)
+
+/** 顯示用的類型：內建範例一律顯示「內建範例」，不顯示 Toolbox / Tableau 等連線類型，避免誤會成連到外部服務。 */
+/** 顯示用的圖示：內建範例一律用資料庫圖示（不用 Google / Tableau 的圖示）。 */
+export const sourceKindIcon = (kind: string, id?: string | null) => (isBuiltInSource(id) ? 'database' : kindIcon[kind] ?? 'database')
+
+export const sourceKindLabel = (kind: string, id?: string | null) => (isBuiltInSource(id) ? '內建範例' : kindLabel[kind] ?? kind)
+
 export const kindLabel: Record<string, string> = {
   googleToolbox: 'Google MCP Toolbox',
   tableau: 'Tableau MCP',

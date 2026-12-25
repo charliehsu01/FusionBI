@@ -13,6 +13,8 @@ export const router = createRouter({
     { path: '/view/:id', name: 'view', component: () => import('@/views/ViewerView.vue'), meta: { title: '常駐顯示', bare: true } },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { title: '設定', admin: true } },
     { path: '/auth/entra/callback', name: 'entra-callback', component: () => import('@/views/EntraCallbackView.vue'), meta: { title: '登入中', bare: true, public: true } },
+    // 系統管理員的帳號密碼登入（設定了單一登入也一定進得來；可以加入書籤）
+    { path: '/admin-login', redirect: { name: 'login', query: { local: '1' } } },
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: '登入', bare: true, public: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

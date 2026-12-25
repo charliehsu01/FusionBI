@@ -3,7 +3,7 @@
 FusionBI 透過官方的 [Tableau MCP](https://github.com/tableau/tableau-mcp)（`@tableau/mcp-server`）讀取 Tableau 已發佈資料來源。
 以下是**免費**取得 Tableau 環境、連上 FusionBI、做出跨來源報表的完整步驟。
 
-> 想先不申請帳號試試看？內建的資料來源「**範例：Tableau MCP 模擬伺服器**」（`data/samples/tableau-mcp/server.mjs`）
+> 想先不申請帳號試試看？內建的資料來源「**範例：Superstore 銷售**」（模擬 Tableau MCP 伺服器）（`data/samples/tableau-mcp/server.mjs`）
 > 提供和官方相同的 tool 與回傳格式，資料是固定亂數產生的 Superstore 訂單與業績目標。打開範例報表「Tableau MCP 範例：拆解與融合」，
 > 或在「建立報表 → 加入資料集」選它練習第 6 節的查詢建構器與工作簿檢視。模擬伺服器的資料來源與檢視 ID 是固定的，
 > 換成真正的 Tableau 時，用查詢建構器重新挑選資料來源即可（ID 會不同）。

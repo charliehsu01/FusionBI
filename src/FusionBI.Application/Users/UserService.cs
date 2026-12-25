@@ -72,7 +72,7 @@ public static class PasswordHasher
 public sealed partial class UserService(IUserStore store, TimeProvider clock)
 {
     public const int MinPasswordLength = 8;
-    public const string AdminMustUsePassword = "系統管理員帳號請使用帳號密碼登入，不能用 Microsoft 帳號登入。";
+    public const string AdminMustUsePassword = "系統管理員帳號請使用帳號密碼登入，不能用單一登入（Microsoft 或公司帳號）。";
     private const int MaxFailures = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 

@@ -95,6 +95,9 @@ public sealed class SettingsStore : ISettingsStore
         s.Llm.AzureFoundry.ApiKey = f(s.Llm.AzureFoundry.ApiKey);
         s.Llm.AzureFoundry.ClientSecret = f(s.Llm.AzureFoundry.ClientSecret);
         s.EntraId.ClientSecret = f(s.EntraId.ClientSecret);
+        s.CompanySso ??= new CompanySsoSettings();
+        foreach (var h in s.CompanySso.ValidateHeaders.Where(h => h.Secret))
+            h.Value = f(h.Value);
         foreach (var p in s.Sources.SelectMany(src => src.Env.Concat(src.Headers)).Where(p => p.Secret))
             p.Value = f(p.Value);
         // 資料庫直接連線的密碼（${ENV} 佔位符不是機密，但加密也沒關係，讀回來一樣）
@@ -127,6 +130,7 @@ public sealed class SettingsStore : ISettingsStore
     private static AppSettings Migrate(AppSettings settings)
     {
         settings.Sources.RemoveAll(s => BuiltInSources.Retired.TryGetValue(s.Id, out var endpoint) && s.Endpoint == endpoint);
+        settings.Sources.RemoveAll(s => BuiltInSources.RemovedBuiltIns.Contains(s.Id)); // 已移除的內建範例（例如 Google Toolbox 範例）
         var defaults = BuiltInDefaults();
         for (var i = 0; i < defaults.Count; i++)
         {
@@ -146,9 +150,10 @@ public sealed class SettingsStore : ISettingsStore
     }
 
     /// <summary>
-    /// 第一次啟動的預設資料來源：七個內建範例，全部在本機執行（不需網路與帳號），不能修改或刪除。
+    /// 第一次啟動的預設資料來源：六個內建來源，資料都在這台伺服器上（不需帳號、不需網路），不能修改或刪除。
+    /// 名稱刻意不寫 Toolbox / Tableau 等產品名稱，畫面上也只顯示「內建範例」，避免誤會成連到外部服務；
+    /// 啟動時 <see cref="Migrate"/> 會把舊名稱換成這裡的名稱。
     ///   0. 銷售資料（本機 CSV：訂單、產品、門市銷售明細）：內建範例報表都用本機資料，不需網路就能練習
-    ///   1. 真正的 Google MCP Toolbox server（以 npx 在本機啟動，查詢本機 SQLite 範例資料庫）
     ///   2. 模擬的 Tableau CRM 客戶資料（本機 JSON 檔）
     ///   3. Tableau MCP 模擬伺服器（node 在本機啟動，tool 與回傳格式和官方 tableau-mcp 相同）
     ///   4. 專案時程（本機 JSON 檔，示範甘特圖）
@@ -162,25 +167,17 @@ public sealed class SettingsStore : ISettingsStore
         [
             new DataSourceConnection
             {
-                Id = BuiltInSources.Sales, Name = "範例：銷售資料（本機模擬資料，練習用）",
+                Id = BuiltInSources.Sales, Name = "範例：銷售資料",
                 Kind = DataSourceKind.Mock, SampleDataPath = "samples/sales",
             },
             new DataSourceConnection
             {
-                Id = BuiltInSources.Toolbox, Name = "範例：Google MCP Toolbox（本機 SQLite 銷售資料庫）",
-                Kind = DataSourceKind.GoogleToolbox, Transport = McpTransportKind.Stdio,
-                Command = "npx",
-                Args = ["-y", "@toolbox-sdk/server@1.20.0", "--stdio", "--disable-version-check", "--config", "{dataDir}/samples/toolbox/tools.yaml"],
-                TimeoutSeconds = 180,
-            },
-            new DataSourceConnection
-            {
-                Id = BuiltInSources.Tableau, Name = "範例：Tableau CRM 客戶（本機模擬資料）",
+                Id = BuiltInSources.Tableau, Name = "範例：CRM 客戶",
                 Kind = DataSourceKind.Mock, SampleDataPath = "samples/tableau",
             },
             new DataSourceConnection
             {
-                Id = BuiltInSources.TableauMcp, Name = "範例：Tableau MCP 模擬伺服器（Superstore，官方回傳格式）",
+                Id = BuiltInSources.TableauMcp, Name = "範例：Superstore 銷售",
                 Kind = DataSourceKind.Tableau, Transport = McpTransportKind.Stdio,
                 Command = "node",
                 Args = ["{dataDir}/samples/tableau-mcp/server.mjs"],
@@ -188,12 +185,12 @@ public sealed class SettingsStore : ISettingsStore
             },
             new DataSourceConnection
             {
-                Id = BuiltInSources.Projects, Name = "範例：專案時程（本機模擬資料，甘特圖用）",
+                Id = BuiltInSources.Projects, Name = "範例：專案時程",
                 Kind = DataSourceKind.Mock, SampleDataPath = "samples/projects",
             },
             new DataSourceConnection
             {
-                Id = BuiltInSources.Operations, Name = "範例：營運監控（庫存與 週轉天數，本機模擬資料）",
+                Id = BuiltInSources.Operations, Name = "範例：營運監控",
                 Kind = DataSourceKind.Mock, SampleDataPath = "samples/operations",
             },
             new DataSourceConnection

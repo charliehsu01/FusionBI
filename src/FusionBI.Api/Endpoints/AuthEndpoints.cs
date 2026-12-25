@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using FusionBI.Domain.Settings;
 using FusionBI.Infrastructure.Auth;
+using FusionBI.Application.Common;
 
 namespace FusionBI.Api.Endpoints;
 
@@ -37,22 +38,32 @@ public static class AuthEndpoints
             var entra = all.EntraId;
             // Demo 模式：登入頁顯示預設管理員帳號（只在預設密碼仍有效時）
             var demo = general.DemoMode ? await users.DemoAccountAsync(admin, ct) : null;
+            var login = LoginSettings.Effective(all);
+            var company = all.CompanySso ?? new CompanySsoSettings();
             return Results.Ok(new
             {
                 needsSetup,
                 openLogin = general.OpenLogin,
                 demoMode = general.DemoMode,
                 demoAccount = demo is null ? null : new { username = demo.Username, password = demo.Password },
-                entra = new { enabled = entra.Enabled && entra.IsConfigured, buttonText = entra.ButtonText, mode = entra.Mode },
+                entra = new { enabled = login.Method == LoginMethod.EntraId && entra.IsConfigured, buttonText = entra.ButtonText, mode = entra.Mode },
+                companySso = new { enabled = login.Method == LoginMethod.CompanySso && company.IsConfigured, buttonText = company.ButtonText },
+                login = new { method = login.Method, allowMemberPassword = login.MembersMayUsePassword, autoRedirect = login.AutoRedirect },
                 user = user is null || user.Disabled ? null : Info(user, general.DemoMode),
             });
         }).AllowAnonymous();
 
         g.MapPost("/login", async (LoginRequest body, HttpContext http, UserService users, ISettingsStore settings, CancellationToken ct) =>
         {
-            var general = (await settings.GetAsync(ct)).General;
-            var (user, error) = await users.LoginAsync(body, ct, general.OpenLogin);
+            var all = await settings.GetAsync(ct);
+            var general = all.General;
+            var login = LoginSettings.Effective(all);
+            // 使用單一登入時，帳號密碼只留給系統管理員（除非管理員允許一般員工也用）；開放登入也不會自動建立帳號
+            var (user, error) = await users.LoginAsync(body, ct, general.OpenLogin && login.MembersMayUsePassword);
             if (user is null) return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "登入失敗", detail: error);
+            if (user.Role != UserRole.Admin && !login.MembersMayUsePassword)
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "登入失敗",
+                    detail: (login.Method == LoginMethod.EntraId ? "請用 Microsoft 帳號登入" : "請用公司帳號登入") + "（登入頁上的單一登入按鈕）。帳號密碼登入只開放給系統管理員。");
             await SignInAsync(http, user);
             return Results.Ok(Info(user, general.DemoMode));
         }).AllowAnonymous();
@@ -64,13 +75,24 @@ public static class AuthEndpoints
             return Results.Ok(UserInfo.From(user));
         }).AllowAnonymous();
 
-        g.MapPost("/logout", async (HttpContext http) =>
+        g.MapPost("/logout", async (HttpContext http, ISettingsStore settings, UserService users, CancellationToken ct) =>
         {
+            var id = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var user = id is null ? null : await users.FindAsync(id, ct);
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return Results.NoContent();
+            // 用公司帳號登入的人：一併登出公司登入中心，否則回到登入頁又會直接登入
+            var all = await settings.GetAsync(ct);
+            var company = all.CompanySso ?? new CompanySsoSettings();
+            if (user?.ExternalProvider == CompanyProvider && company.LogoutUrl.Length > 0)
+            {
+                var back = $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}/login?loggedOut=1";
+                return Results.Ok(new { redirect = CompanySsoUrls.WithReturnUrl(EnvExpander.Expand(company.LogoutUrl) ?? "", company.ReturnUrlParameter, back, appendWhenNoPlaceholder: false) });
+            }
+            return Results.Ok(new { redirect = (string?)null });
         }).AllowAnonymous();
 
         MapEntraEndpoints(g);
+        MapCompanySsoEndpoints(g);
 
         g.MapPost("/password", async (ChangePasswordRequest body, HttpContext http, UserService users, CancellationToken ct) =>
         {
@@ -247,6 +269,187 @@ public static class AuthEndpoints
             await SignInAsync(http, user);
             return Results.Redirect((req.PathBase.Value ?? "") + st.ReturnUrl);
         }).AllowAnonymous();
+    }
+
+    // ── 公司內部登入（自訂 token 驗證） ──
+
+    public const string CompanyProvider = "company";
+    private const string SsoCookie = "fusionbi.sso";
+    private sealed record SsoState(string Nonce, string ReturnUrl, string? ProbeAdminId, DateTimeOffset Expires);
+
+    /// <summary>管理員「實際登入一次」的結果（不登入，只給設定頁看），10 分鐘內有效。</summary>
+    public sealed record SsoProbeResult(CompanySsoProbe Result, string AdminId, string TokenSource, string TokenName, bool TokenFound,
+        IReadOnlyList<string> CookieNames, IReadOnlyList<string> ParameterNames, DateTimeOffset Expires);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SsoProbeResult> Probes = new();
+
+    public static SsoProbeResult? TakeProbe(string id, string adminId)
+    {
+        foreach (var (k, v) in Probes) if (v.Expires < DateTimeOffset.UtcNow) Probes.TryRemove(k, out _);
+        return Probes.TryGetValue(id, out var r) && r.AdminId == adminId ? r : null;
+    }
+
+    /// <summary>公司登入中心要導回的網址：管理員有指定就用指定的，否則依目前網址（含 IIS 虛擬目錄）產生。</summary>
+    public static string SsoCallbackUrl(HttpRequest req, CompanySsoSettings s) =>
+        s.CallbackUrl.Length > 0 ? s.CallbackUrl : $"{req.Scheme}://{req.Host}{req.PathBase}{CompanySsoValidator.CallbackPath}";
+
+    private static string SsoCookiePath(HttpRequest req) => (req.PathBase.Value ?? "") + "/api/auth/sso";
+
+    private static void AppendSsoState(HttpContext http, IDataProtectionProvider dp, SsoState st) =>
+        http.Response.Cookies.Append(SsoCookie, dp.CreateProtector("FusionBI.CompanySso.v1").Protect(JsonSerializer.Serialize(st)), new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = http.Request.IsHttps,
+            // 有些登入中心用表單 POST 導回來：https 時用 None 才帶得回來；http（本機測試）只能用 Lax
+            SameSite = http.Request.IsHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            Path = SsoCookiePath(http.Request),
+            MaxAge = TimeSpan.FromMinutes(10),
+        });
+
+    private static SsoState? ReadSsoState(HttpContext http, IDataProtectionProvider dp)
+    {
+        var raw = http.Request.Cookies[SsoCookie];
+        http.Response.Cookies.Delete(SsoCookie, new CookieOptions { Path = SsoCookiePath(http.Request), Secure = http.Request.IsHttps, SameSite = http.Request.IsHttps ? SameSiteMode.None : SameSiteMode.Lax });
+        if (raw is null) return null;
+        try
+        {
+            var st = JsonSerializer.Deserialize<SsoState>(dp.CreateProtector("FusionBI.CompanySso.v1").Unprotect(raw));
+            return st is null || st.Expires < DateTimeOffset.UtcNow ? null : st;
+        }
+        catch (Exception e) when (e is CryptographicException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static IResult ToLoginWithSsoError(HttpRequest req, string message) =>
+        Results.Redirect($"{req.PathBase}/login?ssoError={Uri.EscapeDataString(message)}");
+
+    private static string? ClientIp(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
+
+    /// <summary>依設定從 cookie 或網址參數 / 表單欄位取得 token。</summary>
+    private static async Task<string?> ReadTokenAsync(HttpRequest req, CompanySsoSettings s, CancellationToken ct)
+    {
+        if (s.TokenSource == SsoTokenSource.Cookie) return req.Cookies[s.TokenName];
+        if (req.Query[s.TokenName].ToString() is { Length: > 0 } q) return q;
+        if (req.HasFormContentType)
+        {
+            var form = await req.ReadFormAsync(ct);
+            if (form[s.TokenName].ToString() is { Length: > 0 } f) return f;
+        }
+        return null;
+    }
+
+    private static async Task<IReadOnlyList<string>> ParameterNamesAsync(HttpRequest req, CancellationToken ct)
+    {
+        var names = req.Query.Keys.ToList();
+        if (req.HasFormContentType) names.AddRange((await req.ReadFormAsync(ct)).Keys);
+        return names.Distinct(StringComparer.Ordinal).Take(50).ToList();
+    }
+
+    private static async Task<(AppUser? User, string? Error)> CompanyLoginAsync(CompanySsoSettings s, CompanyIdentity id, UserService users, CancellationToken ct)
+    {
+        var (user, error) = await users.ExternalLoginAsync(new ExternalIdentity(CompanyProvider, id.UserId, id.UserId, id.Email, id.DisplayName), s.AutoCreateUsers, "", ct);
+        return (user, error);
+    }
+
+    private static void MapCompanySsoEndpoints(RouteGroupBuilder g)
+    {
+        // 登入頁按「使用公司帳號登入」→（cookie 模式且已經有 token 就直接驗證）→ 轉到公司登入頁
+        g.MapGet("/sso/login", async (string? returnUrl, bool? probe, HttpContext http, ISettingsStore settings, CompanySsoClient client,
+            UserService users, IDataProtectionProvider dp, CancellationToken ct) =>
+        {
+            var req = http.Request;
+            var all = await settings.GetAsync(ct);
+            var s = all.CompanySso ?? new CompanySsoSettings();
+            string? probeAdmin = null;
+            if (probe == true)
+            {
+                // 設定頁的「實際登入測試」：只有管理員能用，結果只回到設定頁，不會用這個身分登入
+                if (!http.User.IsInRole(nameof(UserRole.Admin))) return Results.Redirect($"{req.PathBase}/login");
+                if (!s.IsConfigured) return Results.Redirect($"{req.PathBase}/settings?tab=sso&ssoProbeError={Uri.EscapeDataString("請先填好並儲存公司內部登入的設定。")}");
+                probeAdmin = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            }
+            else if (LoginSettings.Effective(all).Method != LoginMethod.CompanySso || !s.IsConfigured)
+            {
+                return ToLoginWithSsoError(req, "公司內部登入目前沒有啟用。");
+            }
+
+            var target = SafeReturnUrl(returnUrl);
+            if (probeAdmin is null && s.TokenSource == SsoTokenSource.Cookie && req.Cookies[s.TokenName] is { Length: > 0 } existing)
+            {
+                // 公司登入中心已經登入（共用網域的 cookie 還在）：不用再跳轉
+                var r = await client.ProbeAsync(s, existing, ClientIp(http), ct);
+                if (r is { Ok: true, Identity: { } who })
+                {
+                    var (user, _) = await CompanyLoginAsync(s, who, users, ct);
+                    if (user is not null)
+                    {
+                        await SignInAsync(http, user);
+                        return Results.Redirect((req.PathBase.Value ?? "") + target);
+                    }
+                }
+            }
+
+            AppendSsoState(http, dp, new SsoState(Random32(), target, probeAdmin, DateTimeOffset.UtcNow.AddMinutes(10)));
+            var loginUrl = EnvExpander.Expand(s.LoginUrl) ?? "";
+            return Results.Redirect(CompanySsoUrls.WithReturnUrl(loginUrl, s.ReturnUrlParameter, SsoCallbackUrl(req, s)));
+        }).AllowAnonymous();
+
+        // 公司登入中心導回這裡（GET，或用表單 POST 回來）
+        async Task<IResult> Callback(HttpContext http, ISettingsStore settings, CompanySsoClient client, UserService users,
+            IDataProtectionProvider dp, ILoggerFactory logs, CancellationToken ct)
+        {
+            var req = http.Request;
+            http.Response.Headers["Referrer-Policy"] = "no-referrer"; // 網址裡可能有 token，不要外流
+            var st = ReadSsoState(http, dp);
+            var all = await settings.GetAsync(ct);
+            var s = all.CompanySso ?? new CompanySsoSettings();
+            var token = await ReadTokenAsync(req, s, ct);
+            var log = logs.CreateLogger("FusionBI.CompanySso");
+
+            if (st?.ProbeAdminId is { } adminId)
+            {
+                var result = token is null
+                    ? new CompanySsoProbe(false, "沒有收到 token。", null, null, null, false, null, [], 0)
+                    : await client.ProbeAsync(s, token, ClientIp(http), ct);
+                var id = Random32();
+                Probes[id] = new SsoProbeResult(result, adminId, s.TokenSource.ToString(), s.TokenName, token is not null,
+                    req.Cookies.Keys.Where(k => !k.StartsWith(".AspNetCore", StringComparison.Ordinal) && k != SsoCookie).Take(50).ToList(),
+                    await ParameterNamesAsync(req, ct), DateTimeOffset.UtcNow.AddMinutes(10));
+                return Results.Redirect($"{req.PathBase}/settings?tab=sso&ssoProbe={id}");
+            }
+
+            if (LoginSettings.Effective(all).Method != LoginMethod.CompanySso || !s.IsConfigured)
+                return ToLoginWithSsoError(req, "公司內部登入目前沒有啟用。");
+            if (token is null)
+            {
+                log.LogWarning("公司內部登入：導回時沒有 token（{Source} {Name}）。收到的 cookie：{Cookies}", s.TokenSource, s.TokenName, string.Join(",", req.Cookies.Keys));
+                return ToLoginWithSsoError(req, s.TokenSource == SsoTokenSource.Cookie
+                    ? $"登入中心導回來時沒有找到 cookie「{s.TokenName}」。請管理員確認 cookie 名稱，以及登入中心與 FusionBI 在同一個上層網域。"
+                    : $"登入中心導回來時沒有帶參數「{s.TokenName}」。請管理員確認參數名稱。");
+            }
+            // 網址參數的 token 必須是從 FusionBI 登入頁出發的（防止別人用自己的 token 做成連結，讓你登入成他的帳號）
+            if (s.TokenSource == SsoTokenSource.Query && st is null)
+                return ToLoginWithSsoError(req, "登入逾時或不是從 FusionBI 出發的登入，請重新按一次「" + s.ButtonText + "」。");
+
+            CompanyIdentity who;
+            try
+            {
+                who = await client.ValidateAsync(s, token, ClientIp(http), ct);
+            }
+            catch (CompanySsoException e)
+            {
+                return ToLoginWithSsoError(req, e.Message);
+            }
+            var (user, error) = await CompanyLoginAsync(s, who, users, ct);
+            if (user is null) return ToLoginWithSsoError(req, error ?? "登入失敗。");
+            await SignInAsync(http, user);
+            return Results.Redirect((req.PathBase.Value ?? "") + (st?.ReturnUrl ?? "/"));
+        }
+
+        g.MapGet("/sso/callback", Callback).AllowAnonymous();
+        g.MapPost("/sso/callback", Callback).AllowAnonymous().DisableAntiforgery();
     }
 
     /// <summary>管理員：使用者管理。</summary>

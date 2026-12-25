@@ -12,7 +12,7 @@ import { useAppStore } from '@/stores/app'
 import { useReportStore } from '@/stores/report'
 import { useAuthStore } from '@/stores/auth'
 import { api, errorMessage } from '@/api/client'
-import { datasetFromCatalog, kindIcon, kindLabel } from '@/utils/catalog'
+import { datasetFromCatalog, sourceKindIcon, sourceKindLabel } from '@/utils/catalog'
 import UploadDialog from '@/components/uploads/UploadDialog.vue'
 import DataPathPicker from '@/components/common/DataPathPicker.vue'
 import type { UploadedDataset } from '@/api/types'
@@ -305,7 +305,7 @@ async function onUploaded(ds: UploadedDataset) {
 
         <div class="list">
           <div v-for="s in sources" :key="s.sourceId" class="src">
-            <div class="src-head"><Icon :name="kindIcon[s.kind]" :size="16" /><b>{{ s.sourceName }}</b><span class="tag">{{ kindLabel[s.kind] }}</span><span v-if="s.fetchedAt && !s.loading" class="muted small fetched" title="資料集清單有快取，按上方重新整理可立即更新">{{ ago(s.fetchedAt) }}更新</span></div>
+            <div class="src-head"><Icon :name="sourceKindIcon(s.kind, s.sourceId)" :size="16" /><b>{{ s.sourceName }}</b><span class="tag">{{ sourceKindLabel(s.kind, s.sourceId) }}</span><span v-if="s.fetchedAt && !s.loading" class="muted small fetched" title="資料集清單有快取，按上方重新整理可立即更新">{{ ago(s.fetchedAt) }}更新</span></div>
             <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? '正在更新資料集清單…' : '正在讀取資料集（第一次會比較久，讀完會自動出現）…' }}</div>
             <ErrorHint v-else-if="s.error" :error="s.error" compact />
             <template v-for="(d, i) in s.datasets" :key="d.key">
@@ -368,7 +368,7 @@ async function onUploaded(ds: UploadedDataset) {
       <p class="muted small">每個資料集會成為報表中的一張資料表。日期類參數預設會變成報表參數（例如開始 / 結束日期），之後可以在「篩選」窗格調整。</p>
       <div v-for="[k, p] in pickedEntries" :key="k" class="cfg">
         <div class="cfg-head">
-          <Icon :name="kindIcon[app.catalog?.sources.find(s => s.sourceId === p.d.source)?.kind ?? 'mock']" :size="14" />
+          <Icon :name="sourceKindIcon(app.catalog?.sources.find(s => s.sourceId === p.d.source)?.kind ?? 'mock', p.d.source)" :size="14" />
           <b>{{ p.d.name }}</b>
           <span class="muted small">{{ app.sourceName(p.d.source) }} · tool <code>{{ p.d.fetchTool }}</code></span>
         </div>

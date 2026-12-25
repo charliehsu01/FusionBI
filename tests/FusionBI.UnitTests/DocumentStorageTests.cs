@@ -185,6 +185,81 @@ public sealed class DocumentStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task RemovedToolboxSampleIsCleanedUpOnStartup()
+    {
+        var samples = Path.Combine(_dir, "samples", "reports");
+        Directory.CreateDirectory(samples);
+        var current = "{\"id\":\"demo\",\"datasets\":[{\"name\":\"o\",\"source\":\"demo-sales\",\"tool\":\"orders\"}]}";
+        await File.WriteAllTextAsync(Path.Combine(samples, "demo.json"), current);
+        var db = Sqlite();
+        await db.EnsureSchemaAsync(default);
+        // 舊版範例（被當成使用者改過，平常不會覆蓋）還在用 demo-toolbox
+        await db.PutAsync(DocKinds.Report, "demo", "{\"id\":\"demo\",\"datasets\":[{\"name\":\"o\",\"source\": \"demo-toolbox\",\"tool\":\"get_orders\"}]}", default);
+        await db.PutAsync(DocKinds.Meta, "sample-reports", "{\"version\":2,\"reports\":{\"demo\":\"edited\"}}", default);
+        // 使用者自己的報表：不動
+        await db.PutAsync(DocKinds.Report, "mine", "{\"source\":\"demo-toolbox\"}", default);
+        await db.PutAsync(DocKinds.Model, DocKinds.Main, """
+            {"relationships":[
+              {"from":{"source":"demo-toolbox","dataset":"get_orders","field":"product_id"},"to":{"source":"demo-toolbox","dataset":"list_products","field":"product_id"}},
+              {"from":{"source":"demo-toolbox","dataset":"sales_by_month","field":"m"},"to":{"source":"demo-sales","dataset":"orders","field":"m"}}],
+             "datasets":[
+              {"source":"demo-toolbox","dataset":"get_orders","description":"舊","sampleArgs":{"start_date":"2026-01-01"}},
+              {"source":"demo-sales","dataset":"products","description":"已經有了"},
+              {"source":"demo-toolbox","dataset":"list_products","description":"重複"},
+              {"source":"demo-toolbox","dataset":"sales_by_month"}]}
+            """, default);
+
+        await DatabaseInitializer.InitializeAsync(db, _dir, NullLogger.Instance, default);
+
+        Assert.Equal(current, (await db.GetAsync(DocKinds.Report, "demo", default))!.Content);
+        Assert.Equal("{\"source\":\"demo-toolbox\"}", (await db.GetAsync(DocKinds.Report, "mine", default))!.Content);
+        var model = System.Text.Json.Nodes.JsonNode.Parse((await db.GetAsync(DocKinds.Model, DocKinds.Main, default))!.Content)!;
+        Assert.DoesNotContain("demo-toolbox", model.ToJsonString());
+        var rel = Assert.Single(model["relationships"]!.AsArray());
+        Assert.Equal(("orders", "products"), ((string)rel!["from"]!["dataset"]!, (string)rel["to"]!["dataset"]!));
+        var datasets = model["datasets"]!.AsArray();
+        Assert.Equal("orders:舊,products:已經有了", string.Join(",", datasets.Select(d => $"{d!["dataset"]}:{d["description"]}")));
+        Assert.Null(datasets[0]!["sampleArgs"]);
+    }
+
+    [Fact]
+    public async Task SampleReportsAreListedAndCanBeRestored()
+    {
+        var samples = Path.Combine(_dir, "samples", "reports");
+        Directory.CreateDirectory(samples);
+        var original = "{\"id\":\"demo\",\"title\":\"示範\",\"description\":\"說明\",\"pages\":[{\"id\":\"p1\",\"name\":\"頁\",\"widgets\":[]}]}";
+        await File.WriteAllTextAsync(Path.Combine(samples, "demo.json"), original);
+        var db = Sqlite();
+        await db.EnsureSchemaAsync(default);
+        await DatabaseInitializer.SeedSampleReportsAsync(db, _dir, NullLogger.Instance, default);
+        var service = new SampleReports(db, Microsoft.Extensions.Options.Options.Create(new StorageOptions { DataDirectory = _dir }));
+
+        var info = Assert.Single(await service.ListAsync(default));
+        Assert.Equal(("demo", "示範", 1, true, false), (info.Id, info.Title, info.PageCount, info.Exists, info.Edited));
+
+        // 有人改過 → 標成已修改；還原後回到內建版本
+        await db.PutAsync(DocKinds.Report, "demo", original.Replace("示範", "改過"), default);
+        Assert.True(Assert.Single(await service.ListAsync(default)).Edited);
+        Assert.True(await service.RestoreAsync("demo", default));
+        Assert.Equal(original, (await db.GetAsync(DocKinds.Report, "demo", default))!.Content);
+        Assert.False(Assert.Single(await service.ListAsync(default)).Edited);
+
+        // 刪掉 → 卡片還在（可以還原）；還原後下次更新範例照常（沒有被當成使用者改過）
+        await db.DeleteAsync(DocKinds.Report, "demo", default);
+        Assert.False(Assert.Single(await service.ListAsync(default)).Exists);
+        Assert.True(await service.RestoreAsync("demo", default));
+        var v2 = original.Replace("說明", "新版說明");
+        await File.WriteAllTextAsync(Path.Combine(samples, "demo.json"), v2);
+        await DatabaseInitializer.SeedSampleReportsAsync(db, _dir, NullLogger.Instance, default);
+        Assert.Equal(v2, (await db.GetAsync(DocKinds.Report, "demo", default))!.Content);
+
+        Assert.True(service.IsSample("demo"));
+        Assert.False(service.IsSample("demo-copy"));
+        Assert.False(await service.RestoreAsync("missing", default));
+        Assert.False(await service.RestoreAsync("../x", default));
+    }
+
+    [Fact]
     public async Task SampleReportsUpdateOnlyWhenTheUserHasNotEditedThem()
     {
         var samples = Path.Combine(_dir, "samples", "reports");

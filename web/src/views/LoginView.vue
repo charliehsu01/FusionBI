@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/api/client'
@@ -20,8 +20,34 @@ const error = ref<string>()
 
 const setupMode = computed(() => auth.needsSetup)
 
-// Entra ID 登入失敗時，後端會帶著 entraError 轉回登入頁
+// 單一登入失敗時，後端會帶著 entraError / ssoError 轉回登入頁
 if (typeof route.query.entraError === 'string') error.value = route.query.entraError
+if (typeof route.query.ssoError === 'string') error.value = route.query.ssoError
+
+/** /login?local=1：系統管理員用帳號密碼登入（自動轉到單一登入時的後門） */
+const showLocal = ref(route.query.local === '1')
+const sso = computed(() => auth.entra.enabled || auth.companySso.enabled)
+/** 系統管理員登入（/admin-login 或按了「系統管理員登入」）：只顯示帳號密碼，不顯示單一登入按鈕 */
+const adminMode = computed(() => showLocal.value && sso.value && !setupMode.value)
+/** 帳號密碼表單：第一次建立管理員、允許一般員工用帳號密碼、或管理員點了「系統管理員登入」 */
+const passwordForm = computed(() => setupMode.value || !sso.value || auth.login.allowMemberPassword || showLocal.value)
+const redirectTarget = () => (typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/')
+
+function companyLogin() {
+  error.value = undefined
+  busy.value = true
+  window.location.href = withBase(`api/auth/sso/login?returnUrl=${encodeURIComponent(redirectTarget())}`)
+}
+
+// 自動轉到單一登入：登入失敗、剛登出、或指定 local=1 時不轉（避免無限循環，也讓管理員進得來）
+onMounted(async () => {
+  await auth.ensureLoaded()
+  const skip = setupMode.value || !!error.value || showLocal.value || auth.justLoggedOut || route.query.loggedOut === '1'
+  auth.justLoggedOut = false
+  if (skip || !auth.login.autoRedirect) return
+  if (auth.companySso.enabled) companyLogin()
+  else if (auth.entra.enabled) void entraLogin()
+})
 
 async function entraLogin() {
   const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
@@ -48,7 +74,7 @@ async function submit() {
   busy.value = true
   try {
     if (setupMode.value) await auth.setup(username.value, displayName.value, password.value)
-    else await auth.login(username.value, password.value)
+    else await auth.signIn(username.value, password.value)
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
     await router.replace(redirect)
   } catch (e) {
@@ -84,23 +110,37 @@ async function submit() {
         <p class="muted">這是第一次使用。請建立管理員帳號：管理員負責設定 MCP 資料來源連線、AI 模型，以及新增員工帳號。</p>
       </template>
       <template v-else>
-        <h1>登入</h1>
-        <p v-if="auth.openLogin" class="muted">
-          輸入帳號和密碼就能登入。<b>第一次使用</b>的帳號會自動建立（之後請用同一組密碼）。
-          系統管理員請用管理員帳號登入。
-        </p>
-        <p v-else class="muted">使用系統管理員給你的帳號登入。</p>
+        <template v-if="adminMode">
+          <h1>系統管理員登入</h1>
+          <p class="muted">用系統管理員的帳號密碼登入。單一登入設定有問題時，也可以從這裡進來修改設定。</p>
+        </template>
+        <template v-else>
+          <h1>登入</h1>
+          <p v-if="!passwordForm" class="muted">請用公司提供的帳號登入。</p>
+          <p v-else-if="auth.openLogin && (!sso || auth.login.allowMemberPassword)" class="muted">
+            輸入帳號和密碼就能登入。<b>第一次使用</b>的帳號會自動建立（之後請用同一組密碼）。
+            系統管理員請用管理員帳號登入。
+          </p>
+          <p v-else class="muted">使用系統管理員給你的帳號登入。</p>
+        </template>
       </template>
 
-      <template v-if="!setupMode && auth.entra.enabled">
+      <template v-if="!setupMode && !adminMode && auth.entra.enabled">
         <button type="button" class="ms" :disabled="busy" @click="entraLogin">
           <span class="ms-logo" aria-hidden="true"><i /><i /><i /><i /></span>
           {{ auth.entra.buttonText || '使用 Microsoft 帳號登入' }}
         </button>
-        <div class="or"><span>或使用帳號密碼</span></div>
+        <div v-if="passwordForm" class="or"><span>或使用帳號密碼</span></div>
+      </template>
+      <template v-if="!setupMode && !adminMode && auth.companySso.enabled">
+        <button type="button" class="ms" :disabled="busy" @click="companyLogin">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14.5V3l6-1.5v13M8 5.5h6v9M4 5h2M4 7.5h2M4 10h2M10 8h2M10 10.5h2M1 14.5h14" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
+          {{ auth.companySso.buttonText || '使用公司帳號登入' }}
+        </button>
+        <div v-if="passwordForm" class="or"><span>或使用帳號密碼</span></div>
       </template>
 
-      <div v-if="!setupMode && auth.demoAccount" class="demo">
+      <div v-if="!setupMode && auth.demoAccount && passwordForm" class="demo">
         <div class="demo-head"><span class="tag">DEMO</span> 系統管理員帳號</div>
         <div class="cred">
           <span>帳號 <code>{{ auth.demoAccount.username }}</code></span>
@@ -109,8 +149,9 @@ async function submit() {
         </div>
       </div>
 
+      <template v-if="passwordForm">
       <label class="field"><span>帳號</span>
-        <input v-model="username" autocomplete="username" autofocus required placeholder="例如 admin 或 amy.chen" />
+        <input v-model="username" autocomplete="username" :autofocus="!sso || showLocal" required placeholder="例如 admin 或 amy.chen" />
       </label>
       <label v-if="setupMode" class="field"><span>顯示名稱（選填）</span>
         <input v-model="displayName" placeholder="例如 系統管理員" />
@@ -123,14 +164,20 @@ async function submit() {
       </label>
       <div v-if="setupMode" class="muted small">密碼至少 8 個字元。</div>
 
+      </template>
+
       <div v-if="error" class="error">{{ error }}</div>
 
-      <button class="btn primary" type="submit" :disabled="busy || !username || !password">
-        <span v-if="busy" class="spinner sm light" /> {{ setupMode ? '建立管理員並登入' : '登入' }}
-      </button>
-      <p v-if="!setupMode" class="muted small foot">
-        {{ auth.openLogin ? '帳號：英文、數字或 . _ @ -，密碼至少 8 個字元。' : '' }}忘記密碼？請聯絡系統管理員重設。
-      </p>
+      <template v-if="passwordForm">
+        <button class="btn primary" type="submit" :disabled="busy || !username || !password">
+          <span v-if="busy" class="spinner sm light" /> {{ setupMode ? '建立管理員並登入' : '登入' }}
+        </button>
+        <p v-if="!setupMode" class="muted small foot">
+          {{ auth.openLogin && (!sso || auth.login.allowMemberPassword) ? '帳號：英文、數字或 . _ @ -，密碼至少 8 個字元。' : '' }}忘記密碼？請聯絡系統管理員重設。
+        </p>
+      </template>
+      <button v-else type="button" class="link small foot" @click="showLocal = true">系統管理員登入</button>
+      <button v-if="adminMode" type="button" class="link small foot" @click="showLocal = false">← 回到{{ auth.companySso.enabled ? '公司帳號' : 'Microsoft 帳號' }}登入</button>
     </form>
   </div>
 </template>
@@ -164,4 +211,6 @@ p { margin: 0 0 6px; font-size: 13px; line-height: 1.6; }
 .error { background: #FDE7E9; color: #A4262C; padding: 8px 10px; font-size: 13px; }
 .btn { justify-content: center; margin-top: 6px; height: 34px; }
 .foot { text-align: center; margin-top: 4px; }
+.link { border: none; background: none; color: var(--fg-3); cursor: pointer; padding: 0; align-self: center; }
+.link:hover { color: var(--accent); text-decoration: underline; }
 </style>

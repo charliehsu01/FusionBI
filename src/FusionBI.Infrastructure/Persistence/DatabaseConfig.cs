@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using System.Xml.Linq;
 using FusionBI.Application.Common;
+using FusionBI.Domain.Sources;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
@@ -219,12 +220,57 @@ public static class DatabaseInitializer
                 logger.LogWarning("資料庫是空的，已從資料夾 {Dir} 匯入 {Count} 份資料（原本的 JSON 檔保留當備份）。", dataDirectory, count);
         }
         await SeedSampleReportsAsync(sql, dataDirectory, logger, ct);
+        await RemoveRetiredToolboxFromModelAsync(sql, logger, ct);
     }
 
-    private const string SeededId = "sample-reports";
+    /// <summary>
+    /// 已移除的「Google Toolbox 範例」（demo-toolbox）：資料模型裡指向它的說明與關聯，改成指向內容相同的「範例：銷售資料」；
+    /// 沒有對應的（sales_by_month）直接移除。避免模型裡留著不存在的來源。
+    /// </summary>
+    internal static async Task RemoveRetiredToolboxFromModelAsync(IDocumentStorage storage, ILogger logger, CancellationToken ct)
+    {
+        var doc = await storage.GetAsync(DocKinds.Model, DocKinds.Main, ct);
+        if (doc is null || !doc.Content.Contains("\"demo-toolbox\"", StringComparison.Ordinal)) return;
+        System.Text.Json.Nodes.JsonNode? root;
+        try { root = System.Text.Json.Nodes.JsonNode.Parse(doc.Content); }
+        catch (System.Text.Json.JsonException) { return; }
+        if (root is not System.Text.Json.Nodes.JsonObject model) return;
+
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["get_orders"] = "orders", ["list_products"] = "products" };
+        // 把一個 {source, dataset} 指到範例：銷售資料；回傳 false = 沒有對應，要移除
+        bool Remap(System.Text.Json.Nodes.JsonNode? node)
+        {
+            if (node is not System.Text.Json.Nodes.JsonObject o || (string?)o["source"] != "demo-toolbox") return true;
+            if ((string?)o["dataset"] is not { } ds || !map.TryGetValue(ds, out var to)) return false;
+            o["source"] = BuiltInSources.Sales;
+            o["dataset"] = to;
+            return true;
+        }
+        static string Key(System.Text.Json.Nodes.JsonNode? n) => n is null ? "" : $"{(string?)n["source"]}/{(string?)n["dataset"]}";
+
+        if (model["datasets"] is System.Text.Json.Nodes.JsonArray datasets)
+        {
+            var existing = datasets.Where(d => (string?)d?["source"] != "demo-toolbox").Select(Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var d in datasets.ToList())
+            {
+                if ((string?)d?["source"] != "demo-toolbox") continue;
+                // 已經有「範例：銷售資料」的同一個資料集說明：保留那一份，移除 Toolbox 的
+                if (!Remap(d) || !existing.Add(Key(d))) datasets.Remove(d);
+                else if (d is System.Text.Json.Nodes.JsonObject o) o.Remove("sampleArgs"); // Toolbox 的必填參數，本機檔案用不到
+            }
+        }
+        if (model["relationships"] is System.Text.Json.Nodes.JsonArray relationships)
+            foreach (var r in relationships.ToList())
+                if (!Remap(r?["from"]) || !Remap(r?["to"])) relationships.Remove(r);
+
+        await storage.PutAsync(DocKinds.Model, DocKinds.Main, model.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), ct);
+        logger.LogInformation("資料模型：已把已移除的 Google Toolbox 範例改成「範例：銷售資料」");
+    }
+
+    internal const string SeededId = "sample-reports";
 
     /// <summary>範例紀錄裡的特殊值：使用者改過（不是任何一版發出去的內容），新版範例永遠不覆蓋。</summary>
-    private const string UserEdited = "edited";
+    internal const string UserEdited = "edited";
 
     /// <summary>
     /// 新版本附帶的範例報表（samples/reports/*.json）：
@@ -246,6 +292,15 @@ public static class DatabaseInitializer
             var content = await File.ReadAllTextAsync(file, ct);
             var fileHash = Hash(content);
             var existing = await storage.GetAsync(DocKinds.Report, id, ct);
+            // 舊版的範例還在用已移除的 Google Toolbox 範例（demo-toolbox）：打開只會出錯，換成目前的版本（示範報表本來就不能修改）
+            if (existing is not null && UsesRemovedSource(existing.Content) && !UsesRemovedSource(content))
+            {
+                await storage.PutAsync(DocKinds.Report, id, content, ct);
+                seeded[id] = fileHash;
+                changed = true;
+                logger.LogInformation("已更新範例報表 {Id}（舊版使用已移除的 Google Toolbox 範例資料來源）", id);
+                continue;
+            }
             if (!seeded.TryGetValue(id, out var seededHash))
             {
                 changed = true;
@@ -288,7 +343,7 @@ public static class DatabaseInitializer
         if (changed) await storage.PutAsync(DocKinds.Meta, SeededId, System.Text.Json.JsonSerializer.Serialize(new { version = SeededVersion, reports = seeded }), ct);
     }
 
-    private const int SeededVersion = 2;
+    internal const int SeededVersion = 2;
 
     /// <summary>以前發出去的範例內容指紋（舊格式升級時用來判斷資料庫那份有沒有被改過）。</summary>
     private static readonly Dictionary<string, string[]> PreviousSampleHashes = new(StringComparer.Ordinal)
@@ -306,7 +361,7 @@ public static class DatabaseInitializer
     /// 舊格式：只有 id 的清單（指紋為 null）；或沒有版本號的 id → 指紋（那一版可能把使用者改過的內容當成基準，
     /// 所以只信任「以前發出去的範例」的指紋，其餘重新比對）。
     /// </summary>
-    private static (Dictionary<string, string?> Seeded, bool Current) ReadSeeded(string? json)
+    internal static (Dictionary<string, string?> Seeded, bool Current) ReadSeeded(string? json)
     {
         var empty = new Dictionary<string, string?>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(json)) return (empty, true);
@@ -329,6 +384,11 @@ public static class DatabaseInitializer
         return (empty, true);
     }
 
-    private static string Hash(string content) =>
+    /// <summary>報表是不是用到已移除的內建範例資料來源。</summary>
+    private static bool UsesRemovedSource(string reportJson) =>
+        BuiltInSources.RemovedBuiltIns.Any(id => reportJson.Contains($"\"source\": \"{id}\"", StringComparison.Ordinal)
+            || reportJson.Contains($"\"source\":\"{id}\"", StringComparison.Ordinal));
+
+    internal static string Hash(string content) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content)));
 }

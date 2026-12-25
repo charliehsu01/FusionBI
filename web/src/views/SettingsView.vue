@@ -5,11 +5,11 @@ import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
 import SourceEditor from '@/components/settings/SourceEditor.vue'
 import UsersPanel from '@/components/settings/UsersPanel.vue'
-import EntraSettings from '@/components/settings/EntraSettings.vue'
+import LoginMethodSettings from '@/components/settings/LoginMethodSettings.vue'
 import DatabaseSettings from '@/components/settings/DatabaseSettings.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
-import { kindIcon, kindLabel } from '@/utils/catalog'
+import { kindLabel, isBuiltInSource, sourceKindIcon } from '@/utils/catalog'
 import type { AppSettings, ConnectionTestResult, DataSourceConnection, KeyStatus, LlmProvider, LlmSettings } from '@/api/types'
 
 type Tab = 'sources' | 'ai' | 'users' | 'sso' | 'database' | 'general' | 'about'
@@ -194,7 +194,7 @@ const openAiModels = [
       <button :class="{ on: tab === 'ai' }" @click="tab = 'ai'"><Icon name="sparkle" /> AI 模型</button>
       <button :class="{ on: tab === 'general' }" @click="tab = 'general'"><Icon name="settings" /> 一般</button>
       <button :class="{ on: tab === 'users' }" @click="tab = 'users'"><Icon name="key" /> 使用者</button>
-      <button :class="{ on: tab === 'sso' }" @click="tab = 'sso'"><Icon name="plug" /> 單一登入</button>
+      <button :class="{ on: tab === 'sso' }" @click="tab = 'sso'"><Icon name="key" /> 登入方式</button>
       <button :class="{ on: tab === 'database' }" @click="tab = 'database'"><Icon name="table" /> 資料庫</button>
       <button :class="{ on: tab === 'about' }" @click="tab = 'about'"><Icon name="info" /> 關於</button>
     </nav>
@@ -206,16 +206,17 @@ const openAiModels = [
           <div>
             <h2>資料來源（MCP 連線）</h2>
             <p class="muted">每個連線都是一個 MCP server。Google MCP Toolbox 的每個 tool、Tableau 的每個已發佈資料來源都會成為可用的資料集，並可在報表中跨來源融合。只有系統管理員能新增與修改連線；一般員工只能使用。</p>
-            <p class="muted small">🔒 標示「內建範例」的三個來源都在這台伺服器本機執行（不需網路與帳號），用來 demo 與練習，不能修改或刪除，不需要時可以停用。</p>
+            <p class="muted small">🔒 標示「內建範例」的來源是系統內建的練習資料，都存在這台伺服器上，不需要帳號，也不會用到公司的資料；示範報表都用它們。不能修改或刪除，不需要時可以停用（停用後用到它的示範報表會沒有資料）。</p>
           </div>
           <button class="btn primary" @click="editing = 'new'"><Icon name="plus" /> 新增資料來源</button>
         </div>
 
         <div v-for="s in settings.sources" :key="s.id" class="source" :class="{ off: !s.enabled }">
-          <div class="src-icon"><Icon :name="kindIcon[s.kind]" :size="22" /></div>
+          <div class="src-icon"><Icon :name="sourceKindIcon(s.kind, s.id)" :size="22" /></div>
           <div class="info">
-            <div class="name"><b>{{ s.name }}</b> <span class="tag">{{ kindLabel[s.kind] }}</span> <span v-if="s.builtIn" class="tag lock" title="內建範例：不能修改或刪除，只能啟用 / 停用">🔒 內建範例</span> <span v-if="!s.enabled" class="tag">已停用</span></div>
-            <div class="muted small mono">
+            <div class="name"><b>{{ s.name }}</b> <span v-if="isBuiltInSource(s.id)" class="tag lock" title="內建範例：資料都在這台伺服器上，不能修改或刪除，只能啟用 / 停用">🔒 內建範例</span><template v-else><span class="tag">{{ kindLabel[s.kind] }}</span> <span v-if="s.builtIn" class="tag lock" title="內建：不能修改或刪除，只能啟用 / 停用">🔒 內建</span></template> <span v-if="!s.enabled" class="tag">已停用</span></div>
+            <div v-if="isBuiltInSource(s.id)" class="muted small">內建範例資料，存在這台伺服器上，給大家練習與示範用</div>
+            <div v-else class="muted small mono">
               {{ s.id }} ·
               <template v-if="s.kind === 'mock'">data/{{ s.sampleDataPath }}</template>
               <template v-else-if="s.transport === 'http'">HTTP {{ s.endpoint }}</template>
@@ -374,7 +375,7 @@ const openAiModels = [
 
       <!-- 一般 -->
       <UsersPanel v-else-if="tab === 'users'" />
-      <EntraSettings v-else-if="tab === 'sso'" />
+      <LoginMethodSettings v-else-if="tab === 'sso'" />
       <DatabaseSettings v-else-if="tab === 'database'" />
 
       <section v-else-if="tab === 'general'" class="narrow">

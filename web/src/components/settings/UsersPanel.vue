@@ -115,7 +115,7 @@ const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString('zh-TW', { da
       <div>
         <h2>使用者</h2>
         <p class="muted">
-          <b>系統管理員</b>可以設定 MCP 資料來源連線、AI 模型與使用者，一律用帳號密碼登入；<b>一般員工</b>使用已設定好的連線建立與檢視報表，看不到連線網址與金鑰，可以用帳號密碼或 Microsoft 帳號登入。
+          <b>系統管理員</b>可以設定 MCP 資料來源連線、AI 模型與使用者，一律用帳號密碼登入；<b>一般員工</b>使用已設定好的連線建立與檢視報表，看不到連線網址與金鑰，依「登入方式」的設定，用帳號密碼、Microsoft 帳號或公司帳號登入。
         </p>
       </div>
       <button class="btn primary" @click="openCreate"><Icon name="plus" /> 新增使用者</button>
@@ -144,7 +144,7 @@ const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString('zh-TW', { da
       <thead><tr><th>帳號</th><th>顯示名稱</th><th>角色</th><th>狀態</th><th>最後登入</th><th /></tr></thead>
       <tbody>
         <tr v-for="u in users" :key="u.id" :class="{ off: u.disabled }">
-          <td><b>{{ u.username }}</b><span v-if="u.id === auth.user?.id" class="me">你</span><span v-if="u.externalProvider === 'entra'" class="me ext" title="已綁定 Microsoft Entra ID">Entra ID</span></td>
+          <td><b>{{ u.username }}</b><span v-if="u.id === auth.user?.id" class="me">你</span><span v-if="u.externalProvider === 'entra'" class="me ext" title="已綁定 Microsoft Entra ID">Entra ID</span><span v-else-if="u.externalProvider === 'company'" class="me ext" title="已綁定公司內部登入">公司帳號</span></td>
           <td><input :value="u.displayName" class="inline" @change="e => update(u, { displayName: (e.target as HTMLInputElement).value })" /></td>
           <td>
             <select :value="u.role" :disabled="u.id === auth.user?.id" @change="e => update(u, { role: (e.target as HTMLSelectElement).value as UserRole })">

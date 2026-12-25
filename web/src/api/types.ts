@@ -289,6 +289,19 @@ export interface ReportSummary {
   updatedAt: string
 }
 
+/** 首頁「示範報表」的一張卡片 */
+export interface SampleReportInfo {
+  id: string
+  title: string
+  description?: string | null
+  pageCount: number
+  visualCount: number
+  /** 被刪掉了就是 false（可以還原） */
+  exists: boolean
+  /** 和內建版本不同（有人改過） */
+  edited: boolean
+}
+
 export interface ColumnInfo {
   name: string
   type: string
@@ -545,6 +558,80 @@ export interface AppSettings {
   sources: DataSourceConnection[]
   general: GeneralSettings
   entraId: EntraIdSettings
+  login: LoginSettings
+  companySso: CompanySsoSettings
+}
+
+/** 一般員工的登入方式（系統管理員一律用帳號密碼登入） */
+export type LoginMethod = 'local' | 'entraId' | 'companySso'
+
+export interface LoginSettings {
+  method: LoginMethod
+  /** 使用單一登入時，一般員工仍可用帳號密碼登入 */
+  allowMemberPassword: boolean
+  /** 打開登入頁就直接轉到單一登入（管理員用 /admin-login） */
+  autoRedirect: boolean
+}
+
+export type SsoTokenSource = 'cookie' | 'query'
+
+/** 公司內部登入（自訂 token 驗證） */
+export interface CompanySsoSettings {
+  loginUrl: string
+  returnUrlParameter: string
+  callbackUrl: string
+  tokenSource: SsoTokenSource
+  tokenName: string
+  validateUrl: string
+  validateMethod: 'get' | 'post'
+  validateHeaders: SecretPair[]
+  validateBody: string
+  bodyFormat: 'json' | 'form'
+  successField: string
+  successValue: string
+  messageField: string
+  userIdField: string
+  displayNameField: string
+  emailField: string
+  autoCreateUsers: boolean
+  buttonText: string
+  logoutUrl: string
+  timeoutSeconds: number
+}
+
+export interface CompanySsoProbe {
+  ok: boolean
+  message: string
+  statusCode?: number | null
+  contentType?: string | null
+  body?: string | null
+  bodyTruncated: boolean
+  identity?: { userId: string; displayName: string; email?: string | null } | null
+  /** 回應中所有有值的欄位（路徑與值） */
+  values: { path: string; value: string }[]
+  elapsedMs: number
+}
+
+/** 「檢查這個瀏覽器的 cookie」的結果（只有名稱，不含值） */
+export interface CompanySsoCookieCheck {
+  host: string
+  tokenName: string
+  found: boolean
+  tokenLength: number
+  cookieNames: string[]
+  /** 驗證 API 設定還不完整，沒有呼叫 */
+  apiProblem?: string | null
+  result?: CompanySsoProbe | null
+}
+
+/** 「實際登入測試」的結果 */
+export interface CompanySsoProbeResult {
+  result: CompanySsoProbe
+  tokenSource: string
+  tokenName: string
+  tokenFound: boolean
+  cookieNames: string[]
+  parameterNames: string[]
 }
 
 /** Microsoft Entra ID（Azure AD）單一登入設定 */

@@ -6,7 +6,7 @@ import type {
   ReportLayout,
   DataShape,
   VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
-  AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
+  AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, LoginMethod, LoginSettings, SampleReportInfo, CompanySsoSettings, CompanySsoProbe, CompanySsoProbeResult, CompanySsoCookieCheck, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
   ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme } from './types'
 
@@ -42,7 +42,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   if (!res.ok) {
     // 登入過期或帳號被停用：通知 App 回到登入頁（登入相關 API 自己處理）
     if (res.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event('fusionbi:unauthorized'))
-    if (res.status === 403) throw new ApiError(403, (data?.title === '請先修改密碼' || data?.title === '沒有權限') && data.detail ? data.detail : '這個功能只有系統管理員可以使用，請聯絡管理員。')
+    if (res.status === 403) throw new ApiError(403, (data?.title === '請先修改密碼' || data?.title === '沒有權限' || data?.title === '登入失敗' || data?.title === '示範報表不能修改' || data?.title === '示範報表不能刪除') && data.detail ? data.detail : '這個功能只有系統管理員可以使用，請聯絡管理員。')
     const errors: string[] = data?.errors ?? []
     throw new ApiError(res.status, data?.detail ?? data?.title ?? `HTTP ${res.status}`, errors)
   }
@@ -113,10 +113,11 @@ export interface RunPayload {
 }
 
 export const api = {
-  me: () => get<{ needsSetup: boolean; openLogin?: boolean; demoMode?: boolean; demoAccount?: { username: string; password: string } | null; entra?: { enabled: boolean; buttonText: string; mode?: EntraLoginMode }; user?: UserInfo | null }>('/api/auth/me'),
+  me: () => get<{ needsSetup: boolean; openLogin?: boolean; demoMode?: boolean; demoAccount?: { username: string; password: string } | null; entra?: { enabled: boolean; buttonText: string; mode?: EntraLoginMode }; companySso?: { enabled: boolean; buttonText: string }; login?: { method: LoginMethod; allowMemberPassword: boolean; autoRedirect: boolean }; user?: UserInfo | null }>('/api/auth/me'),
   login: (username: string, password: string) => post<UserInfo>('/api/auth/login', { username, password }),
   setup: (username: string, displayName: string, password: string) => post<UserInfo>('/api/auth/setup', { username, displayName, password }),
-  logout: () => post<void>('/api/auth/logout'),
+  /** redirect：用公司帳號登入時，要再轉到公司登出頁 */
+  logout: () => post<{ redirect?: string | null } | undefined>('/api/auth/logout'),
   entraSpaStart: () => post<{ authorizationEndpoint: string; tokenEndpoint: string; clientId: string; redirectUri: string; state: string; nonce: string }>('/api/auth/entra/spa/start'),
   entraSpaComplete: (idToken: string, state: string) => post<UserInfo>('/api/auth/entra/spa/complete', { idToken, state }),
   changePassword: (currentPassword: string, newPassword: string) => post<void>('/api/auth/password', { currentPassword, newPassword }),
@@ -139,6 +140,12 @@ export const api = {
     post<{ ok: boolean; message: string }>('/api/settings/database/test', body),
   saveDatabase: (body: { provider: DatabaseProvider; connectionString: string; copyData: boolean; schema?: string }) =>
     put<{ ok: boolean; message: string; copied?: number; restartRequired?: boolean }>('/api/settings/database', body),
+  saveLogin: (s: LoginSettings) => put<LoginSettings>('/api/settings/login', s),
+  saveCompanySso: (s: CompanySsoSettings) => put<CompanySsoSettings>('/api/settings/company-sso', s),
+  testCompanySso: (settings: CompanySsoSettings, token: string) =>
+    post<{ ok: boolean; message: string; callbackUrl: string; result?: CompanySsoProbe | null }>('/api/settings/company-sso/test', { settings, token }),
+  checkCompanySsoCookie: (settings: CompanySsoSettings) => post<CompanySsoCookieCheck>('/api/settings/company-sso/check-cookie', settings),
+  companySsoProbe: (id: string) => get<CompanySsoProbeResult>(`/api/settings/company-sso/probe/${enc(id)}`),
   testEntra: (s: EntraIdSettings) => post<{ ok: boolean; message: string; redirectUri: string }>('/api/settings/entra/test', s),
 
   // 資料來源
@@ -187,6 +194,8 @@ export const api = {
   saveReport: (spec: ReportSpec, force = false) => put<ReportSpec>(`/api/reports/${enc(spec.id)}${force ? '?force=true' : ''}`, spec),
   deleteReport: (id: string) => del(`/api/reports/${enc(id)}`),
   /** 複製報表：伺服器挑不重複的識別碼；spec 選填（複製畫面上含未儲存修改的內容） */
+  sampleReports: () => get<SampleReportInfo[]>('/api/samples/reports'),
+  restoreSample: (id: string) => post<void>(`/api/samples/reports/${enc(id)}/restore`),
   duplicateReport: (id: string, body: { title?: string; spec?: ReportSpec }) => post<ReportSpec>(`/api/reports/${enc(id)}/duplicate`, body),
   runSaved: (id: string, p: RunPayload, signal?: AbortSignal) => post<RunResult>(`/api/reports/${enc(id)}/run`, p, signal),
   runDraft: (spec: ReportSpec, p: RunPayload, signal?: AbortSignal) => post<RunResult>('/api/reports/run-draft', { spec, ...p }, signal),

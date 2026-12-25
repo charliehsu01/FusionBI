@@ -36,10 +36,10 @@ const presets: Preset[] = [
   },
   {
     key: 'toolbox-stdio', title: 'Google MCP Toolbox（本機啟動）', icon: 'google',
-    desc: '以 npx 啟動 @toolbox-sdk/server（stdio），讀你的 tools.yaml。預設指向內建 SQLite 範例。',
+    desc: '以 npx 啟動 @toolbox-sdk/server（stdio），讀你的 tools.yaml。第一次啟動需要能連到 npm 下載 Toolbox（或公司內部的 npm 鏡像）。',
     make: () => ({
       name: 'Google Toolbox（本機）', kind: 'googleToolbox', transport: 'stdio', command: 'npx', timeoutSeconds: 180,
-      args: ['-y', '@toolbox-sdk/server@1.20.0', '--stdio', '--disable-version-check', '--config', '{dataDir}/samples/toolbox/tools.yaml'],
+      args: ['-y', '@toolbox-sdk/server@1.20.0', '--stdio', '--disable-version-check', '--config', '{dataDir}/toolbox/tools.yaml'],
     }),
   },
   {

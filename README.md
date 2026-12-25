@@ -59,20 +59,30 @@ Windows 可雙擊 `restart.bat`，停止本專案的舊程序並重新啟動前�
 - 帳號存在 `data/users.json`（只存 PBKDF2 雜湊，已列入 .gitignore）。停用帳號、調整角色或重設密碼會立即讓對方的登入失效。
 - 連續登入失敗 5 次會鎖定 5 分鐘。系統至少會保留一位啟用中的管理員。
 - 忘記管理員密碼：停止服務後刪除 `data/users.json`，重新啟動會重新建立預設管理員 `admin` / `FusionBI@admin`（報表與設定不受影響）。
-- **Microsoft Entra ID 單一登入**：管理員在「設定 → 單一登入」填入 Azure 應用程式註冊的租用戶 / 用戶端識別碼並啟用（預設 SPA 模式，不需要用戶端密碼；也可切換成需要密碼的 Web 模式），登入頁就會出現「使用 Microsoft 帳號登入」。僅限一般員工，**系統管理員一律用帳號密碼登入**。可設定自動建立帳號、限制 email 網域；設定立即生效。完整步驟見 [docs/entra-id.md](docs/entra-id.md)。
+- **登入方式**：管理員在「設定 → 登入方式」選擇一般員工用**本機帳號密碼**、**Microsoft Entra ID** 或**公司內部登入**，按「套用登入方式」立即生效。使用單一登入時可以選擇是否仍允許一般員工用帳號密碼、是否打開登入頁就直接轉過去。**系統管理員一律用帳號密碼登入**，入口固定是 **`/admin-login`**（「登入方式」頁最上方有完整網址可以複製，建議加入書籤），單一登入設定錯了也不會被鎖在外面。舊版有啟用 Entra ID 的設定會自動當作「Entra ID，並允許帳號密碼」。
+- **Microsoft Entra ID**：填入 Azure 應用程式註冊的租用戶 / 用戶端識別碼（預設 SPA 模式，不需要用戶端密碼；也可切換成需要密碼的 Web 模式）。可設定自動建立帳號、限制 email 網域。完整步驟見 [docs/entra-id.md](docs/entra-id.md)。
+- **公司內部登入**（自訂 token 驗證，給公司自己建置的登入中心）：
+  1. 員工按「使用公司帳號登入」→ 轉到公司登入頁，網址帶上 FusionBI 的回傳網址（參數名稱可設定，例如 `returnUrl`、`service`；也可以在網址裡寫 `{returnUrl}` 指定位置）。
+  2. 登入中心把 token 放在 **cookie**（名稱可設定，要和 FusionBI 在同一個上層網域，例如 `.company.com`；已經登入的人按登入會直接進來），或放在導回網址的**參數 / 表單欄位**。
+  3. FusionBI 後端用 token 呼叫公司的**驗證 API**：GET / POST、網址、標頭、內容都可以設定，寫 `{token}`、`{ip}`、`${環境變數}`（例如 `Authorization: Bearer {token}`、`X-Api-Key: ${SSO_API_KEY}`）。標記為機密的標頭加密儲存。
+  4. 從回傳的 JSON 取出帳號、姓名、email（欄位用 `data.user.empNo` 這種路徑指定），也可以設定「成功欄位 = 值」（例如 `code = 0`）與錯誤訊息欄位。
+  5. 第一次登入自動建立一般員工帳號（或只允許管理員事先建立、帳號名稱等於公司帳號的人）；可設定公司登出頁，員工登出時一併登出。
+  
+  設定頁有兩種測試：**貼一個 token 測試**（看驗證 API 實際回傳什麼、點一下就能把欄位設成帳號欄位），以及**實際登入測試**（真的走一次公司登入頁再導回設定頁，顯示收到的 token 與回應，不會用那個身分登入）。登入成功後 FusionBI 發自己的登入 cookie（7 天滑動到期），之後不再呼叫驗證 API。
 
 ### 內建的範例資料來源（demo 用）
 
 系統內建幾個範例資料來源，**全部在伺服器本機執行，不需要任何帳號**，標示「🔒 內建範例」：不能修改或刪除，不需要時可以停用。
-**內建的範例報表都只用本機的模擬資料**（銷售資料、營運監控、專案時程、模擬 Tableau），安裝好就能開來練習與實驗，不需要網路。
+**內建的範例報表都只用本機的模擬資料**（銷售資料、營運監控、專案時程、模擬 Tableau），安裝好就能開來練習與實驗，不需要網路。首頁的「**示範報表**」區會把它們列成卡片，可以直接開啟瀏覽。**示範報表不能修改**（伺服器會拒絕儲存）：想動手改，請按「複製一份來改」或報表裡的「另存副本」，在自己的副本上編輯。只有系統管理員能移除示範報表，被移除或以前被改過的，管理員可以在首頁一鍵還原成內建版本。
+
+畫面上這些來源一律標示「🔒 內建範例」，不顯示 Toolbox / Tableau 等連線類型，避免誤會成連到外部服務（底下「怎麼運作」是給管理員參考的技術細節）。
 
 | 資料來源 | 怎麼運作 | 說明 |
 |---|---|---|
-| **銷售資料（本機模擬資料，練習用）** | 讀取本機 CSV 檔，每個檔案就是一個資料集 | `data/samples/sales/`：`orders`（747 筆訂單）、`products`（10 項產品）、`store_sales`（咖啡連鎖 8 家門市 2025 全年 8,056 筆明細）。範例報表「精緻風格範例」「銷售總覽」「組件示範」都用它 |
-| **營運監控（本機模擬資料）** | 讀取本機 CSV 檔 | `data/samples/operations/`：庫存與週轉天數的月趨勢、對目標、依事業部兩期比較。搭配範例報表「營運監控看板範例」 |
-| **Google MCP Toolbox（本機 SQLite 銷售資料庫）** | 真正的 MCP server，FusionBI 以 `npx @toolbox-sdk/server --stdio` 在本機啟動 | 查詢本機的 `data/samples/toolbox/sales.db`（設定檔 `tools.yaml`，資料和「銷售資料」相同）。tools：`get_orders`、`list_products`、`sales_by_month`。第一次啟動時 npx 需要網路下載套件，用來練習接真正的 MCP server |
-| **Tableau CRM 客戶（本機模擬資料）** | 讀取本機 JSON 檔，模擬 Tableau 的資料 | `data/samples/tableau/`，用來示範跨來源融合；要接真正的 Tableau 見下方「練習 Tableau MCP」 |
-| **Tableau MCP 模擬伺服器（Superstore，官方回傳格式）** | 以 `node data/samples/tableau-mcp/server.mjs` 在本機啟動的 MCP server，tool 名稱、參數與回傳格式和官方 tableau-mcp 相同 | 不需要 Tableau 帳號就能練習：`query-datasource`（VizQL：維度、彙總、日期函數、篩選、排序）把一個資料來源拆成多個資料集，以及 `get-view-data` 的三種回傳格式。搭配範例報表「Tableau MCP 範例：拆解與融合」 |
+| **範例：銷售資料** | 讀取本機 CSV 檔，每個檔案就是一個資料集 | `data/samples/sales/`：`orders`（747 筆訂單）、`products`（10 項產品）、`store_sales`（咖啡連鎖 8 家門市 2025 全年 8,056 筆明細）。範例報表「精緻風格範例」「銷售總覽」「組件示範」都用它 |
+| **範例：營運監控** | 讀取本機 CSV 檔 | `data/samples/operations/`：庫存與週轉天數的月趨勢、對目標、依事業部兩期比較。搭配範例報表「營運監控看板範例」 |
+| **範例：CRM 客戶** | 讀取本機 JSON 檔，模擬 Tableau 的資料 | `data/samples/tableau/`，用來示範跨來源融合；要接真正的 Tableau 見下方「練習 Tableau MCP」 |
+| **範例：Superstore 銷售** | 以 `node data/samples/tableau-mcp/server.mjs` 在本機啟動的 MCP server，tool 名稱、參數與回傳格式和官方 tableau-mcp 相同 | 不需要 Tableau 帳號就能練習：`query-datasource`（VizQL：維度、彙總、日期函數、篩選、排序）把一個資料來源拆成多個資料集，以及 `get-view-data` 的三種回傳格式。搭配範例報表「Tableau MCP 範例：拆解與融合」 |
 | **政府開放資料（本機 CSV / JSON 資料夾）** | 讀取本機資料夾，每個檔案就是一個資料集 | 把 [政府資料開放平臺](https://data.gov.tw/) 下載的 CSV 放進 `data/opendata/` |
 
 範例報表「銷售總覽」把本機銷售資料的訂單、產品和模擬 Tableau 的客戶在 DuckDB 中 JOIN，點選圖表或交叉分析篩選器會連動篩選；
@@ -91,7 +101,7 @@ AI 只是輔助，所有融合都能手動完成：
 
 ### 練習 Tableau MCP
 
-先用內建的「Tableau MCP 模擬伺服器」熟悉流程（不需帳號），再接真正的 Tableau：
+先用內建的「範例：Superstore 銷售」（模擬 Tableau MCP 伺服器）熟悉流程（不需帳號），再接真正的 Tableau：
 依 [docs/tableau-setup.md](docs/tableau-setup.md)：申請免費的 Tableau Developer 沙箱或 Tableau Cloud 試用 → 建立 PAT → 把密碼放進 `.env` → 在設定頁用「Tableau MCP（本機啟動）」範本連線。
 
 ### 接上你自己的資料
@@ -197,7 +207,7 @@ FusionBI.sln
 - **最小權限**：真正存取資料庫的只有 tools.yaml 中預先定義的 tool（建議 Toolbox 用唯讀帳號）；Tableau 用 `INCLUDE_TOOLS` 只開放讀取 tool。
 - **資料庫直接連線**：密碼以 Data Protection 加密後存檔、API 只回傳遮罩（也可以寫 `${環境變數}`）；只執行管理員開放的資料表與自訂查詢，資料表一律 `SELECT`（名稱加引號），自訂查詢存檔與執行前都檢查是單一 `SELECT` / `WITH`（擋下 INSERT / UPDATE / DELETE / MERGE / DDL / EXEC / SELECT INTO / FOR UPDATE / OPENROWSET / DBMS_ 等）；參數一律用驅動的參數綁定，不拼接進 SQL；每次最多取回設定的列數並有逾時。這是第二道防線——**請用唯讀帳號連線**。列出資料表與預覽查詢只有管理員能用。
 - **資料量上限**：每次 tool 呼叫的列數上限、每個視覺效果的列數上限可在設定調整。
-- **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。Microsoft Entra ID 登入使用 OpenID Connect 授權碼 + PKCE，ID token 以 Microsoft 公開金鑰驗證簽章、issuer、audience、nonce 與有效期限（`src/FusionBI.Infrastructure/Auth/EntraIdClient.cs`）。
+- **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。Microsoft Entra ID 登入使用 OpenID Connect 授權碼 + PKCE，ID token 以 Microsoft 公開金鑰驗證簽章、issuer、audience、nonce 與有效期限（`src/FusionBI.Infrastructure/Auth/EntraIdClient.cs`）。公司內部登入的驗證 API 只由後端呼叫且必須是 https；導回 FusionBI 的位置只接受站內路徑（不會被拿來轉址到外部網站）；用網址參數帶 token 時，登入必須從 FusionBI 出發（防止別人把自己的 token 做成連結讓你登入成他的帳號），導回後 token 不會留在網址上（`src/FusionBI.Infrastructure/Auth/CompanySsoClient.cs`）。
 - 一般員工可以呼叫管理員設定好的連線上的任何 tool；若某個 MCP server 含有會寫入資料的 tool，請在 MCP 端（例如 tools.yaml、Tableau `INCLUDE_TOOLS`）只開放唯讀 tool。
 
 ## 開發
@@ -230,6 +240,10 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 | POST | `/api/auth/entra/spa/start`、`/api/auth/entra/spa/complete` | Microsoft Entra ID 登入（SPA 模式：瀏覽器 PKCE，後端驗證 ID token） |
 | GET | `/api/auth/entra/login`、`/api/auth/entra/callback` | Microsoft Entra ID 登入（Web 模式：後端以用戶端密碼換取） |
 | PUT / POST | `/api/settings/entra`、`/api/settings/entra/test` | 單一登入設定與測試（管理員） |
+| GET / POST | `/api/auth/sso/login`、`/api/auth/sso/callback` | 公司內部登入：轉到公司登入頁、登入中心導回 |
+| GET / POST | `/api/samples/reports`、`/api/samples/reports/{id}/restore` | 首頁示範報表清單、還原成內建版本 |
+| PUT | `/api/settings/login` | 登入方式（管理員） |
+| PUT / POST / GET | `/api/settings/company-sso`、`/api/settings/company-sso/test`、`/api/settings/company-sso/probe/{id}` | 公司內部登入設定、用 token 測試、實際登入測試的結果（管理員） |
 | GET / POST / PUT / DELETE | `/api/users/…` | 使用者管理（管理員） |
 | GET | `/api/status` | 版本、AI 模型、資料來源 |
 | GET | `/api/settings/` | 設定（機密已遮罩，管理員） |

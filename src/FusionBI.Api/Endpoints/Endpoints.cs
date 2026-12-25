@@ -184,6 +184,56 @@ public static class SettingsEndpoints
             }
         });
 
+        // 登入方式：本機帳號密碼 / Entra ID / 公司內部登入
+        g.MapPut("/login", (LoginSettings body, SettingsService s, CancellationToken ct) => s.UpdateLoginAsync(body, ct));
+
+        // 公司內部登入（自訂 token 驗證）
+        g.MapPut("/company-sso", (CompanySsoSettings body, SettingsService s, CancellationToken ct) => s.UpdateCompanySsoAsync(body, ct));
+        g.MapPost("/company-sso/test", async (CompanySsoTestRequest body, HttpContext http, SettingsService s,
+            FusionBI.Infrastructure.Auth.CompanySsoClient client, CancellationToken ct) =>
+        {
+            var merged = await s.MergeCompanySsoAsync(body.Settings, ct);
+            var callbackUrl = AuthEndpoints.SsoCallbackUrl(http.Request, merged);
+            var errors = CompanySsoValidator.Validate(merged, forTest: true);
+            if (errors.Count > 0) return Results.Ok(new { ok = false, message = string.Join("\n", errors), callbackUrl, result = (object?)null });
+            var r = await client.ProbeAsync(merged, body.Token?.Trim() ?? "", http.Connection.RemoteIpAddress?.ToString(), ct);
+            return Results.Ok(new { ok = r.Ok, message = r.Message, callbackUrl, result = r });
+        });
+        // 檢查這個瀏覽器的 cookie：管理員先在同一個瀏覽器登入公司系統，再按這個按鈕。
+        // 只回傳 cookie 名稱（不回傳值）；找到設定的 cookie 就直接用它呼叫驗證 API。
+        g.MapPost("/company-sso/check-cookie", async (CompanySsoSettings body, HttpContext http, SettingsService s,
+            FusionBI.Infrastructure.Auth.CompanySsoClient client, CancellationToken ct) =>
+        {
+            var merged = await s.MergeCompanySsoAsync(body, ct);
+            var own = new[] { "fusionbi.", ".AspNetCore." };
+            var names = http.Request.Cookies.Keys
+                .Where(k => !own.Any(p => k.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                .Order(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
+            var token = merged.TokenName.Length > 0 ? http.Request.Cookies[merged.TokenName] : null; // 名稱不分大小寫（和登入時一樣）
+            FusionBI.Infrastructure.Auth.CompanySsoProbe? result = null;
+            string? apiProblem = null;
+            if (token is not null)
+            {
+                var errors = CompanySsoValidator.Validate(merged, forTest: true);
+                if (errors.Count > 0) apiProblem = string.Join("\n", errors);
+                else result = await client.ProbeAsync(merged, token, http.Connection.RemoteIpAddress?.ToString(), ct);
+            }
+            return Results.Ok(new
+            {
+                host = http.Request.Host.Host,
+                tokenName = merged.TokenName,
+                found = token is not null,
+                tokenLength = token?.Length ?? 0,
+                cookieNames = names,
+                apiProblem,
+                result,
+            });
+        });
+
+        // 「實際登入測試」的結果（只有發起測試的管理員看得到）
+        g.MapGet("/company-sso/probe/{id}", (string id, HttpContext http) =>
+            AuthEndpoints.TakeProbe(id, AuthEndpoints.CurrentUserId(http)) is { } r ? Results.Ok(r) : Results.NotFound());
+
         g.MapPut("/general", (GeneralSettings body, SettingsService s, CancellationToken ct) => s.UpdateGeneralAsync(body, ct));
         return api;
     }
@@ -301,6 +351,11 @@ public static class ReportEndpoints
 
         g.MapGet("/", (IReportRepository repo, CancellationToken ct) => repo.ListAsync(ct));
 
+        // 首頁「示範報表」：內建範例，標出被刪掉或改過的，並可以還原成內建版本
+        api.MapGet("/samples/reports", (FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) => samples.ListAsync(ct)).WithTags("Reports");
+        api.MapPost("/samples/reports/{id}/restore", async (string id, FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) =>
+            await samples.RestoreAsync(id, ct) ? Results.NoContent() : Results.NotFound()).WithTags("Reports").RequireAuthorization(Policies.Admin);
+
         g.MapGet("/{id}", async (string id, IReportRepository repo, CancellationToken ct) =>
             await repo.GetAsync(id, ct) is { } spec ? Results.Ok(spec) : Results.NotFound());
 
@@ -325,8 +380,13 @@ public static class ReportEndpoints
             return Results.Ok(copy);
         });
 
-        g.MapPut("/{id}", async (string id, ReportSpec spec, bool? force, IReportRepository repo, ISettingsStore settings, CancellationToken ct) =>
+        g.MapPut("/{id}", async (string id, ReportSpec spec, bool? force, IReportRepository repo, ISettingsStore settings,
+            FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) =>
         {
+            // 示範報表是大家共用的範例：不能修改，只能「另存副本」複製一份再改
+            if (samples.IsSample(id))
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "示範報表不能修改",
+                    detail: "示範報表是大家共用的範例，不能修改。請按「另存副本」複製一份，在自己的副本上修改。");
             spec.Id = id;
             spec.Version = ReportSpec.CurrentVersion;
             spec.Brief?.ClipPrompt();
@@ -344,8 +404,13 @@ public static class ReportEndpoints
             return Results.Ok(spec);
         });
 
-        g.MapDelete("/{id}", async (string id, IReportRepository repo, CancellationToken ct) =>
-            await repo.DeleteAsync(id, ct) ? Results.NoContent() : Results.NotFound());
+        g.MapDelete("/{id}", async (string id, HttpContext http, IReportRepository repo, FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) =>
+        {
+            // 示範報表只有系統管理員能移除（之後也能在首頁還原）
+            if (samples.IsSample(id) && !http.User.IsInRole(nameof(FusionBI.Domain.Users.UserRole.Admin)))
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "示範報表不能刪除", detail: "示範報表只有系統管理員能移除。");
+            return await repo.DeleteAsync(id, ct) ? Results.NoContent() : Results.NotFound();
+        });
 
         g.MapPost("/{id}/run", async (string id, RunReportRequest? body, IReportRepository repo, ReportExecutionService exec, CancellationToken ct) =>
         {
@@ -492,3 +557,6 @@ public sealed record RenderHtmlRequest(string? Html, List<System.Text.Json.Nodes
 
 /// <param name="Schema">SQL Server 的 schema；留空用預設 fusionbi。</param>
 public sealed record DatabaseRequest(DatabaseProvider Provider, string? ConnectionString, bool CopyData = true, string? Schema = null);
+
+/// <summary>公司內部登入的「用 token 測試」：管理員貼一個 token，看驗證 API 回傳什麼。</summary>
+public sealed record CompanySsoTestRequest(CompanySsoSettings Settings, string? Token);

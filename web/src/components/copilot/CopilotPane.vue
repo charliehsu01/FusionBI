@@ -91,7 +91,14 @@ function onPick(e: Event) {
   void addImages([...(input.files ?? [])])
   input.value = ''
 }
-const sourceNames = computed(() => app.status?.sources.filter(s => s.enabled).map(s => s.name) ?? [])
+const enabledSources = computed(() => app.status?.sources.filter(s => s.enabled) ?? [])
+/** 這份報表用到的資料來源（歡迎訊息只列這些，不列出所有已開放的來源） */
+const reportSourceNames = computed(() => {
+  const ids = [...new Set(report.spec?.datasets.map(d => d.source) ?? [])]
+  return ids.map(id => shortName(app.status?.sources.find(s => s.id === id)?.name ?? (id === 'uploads' ? '上傳的檔案' : id)))
+})
+/** 名稱後面括號裡的補充說明（例如「（本機模擬資料，練習用）」）在這裡省略，讓句子好讀 */
+const shortName = (name: string) => name.replace(/\s*[（(][^（）()]*[）)]\s*$/, '') || name
 
 // ── 聚焦：從圖表「問 Copilot」、資料點右鍵、反白文字帶進來 ──
 const inputEl = ref<HTMLTextAreaElement>()
@@ -410,7 +417,9 @@ function pin(m: Message) {
       <div v-if="!messages.length" class="welcome">
         <div class="logo"><Icon name="sparkle" :size="28" /></div>
         <p>
-          用自然語言詢問資料。我會從 <b>{{ sourceNames.join('、') || '已設定的 MCP 資料來源' }}</b> 取資料，必要時跨來源融合後回答，並附上可釘選到報表的圖表。
+          用自然語言詢問資料，我會附上可以釘選到報表的圖表。
+          <template v-if="reportSourceNames.length">主要使用這份報表的資料（<b>{{ reportSourceNames.join('、') }}</b>），需要時也會查詢其他已開放的資料來源並跨來源融合。</template>
+          <template v-else>資料來自系統管理員開放的 <b :title="enabledSources.map(s => s.name).join('\n')">{{ enabledSources.length }} 個資料來源</b>，需要時跨來源融合後回答。</template>
         </p>
         <p v-if="mode === 'agent'" class="mode-note">
           <b>Agent 模式</b>：也可以直接說「加一張…的圖」「把這張改成…」，我會修改報表並先試跑驗證{{ hasData ? `（只使用這份報表的 ${report.spec?.datasets.length} 個資料集）` : '；還沒選資料集時會先請你選擇' }}。

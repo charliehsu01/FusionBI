@@ -2,7 +2,7 @@
   "version": 2,
   "id": "sales-overview",
   "title": "銷售總覽",
-  "description": "本機範例「銷售資料」的訂單、產品 × 模擬 Tableau CRM 客戶，兩個來源在 DuckDB 中融合（全部是本機資料，不需網路）。",
+  "description": "範例「銷售資料」的訂單、產品 × 範例「CRM 客戶」，兩個來源在 DuckDB 中融合（全部是內建的範例資料）。",
   "parameters": [
     {
       "name": "start_date",

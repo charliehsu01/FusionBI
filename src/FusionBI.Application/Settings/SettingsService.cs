@@ -67,6 +67,8 @@ public sealed class SettingsService(ISettingsStore store)
         incoming.Id = string.IsNullOrWhiteSpace(incoming.Id) ? NewSourceId(incoming.Name, current.Sources) : incoming.Id.Trim();
         if (!Domain.Reports.SpecValidator.Slug().IsMatch(incoming.Id))
             throw new ArgumentException("資料來源 id 只能用小寫英數、- 與 _。");
+        if (Domain.Sources.BuiltInSources.RemovedBuiltIns.Contains(incoming.Id))
+            throw new ArgumentException("這個 id 保留給已移除的內建範例，請換一個 id。");
 
         var existing = current.Sources.FirstOrDefault(s => s.Id == incoming.Id);
         if (incoming.BuiltIn)
@@ -167,6 +169,7 @@ public sealed class SettingsService(ISettingsStore store)
     {
         var current = await store.GetAsync(ct);
         incoming = await MergeEntraIdAsync(incoming, ct);
+        incoming.Enabled = LoginSettings.Effective(current).Method == LoginMethod.EntraId; // 是否啟用由「登入方式」決定
         if (incoming.Enabled && !incoming.IsConfigured)
             throw new ArgumentException(incoming.Mode == EntraLoginMode.Spa
                 ? "要啟用 Entra ID 登入，請先填寫租用戶識別碼與應用程式（用戶端）識別碼。"
@@ -263,7 +266,71 @@ public sealed class SettingsService(ISettingsStore store)
             },
         },
         Sources = s.Sources.Select(MaskSource).ToList(),
+        Login = LoginSettings.Effective(s),
+        CompanySso = MaskCompanySso(s.CompanySso ?? new CompanySsoSettings()),
     };
+
+    private static CompanySsoSettings MaskCompanySso(CompanySsoSettings c)
+    {
+        var copy = System.Text.Json.JsonSerializer.Deserialize<CompanySsoSettings>(System.Text.Json.JsonSerializer.Serialize(c))!;
+        foreach (var h in copy.ValidateHeaders.Where(h => h.Secret && !string.IsNullOrEmpty(h.Value) && !IsEnvReference(h.Value)))
+            h.Value = Mask;
+        return copy;
+    }
+
+    private static bool IsEnvReference(string? v) => v is not null && v.StartsWith("${", StringComparison.Ordinal) && v.EndsWith('}');
+
+    /// <summary>登入方式。選 Entra ID / 公司內部登入時，該方式必須先設定好。</summary>
+    public async Task<LoginSettings> UpdateLoginAsync(LoginSettings incoming, CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        if (incoming.Method == LoginMethod.EntraId && !current.EntraId.IsConfigured)
+            throw new ArgumentException("請先在下方填好 Microsoft Entra ID 的設定並儲存，再切換成 Entra ID 登入。");
+        if (incoming.Method == LoginMethod.CompanySso && !(current.CompanySso ?? new()).IsConfigured)
+            throw new ArgumentException("請先在下方填好公司內部登入的設定並儲存，再切換成公司內部登入。");
+        if (incoming.Method == LoginMethod.Local) incoming.AutoRedirect = false;
+        current.Login = incoming;
+        current.EntraId.Enabled = incoming.Method == LoginMethod.EntraId; // 舊欄位保持一致（降版時也正確）
+        await store.SaveAsync(current, ct);
+        return incoming;
+    }
+
+    /// <summary>公司內部登入設定（機密標頭送回遮罩代表沿用原值）。</summary>
+    public async Task<CompanySsoSettings> UpdateCompanySsoAsync(CompanySsoSettings incoming, CancellationToken ct)
+    {
+        incoming = await MergeCompanySsoAsync(incoming, ct);
+        var errors = CompanySsoValidator.Validate(incoming);
+        if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors));
+        var current = await store.GetAsync(ct);
+        current.CompanySso = incoming;
+        await store.SaveAsync(current, ct);
+        return MaskCompanySso(incoming);
+    }
+
+    /// <summary>合併前端送來的設定與已存的機密標頭（用於測試而不存檔）。</summary>
+    public async Task<CompanySsoSettings> MergeCompanySsoAsync(CompanySsoSettings incoming, CancellationToken ct)
+    {
+        var current = (await store.GetAsync(ct)).CompanySso ?? new CompanySsoSettings();
+        static string T(string? v) => (v ?? "").Trim();
+        incoming.LoginUrl = T(incoming.LoginUrl);
+        incoming.ReturnUrlParameter = T(incoming.ReturnUrlParameter);
+        incoming.CallbackUrl = T(incoming.CallbackUrl);
+        incoming.TokenName = T(incoming.TokenName);
+        incoming.ValidateUrl = T(incoming.ValidateUrl);
+        incoming.ValidateBody ??= "";
+        incoming.SuccessField = T(incoming.SuccessField);
+        incoming.SuccessValue = T(incoming.SuccessValue);
+        incoming.MessageField = T(incoming.MessageField);
+        incoming.UserIdField = T(incoming.UserIdField);
+        incoming.DisplayNameField = T(incoming.DisplayNameField);
+        incoming.EmailField = T(incoming.EmailField);
+        incoming.LogoutUrl = T(incoming.LogoutUrl);
+        incoming.ButtonText = T(incoming.ButtonText) is { Length: > 0 } b ? b : "使用公司帳號登入";
+        incoming.ValidateHeaders = (incoming.ValidateHeaders ?? []).Where(h => !string.IsNullOrWhiteSpace(h.Name)).ToList();
+        foreach (var h in incoming.ValidateHeaders) h.Name = h.Name.Trim();
+        MergeSecrets(incoming.ValidateHeaders, current.ValidateHeaders);
+        return incoming;
+    }
 
     private static DataSourceConnection MaskSource(DataSourceConnection c) => new()
     {

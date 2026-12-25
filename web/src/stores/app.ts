@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { api, ApiError, errorMessage } from '@/api/client'
-import type { Catalog, ReportSummary, SystemStatus } from '@/api/types'
+import type { Catalog, ReportSummary, SampleReportInfo, SystemStatus } from '@/api/types'
 import { explain, type Explained } from '@/utils/explain'
 
 export interface Toast {
@@ -70,6 +70,14 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  /** 內建的示範報表（不能修改，只能複製一份再改） */
+  const samples = ref<SampleReportInfo[]>([])
+  const sampleIds = computed(() => new Set(samples.value.map(s => s.id)))
+  const isSample = (id?: string | null) => !!id && sampleIds.value.has(id)
+  async function loadSamples() {
+    try { samples.value = await api.sampleReports() } catch { /* 沒有示範報表也沒關係 */ }
+  }
+
   async function loadReports() {
     try {
       reports.value = await api.reports()
@@ -102,5 +110,5 @@ export const useAppStore = defineStore('app', () => {
     return status.value?.sources.find(s => s.id === id)?.name ?? id
   }
 
-  return { status, backendDown, catalog, catalogLoading, catalogError, reports, toasts, loadStatus, loadCatalog, loadReports, notify, dismiss, sourceName }
+  return { status, backendDown, catalog, catalogLoading, catalogError, reports, samples, sampleIds, isSample, loadSamples, toasts, loadStatus, loadCatalog, loadReports, notify, dismiss, sourceName }
 })

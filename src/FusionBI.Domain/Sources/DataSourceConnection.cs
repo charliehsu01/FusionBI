@@ -3,14 +3,19 @@ namespace FusionBI.Domain.Sources;
 /// <summary>內建的範例資料來源（全部在本機執行，不需網路與帳號）。</summary>
 public static class BuiltInSources
 {
-    public const string Toolbox = "demo-toolbox";
     public const string Tableau = "demo-tableau";
     public const string TableauMcp = "demo-tableau-mcp";
     public const string OpenData = "opendata-files";
     public const string Projects = "demo-projects";
     public const string Operations = "demo-operations";
     public const string Sales = "demo-sales";
-    public static readonly IReadOnlySet<string> Ids = new HashSet<string>([Sales, Toolbox, Tableau, TableauMcp, Projects, Operations, OpenData]);
+    public static readonly IReadOnlySet<string> Ids = new HashSet<string>([Sales, Tableau, TableauMcp, Projects, Operations, OpenData]);
+
+    /// <summary>
+    /// 已移除的內建範例：啟動時從設定中移除；id 保留，不能拿來建立別的來源。
+    /// demo-toolbox（Google MCP Toolbox 範例）要用 npx 從網路下載 Toolbox 執行檔，不能連網的環境無法使用，已移除。
+    /// </summary>
+    public static readonly IReadOnlySet<string> RemovedBuiltIns = new HashSet<string>(["demo-toolbox"]);
 
     /// <summary>舊版預設、已移除的線上範例（id → 端點）。設定檔中若仍是原始設定，啟動時自動移除。</summary>
     public static readonly IReadOnlyDictionary<string, string> Retired = new Dictionary<string, string>

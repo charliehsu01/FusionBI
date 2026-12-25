@@ -245,7 +245,10 @@ public class SettingsServiceTests
         // 刪掉之後不能用保留的 id 建立別的來源
         store.Value.Sources.Clear();
         await Assert.ThrowsAsync<ArgumentException>(() => service.UpsertSourceAsync(
-            new DataSourceConnection { Id = BuiltInSources.Toolbox, Name = "x", Endpoint = "https://x" }, CancellationToken.None));
+            new DataSourceConnection { Id = BuiltInSources.Sales, Name = "x", Endpoint = "https://x" }, CancellationToken.None));
+        // 已移除的內建範例 id 也不能拿來用（否則每次啟動都會被移除）
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpsertSourceAsync(
+            new DataSourceConnection { Id = "demo-toolbox", Name = "x", Endpoint = "https://x" }, CancellationToken.None));
     }
 
     [Fact]

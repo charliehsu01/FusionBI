@@ -133,7 +133,13 @@ function onReadKey(e: KeyboardEvent) {
 window.addEventListener('keydown', onReadKey)
 onBeforeUnmount(() => window.removeEventListener('keydown', onReadKey))
 
-const confirmLeave = () => !report.dirty || confirm('報表有未儲存的變更，確定要離開？')
+/** 示範報表：大家共用的範例，不能修改（伺服器也會拒絕），只能複製一份再改 */
+const isSample = computed(() => app.isSample(report.spec?.id))
+if (!app.samples.length) void app.loadSamples()
+
+const confirmLeave = () => !report.dirty || confirm(isSample.value
+  ? '示範報表的修改不會儲存。想保留的話，請先按「另存副本」複製一份。確定要離開？'
+  : '報表有未儲存的變更，確定要離開？')
 onBeforeRouteLeave(confirmLeave)
 onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id || to.query.draft ? true : confirmLeave()))
 const beforeUnload = (e: BeforeUnloadEvent) => { if (report.dirty) e.preventDefault() }
@@ -235,7 +241,7 @@ function applyJson() {
       <div class="ribbon-body">
         <template v-if="ribbon === 'home'">
           <div class="group">
-            <button class="rb big" :disabled="!report.dirty || report.mode === 'read'" @click="save"><Icon name="save" :size="22" /><span>儲存</span></button>
+            <button class="rb big" :disabled="!report.dirty || report.mode === 'read' || isSample" :title="isSample ? '示範報表不能修改，請用「另存副本」複製一份再改' : undefined" @click="save"><Icon name="save" :size="22" /><span>儲存</span></button>
             <button class="rb big" :disabled="!report.spec || report.isNew" title="複製這份報表（含畫面上還沒儲存的修改），原本的報表不變" @click="openCopy"><Icon name="copy" :size="22" /><span>另存副本</span></button>
           </div>
           <div class="group">
@@ -293,6 +299,13 @@ function applyJson() {
           </div>
         </template>
       </div>
+    </div>
+
+    <div v-if="isSample && report.mode !== 'read'" class="sample-bar">
+      <Icon name="info" :size="14" />
+      <span><b>這是示範報表，不能修改。</b>可以自由瀏覽、切換頁面與篩選；也可以先試著改改看，但不會被儲存。想保留修改，請「複製一份來改」，之後都在自己的副本上編輯。</span>
+      <span class="spacer" />
+      <button class="btn sm primary" @click="openCopy"><Icon name="copy" :size="12" /> 複製一份來改</button>
     </div>
 
     <div v-if="loadError" class="load-error"><Icon name="warning" /> {{ loadError }}</div>
@@ -371,6 +384,10 @@ function applyJson() {
 .spacer { flex: 1; }
 .read-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; flex-shrink: 0; }
 .read-bar .spacer { flex: 1; }
+.sample-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #FFF8E1; border-bottom: 1px solid #F2D58A; font-size: 12px; color: #5C4400; flex-shrink: 0; line-height: 1.5; }
+.sample-bar .spacer { flex: 1; }
+.sample-bar :deep(svg) { flex: none; }
+.sample-bar .btn { flex: none; }
 .ribbon-body { display: flex; align-items: stretch; height: 74px; padding: 4px 8px 0; overflow-x: auto; }
 .group { display: flex; align-items: flex-start; gap: 2px; padding: 0 8px; border-right: 1px solid #EDEBE9; position: relative; padding-bottom: 16px; }
 .group-label { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--fg-3); }

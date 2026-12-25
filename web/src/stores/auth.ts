@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
-import type { UserInfo } from '@/api/types'
+import type { LoginMethod, UserInfo } from '@/api/types'
 
 /** 登入狀態。管理員才能管理資料來源連線、AI 模型與使用者。 */
 export const useAuthStore = defineStore('auth', () => {
@@ -13,6 +13,12 @@ export const useAuthStore = defineStore('auth', () => {
   const demoAccount = ref<{ username: string; password: string } | null>(null)
   /** Entra ID 單一登入（啟用時登入頁顯示「使用 Microsoft 帳號登入」） */
   const entra = ref<{ enabled: boolean; buttonText: string; mode?: 'spa' | 'web' }>({ enabled: false, buttonText: '' })
+  /** 公司內部登入（啟用時登入頁顯示「使用公司帳號登入」） */
+  const companySso = ref<{ enabled: boolean; buttonText: string }>({ enabled: false, buttonText: '' })
+  /** 登入方式：一般員工能不能用帳號密碼、要不要自動轉到單一登入 */
+  const login = ref<{ method: LoginMethod; allowMemberPassword: boolean; autoRedirect: boolean }>({ method: 'local', allowMemberPassword: true, autoRedirect: false })
+  /** 剛按了登出：登入頁不要自動轉到單一登入（否則又會直接登入） */
+  const justLoggedOut = ref(false)
   const loaded = ref(false)
   /** 後端問題：down = 連不上；outdated = 舊版後端（沒有登入 API） */
   const backendIssue = ref<'down' | 'outdated'>()
@@ -39,6 +45,8 @@ export const useAuthStore = defineStore('auth', () => {
         openLogin.value = !!r.openLogin
         demoAccount.value = r.demoAccount ?? null
         entra.value = r.entra ?? { enabled: false, buttonText: '' }
+        companySso.value = r.companySso ?? { enabled: false, buttonText: '' }
+        login.value = r.login ?? { method: 'local', allowMemberPassword: true, autoRedirect: false }
       })
       .catch(() => {
         // 後端沒啟動：當作未登入，登入頁會顯示連線問題
@@ -52,7 +60,7 @@ export const useAuthStore = defineStore('auth', () => {
     return loading
   }
 
-  async function login(username: string, password: string) {
+  async function signIn(username: string, password: string) {
     user.value = await api.login(username, password)
     needsSetup.value = false
   }
@@ -63,9 +71,12 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout() {
-    await api.logout().catch(() => undefined)
+    const r = await api.logout().catch(() => undefined)
     user.value = null
     loaded.value = false // 回到登入頁時重新讀取（開放登入 / Demo 帳號可能已被管理員調整）
+    justLoggedOut.value = true
+    // 用公司帳號登入的人：一併登出公司登入中心
+    if (r?.redirect) window.location.assign(r.redirect)
   }
 
   /** 後端回 401（登入過期、帳號被停用） */
@@ -73,5 +84,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
-  return { user, needsSetup, openLogin, demoAccount, entra, loaded, backendIssue, isAdmin, ensureLoaded, reload, login, setup, logout, expire }
+  return { user, needsSetup, openLogin, demoAccount, entra, companySso, login, justLoggedOut, loaded, backendIssue, isAdmin, ensureLoaded, reload, signIn, setup, logout, expire }
 })

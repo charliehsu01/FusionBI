@@ -9,10 +9,15 @@ public sealed class AppSettings
     public List<DataSourceConnection> Sources { get; set; } = [];
     public GeneralSettings General { get; set; } = new();
     public EntraIdSettings EntraId { get; set; } = new();
+
+    /// <summary>登入方式；舊版設定沒有這一段（null），由 <see cref="LoginSettings.Effective"/> 推算。</summary>
+    public LoginSettings? Login { get; set; }
+
+    public CompanySsoSettings CompanySso { get; set; } = new();
 }
 
 /// <summary>
-/// Microsoft Entra ID（Azure AD）單一登入。管理員在「設定 → 單一登入」設定，存檔後立即生效（不需重啟）。
+/// Microsoft Entra ID（Azure AD）單一登入。管理員在「設定 → 登入方式」設定，存檔後立即生效（不需重啟）；是否啟用由 <see cref="LoginSettings"/> 決定。
 /// 使用 OpenID Connect 授權碼流程 + PKCE。
 /// </summary>
 public sealed class EntraIdSettings
