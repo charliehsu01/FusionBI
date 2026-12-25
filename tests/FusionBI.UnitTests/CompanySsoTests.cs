@@ -38,6 +38,24 @@ public class CompanySsoTests
         Assert.Contains("帳號欄位", errors);
         Assert.Contains("cookie / 參數名稱", errors);
 
+        // 公司內網：勾選允許 http 後就可以用 http
+        var intranet = Settings();
+        intranet.LoginUrl = "http://sso.intra/login";
+        intranet.ValidateUrl = "http://sso.intra/api/validate?token={token}";
+        Assert.Equal(2, CompanySsoValidator.Validate(intranet).Count(e => e.Contains("允許使用 http")));
+        intranet.AllowHttp = true;
+        Assert.Empty(CompanySsoValidator.Validate(intranet));
+        using (var req = CompanySsoClient.BuildRequest(intranet, "t", ""))
+            Assert.Equal("http://sso.intra/api/validate?token=t", req.RequestUri!.AbsoluteUri);
+        intranet.AllowHttp = false;
+        Assert.Throws<InvalidOperationException>(() => CompanySsoClient.BuildRequest(intranet, "t", ""));
+        // localhost 也一樣要勾選
+        var local = Settings();
+        local.ValidateUrl = "http://localhost:9830/api/validate?token={token}";
+        Assert.Contains(CompanySsoValidator.Validate(local), e => e.Contains("允許使用 http"));
+        local.AllowHttp = true;
+        Assert.Empty(CompanySsoValidator.Validate(local));
+
         var json = Settings();
         json.ValidateUrl = "https://sso.company.com/api/validate";
         json.ValidateMethod = SsoHttpMethod.Post;

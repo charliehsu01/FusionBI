@@ -111,6 +111,12 @@ public sealed class CompanySsoSettings
 
     public int TimeoutSeconds { get; set; } = 15;
 
+    /// <summary>
+    /// 允許 http:// 網址（公司內網的登入中心常沒有 https）。預設關閉：http 的 token 與身分資料是明文傳送，
+    /// 只建議在公司內網使用。localhost 也一樣要勾選（一律由這個選項決定）。
+    /// </summary>
+    public bool AllowHttp { get; set; }
+
     public bool IsConfigured => LoginUrl.Length > 0 && ValidateUrl.Length > 0 && UserIdField.Length > 0 && TokenName.Length > 0;
 }
 
@@ -131,8 +137,8 @@ public static partial class CompanySsoValidator
             var sample = value.Replace("{token}", "x", StringComparison.Ordinal).Replace("{ip}", "x", StringComparison.Ordinal);
             if (!Uri.TryCreate(sample, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
                 errors.Add($"{label}必須是完整網址，例如 https://sso.company.com/…");
-            else if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
-                errors.Add($"{label}必須是 https://（只有 localhost 可以用 http）。");
+            else if (uri.Scheme == Uri.UriSchemeHttp && !s.AllowHttp)
+                errors.Add($"{label}是 http://：請在 ③ 勾選「允許使用 http」，或改用 https://。");
         }
         Url(s.LoginUrl, "公司登入頁網址", !forTest);
         Url(s.ValidateUrl, "驗證 API 網址", true);

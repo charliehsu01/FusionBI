@@ -67,6 +67,10 @@ const loginPreview = computed(() => {
   const p = form.value.returnUrlParameter.trim()
   return p ? `${url}${url.includes('?') ? '&' : '?'}${p}=${encodeURIComponent(callbackUrl.value)}` : url
 })
+/** 有填 http:// 網址（包括 localhost）：要勾選「允許使用 http」才能存 */
+const usesHttp = computed(() =>
+  [form.value.loginUrl, form.value.validateUrl, form.value.logoutUrl, form.value.callbackUrl]
+    .some(u => /^http:\/\//i.test(u.trim())))
 const ready = computed(() => !!form.value.loginUrl.trim() && !!form.value.validateUrl.trim() && !!form.value.userIdField.trim() && !!form.value.tokenName.trim())
 const saved = computed(() => JSON.stringify(form.value) === JSON.stringify(props.initial))
 
@@ -250,6 +254,14 @@ const pretty = (body?: string | null) => {
           </label>
         </div>
       </template>
+      <label class="check" :class="{ warn: usesHttp && !form.allowHttp }">
+        <input v-model="form.allowHttp" type="checkbox" />
+        <div>
+          <b>允許使用 http（公司內網 / 本機測試）</b>
+          <span>公司內網的登入中心或驗證 API 沒有 https 時勾選（登入頁、驗證 API、登出頁都適用）。http 的 token 和身分資料是明文傳送，只建議在公司內網使用。</span>
+          <span v-if="usesHttp && !form.allowHttp" class="warn-text">目前有 http:// 的網址，要勾選這個才能儲存與測試。</span>
+        </div>
+      </label>
       <div class="row">
         <label class="field narrowfield"><span>逾時（秒）</span>
           <input v-model.number="form.timeoutSeconds" type="number" min="3" max="120" />
@@ -415,6 +427,8 @@ textarea.code { font-family: var(--mono, ui-monospace, monospace); font-size: 12
 .check input { margin-top: 4px; }
 .check div { display: flex; flex-direction: column; }
 .check span { color: var(--fg-2); font-size: 12px; }
+.check.warn { background: #FFF4CE; padding: 6px 8px; margin: 0 -8px; }
+.check .warn-text { color: #8A6100; font-weight: 600; }
 .testbtn { flex: 0 0 auto; }
 .result { padding: 8px 12px; font-size: 13px; line-height: 1.6; }
 .result.ok { background: #DFF6DD; color: #0B5A08; }

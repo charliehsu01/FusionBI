@@ -132,8 +132,8 @@ public sealed class CompanySsoClient(IHttpClientFactory httpFactory, ILogger<Com
     public static HttpRequestMessage BuildRequest(CompanySsoSettings s, string token, string ip)
     {
         var url = Fill(EnvExpander.Expand(s.ValidateUrl) ?? "", token, ip, Uri.EscapeDataString);
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
-            throw new InvalidOperationException("驗證 API 網址必須是 https://。");
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && s.AllowHttp)))
+            throw new InvalidOperationException("驗證 API 網址必須是 https://（公司內網可以勾選「允許使用 http」）。");
 
         var req = new HttpRequestMessage(s.ValidateMethod == SsoHttpMethod.Post ? HttpMethod.Post : HttpMethod.Get, uri);
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));

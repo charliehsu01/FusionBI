@@ -597,6 +597,8 @@ export interface CompanySsoSettings {
   buttonText: string
   logoutUrl: string
   timeoutSeconds: number
+  /** 允許 http:// 網址（公司內網）；預設關閉 */
+  allowHttp: boolean
 }
 
 export interface CompanySsoProbe {
