@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import ReportCanvas from '@/components/report/ReportCanvas.vue'
 import { useReportStore } from '@/stores/report'
-import { api, errorMessage } from '@/api/client'
+import { api, ApiError, errorMessage } from '@/api/client'
 
 /**
  * 常駐顯示（Kiosk）：全螢幕、唯讀、定時自動更新。
  *   /view/{id}?refresh=300      即時模式：每 300 秒重新向 MCP 取資料
  *   /view/{id}?mode=snapshot     快照模式：顯示最後一次「發佈」保存的 JSON 結果
+ * 一律看 token，不看是否登入 FusionBI：網址帶 &token=…（用 API 金鑰換來、只能用一次），換成只能看這份報表的連線後
+ * 從網址移除，之後重新整理、自動更新都能繼續看（連線沒過期的話）。
  */
 const report = useReportStore()
 const route = useRoute()
@@ -21,37 +23,63 @@ const error = ref<string>()
 const countdown = ref(0)
 let timer: number | undefined
 
+
 async function load() {
   error.value = undefined
   try {
+    const token = typeof route.query.token === 'string' ? route.query.token : ''
+    report.embed = true
+    if (token) {
+      await api.embedSession(id.value, token)
+      // token 用過就作廢：從網址拿掉（不會留在瀏覽紀錄）
+      const { token: _used, ...rest } = route.query
+      await router.replace({ query: rest })
+    }
     if (snapshotMode.value) {
-      report.loadSnapshot(await api.snapshot(id.value))
+      report.loadSnapshot(await api.embedSnapshot(id.value))
     } else {
       await report.open(id.value)
       report.mode = 'read'
     }
   } catch (e) {
-    error.value = snapshotMode.value ? '找不到快照，請先在報表的「發佈」中發佈一次。' : errorMessage(e)
+    if (e instanceof ApiError && e.status === 401 && !route.query.token)
+      error.value = '這個畫面要用 token 開啟：請在網址加上 &token=…（用 API 金鑰換來）。'
+    else if (snapshotMode.value && e instanceof ApiError && e.status === 404) error.value = '找不到快照，請先在報表的「發佈」中發佈一次。'
+    else error.value = errorMessage(e)
   }
+}
+
+function stop() {
+  window.clearInterval(timer)
+  timer = undefined
 }
 
 onMounted(async () => {
   await load()
   countdown.value = interval.value
-  if (!snapshotMode.value && interval.value > 0) {
+  if (!error.value && !snapshotMode.value && interval.value > 0) {
     timer = window.setInterval(() => {
       countdown.value--
       if (countdown.value <= 0) {
         countdown.value = interval.value
-        void report.run(true)
+        if (!report.running) void report.run(true)
       }
     }, 1000)
   }
 })
 
+// 用 token 開的畫面：連線失效（閒置太久、系統被停用）就顯示說明，不再自動更新
+watch(() => report.embedDenied, e => {
+  if (e) {
+    error.value = e
+    stop()
+  }
+})
+
 onBeforeUnmount(() => {
-  window.clearInterval(timer)
+  stop()
   report.snapshot = undefined
+  report.embed = false
 })
 
 function fullscreen() {
@@ -67,7 +95,7 @@ const updated = computed(() => {
 
 <template>
   <div class="viewer">
-    <header>
+    <header v-if="report.spec">
       <svg width="18" height="18" viewBox="0 0 16 16"><rect x="1" y="8" width="3.5" height="7" rx=".6" fill="#F2C811" /><rect x="6.2" y="4" width="3.5" height="11" rx=".6" fill="#F2C811" opacity=".85" /><rect x="11.4" y="1" width="3.5" height="14" rx=".6" fill="#F2C811" opacity=".7" /></svg>
       <h1>{{ report.spec?.title }}</h1>
       <nav v-if="(report.spec?.pages.length ?? 0) > 1">
@@ -82,8 +110,7 @@ const updated = computed(() => {
       </span>
       <button class="hb" title="立即更新" :disabled="snapshotMode" @click="report.run(true)"><Icon name="refresh" /></button>
       <button class="hb" title="全螢幕" @click="fullscreen"><Icon name="focus" /></button>
-      <button class="hb" title="編輯報表" @click="router.push({ name: 'report', params: { id } })"><Icon name="edit" /></button>
-    </header>
+          </header>
     <div v-if="error" class="error"><Icon name="warning" /> {{ error }}</div>
     <ReportCanvas v-else-if="report.spec" />
   </div>

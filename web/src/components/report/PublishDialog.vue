@@ -1,20 +1,112 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
 import { api, errorMessage } from '@/api/client'
+import type { EmbedApp } from '@/api/types'
 import { absoluteUrl, withBase } from '@/utils/base'
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
+import { useRouter } from 'vue-router'
 
 const props = defineProps<{ id: string; canPublish: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const app = useAppStore()
+const auth = useAuthStore()
+const router = useRouter()
 const busy = ref(false)
 const published = ref<string>()
 const minutes = ref(5)
 
 const liveUrl = computed(() => absoluteUrl(`view/${props.id}?refresh=${minutes.value * 60}`))
 const snapUrl = computed(() => absoluteUrl(`view/${props.id}?mode=snapshot`))
+const embedUrl = computed(() => absoluteUrl(`embed/${props.id}`))
+const tokenUrl = computed(() => absoluteUrl('api/embed/token'))
+const curl = computed(() => `curl -X POST ${tokenUrl.value} -H "X-Api-Key: <API 金鑰>"`)
+const iframeOf = (src: string) => `<iframe src="${src}" style="width:100%;height:800px;border:0"></iframe>`
+const iframe = computed(() => iframeOf(`${embedUrl.value}?token=（換到的 token）`))
+
+// ---- 自動取得 token（管理員）：選一個系統，按「開啟 / 複製」時自動換一個 token 接到網址上 ----
+const apps = ref<EmbedApp[]>([])
+const appsLoaded = ref(false)
+const appId = ref('')
+const PUBLISH = 'publish'
+/** 內建「發佈視窗」系統（不用先新增、第一次用時自動建立）＋ 其他啟用中的系統 */
+const choices = computed(() => {
+  const builtin = apps.value.find(a => a.id === PUBLISH)
+  const list = [{ id: PUBLISH, name: '發佈視窗（內建，不用設定）', seconds: builtin?.tokenSeconds ?? 60, enabled: builtin?.enabled ?? true }]
+  for (const a of apps.value) if (a.id !== PUBLISH && a.enabled) list.push({ id: a.id, name: a.name, seconds: a.tokenSeconds, enabled: true })
+  return list
+})
+const chosen = computed(() => choices.value.find(a => a.id === appId.value))
+const auto = computed(() => auth.isAdmin && appsLoaded.value && !!chosen.value)
+
+onMounted(async () => {
+  if (!auth.isAdmin) return
+  try {
+    apps.value = (await api.settings()).embed?.apps ?? []
+  } catch { /* 讀不到系統清單也能用內建的 */ } finally {
+    appId.value = PUBLISH
+    appsLoaded.value = true
+  }
+})
+
+/** 最後一次產生的網址（複製失敗時可以手動選取；顯示剩下幾秒） */
+const last = ref<{ label: string; text: string; until: number }>()
+const now = ref(Date.now())
+const tick = window.setInterval(() => (now.value = Date.now()), 1000)
+onBeforeUnmount(() => window.clearInterval(tick))
+const lastLeft = computed(() => (last.value ? Math.max(0, Math.round((last.value.until - now.value) / 1000)) : 0))
+
+async function withToken(base: string) {
+  const t = await api.issueEmbedToken(appId.value, props.id)
+  return { url: `${base}${base.includes('?') ? '&' : '?'}token=${encodeURIComponent(t.token)}`, seconds: t.seconds, until: new Date(t.expiresAt).getTime() }
+}
+
+/** 開新分頁：先開空白頁（避免被擋彈出視窗），拿到 token 後再導過去 */
+async function openWithToken(base: string) {
+  const w = window.open('about:blank', '_blank')
+  try {
+    const { url } = await withToken(base)
+    if (w) w.location.href = url
+    else window.open(url, '_blank')
+  } catch (e) {
+    w?.close()
+    app.notify('error', '取得 token 失敗：' + errorMessage(e), 8000)
+  }
+}
+
+async function copyWithToken(label: string, base: string, asIframe = false) {
+  try {
+    const { url, seconds, until } = await withToken(base)
+    const text = asIframe ? iframeOf(url) : url
+    last.value = { label, text, until }
+    try {
+      await navigator.clipboard.writeText(text)
+      app.notify('success', `已複製（含 token）：請在 ${seconds} 秒內打開，只能用一次`)
+    } catch {
+      app.notify('info', '瀏覽器不允許自動複製，請從下方選取複製')
+    }
+  } catch (e) {
+    app.notify('error', '取得 token 失敗：' + errorMessage(e), 8000)
+  }
+}
+
+// iframe 預覽：在視窗裡實際跑一次「換 token → iframe 打開」的流程
+const preview = ref<string>()
+async function togglePreview() {
+  if (preview.value) { preview.value = undefined; return }
+  try {
+    preview.value = (await withToken(embedUrl.value)).url
+  } catch (e) {
+    app.notify('error', '取得 token 失敗：' + errorMessage(e), 8000)
+  }
+}
+
+function toEmbedSettings() {
+  emit('close')
+  void router.push({ name: 'settings', query: { tab: 'embed' } })
+}
 
 async function publish() {
   busy.value = true
@@ -31,7 +123,7 @@ async function publish() {
 
 async function copy(text: string) {
   await navigator.clipboard.writeText(text)
-  app.notify('success', '已複製連結')
+  app.notify('success', '已複製')
 }
 </script>
 
@@ -39,7 +131,38 @@ async function copy(text: string) {
   <Modal title="發佈與常駐顯示" width="680px" @close="emit('close')">
     <div v-if="!canPublish" class="warn"><Icon name="warning" /> 請先儲存報表，再進行發佈。</div>
     <template v-else>
-      <p class="muted">報表規格已存成 JSON（<code>data/reports/{{ id }}.json</code>），每次開啟都依規格固定產生。以下是常駐顯示的三種方式：</p>
+      <p class="muted">以下的常駐畫面和嵌入網址<b>都要帶 token 才看得到，不用登入 FusionBI</b>；沒有 token 的人（包括已登入 FusionBI 的人）直接打開網址都看不到報表。</p>
+
+      <section class="opt token">
+        <h3><Icon name="key" /> token</h3>
+        <template v-if="auth.isAdmin && appsLoaded">
+          <div class="row">
+            <label class="small">用哪個系統的身分產生 token</label>
+            <select v-model="appId" class="sel">
+              <option v-for="a in choices" :key="a.id" :value="a.id">{{ a.name }}</option>
+            </select>
+            <span v-if="chosen" class="muted small">每個 token {{ chosen.seconds }} 秒內有效、只能用一次</span>
+          </div>
+          <p v-if="chosen && !chosen.enabled" class="small warn-text">內建的「發佈視窗」系統已在「設定 → 嵌入」停用，請先啟用或改選其他系統。</p>
+          <p class="muted small">下面的「開啟」「複製」會<b>自動換一個 token 接到網址上</b>，不用金鑰。到「設定 → 嵌入」停用或刪除這個系統，用它開的畫面（例如電視牆）會立即失效。</p>
+        </template>
+        <p v-else-if="!auth.isAdmin" class="muted small">要自動產生帶 token 的網址，請系統管理員開啟這個視窗；或用下面「給對方系統串接」的方式取得 token。</p>
+        <details class="manual">
+          <summary class="small">給對方系統串接（用 API 金鑰換 token）</summary>
+          <ol class="steps small">
+            <li>管理員在 <b>設定 → 嵌入</b> 新增系統，產生 API 金鑰交給對方。<button v-if="auth.isAdmin" class="link" @click="toEmbedSettings">前往設定 →</button></li>
+            <li>對方的後端用金鑰換 token（不用帶任何內容）：
+              <div class="code"><pre>{{ curl }}</pre><button class="btn sm" @click="copy(curl)"><Icon name="copy" :size="12" /> 複製</button></div>
+            </li>
+            <li>把 token 接在網址後面（<code>&amp;token=…</code>）。打開後 token 會從網址移除，畫面可以一直開著。</li>
+          </ol>
+          <p class="muted small">API 金鑰只能放在後端，不能寫在網頁裡。</p>
+        </details>
+        <div v-if="last" class="last">
+          <div class="small"><b>{{ last.label }}</b>（含 token，<span :class="{ gone: lastLeft === 0 }">{{ lastLeft > 0 ? `${lastLeft} 秒內有效` : '已過期，請重新產生' }}</span>）</div>
+          <textarea readonly rows="2" :value="last.text" @focus="e => (e.target as HTMLTextAreaElement).select()" />
+        </div>
+      </section>
 
       <section class="opt">
         <h3><span class="badge live">即時</span> 常駐儀表板（自動更新）</h3>
@@ -47,9 +170,12 @@ async function copy(text: string) {
         <div class="row">
           <label class="small">每 <input v-model.number="minutes" type="number" min="1" class="num" /> 分鐘更新</label>
         </div>
-        <div class="url"><code>{{ liveUrl }}</code>
-          <button class="btn sm" @click="copy(liveUrl)"><Icon name="copy" :size="12" /> 複製</button>
-          <a class="btn sm" :href="liveUrl" target="_blank"><Icon name="right" :size="12" /> 開啟</a>
+        <div class="url"><code>{{ liveUrl }}<span class="tk">&amp;token=…</span></code>
+          <template v-if="auto">
+            <button class="btn sm" @click="copyWithToken('常駐儀表板網址', liveUrl)"><Icon name="copy" :size="12" /> 複製</button>
+            <button class="btn sm" @click="openWithToken(liveUrl)"><Icon name="right" :size="12" /> 開啟</button>
+          </template>
+          <button v-else class="btn sm" @click="copy(liveUrl + '&token=')"><Icon name="copy" :size="12" /> 複製</button>
         </div>
       </section>
 
@@ -60,9 +186,12 @@ async function copy(text: string) {
           <button class="btn primary sm" :disabled="busy" @click="publish"><span v-if="busy" class="spinner sm light" /> 發佈快照</button>
           <span v-if="published" class="small ok">✓ 已於 {{ published }} 發佈</span>
         </div>
-        <div class="url"><code>{{ snapUrl }}</code>
-          <button class="btn sm" @click="copy(snapUrl)"><Icon name="copy" :size="12" /> 複製</button>
-          <a class="btn sm" :href="snapUrl" target="_blank"><Icon name="right" :size="12" /> 開啟</a>
+        <div class="url"><code>{{ snapUrl }}<span class="tk">&amp;token=…</span></code>
+          <template v-if="auto">
+            <button class="btn sm" @click="copyWithToken('快照網址', snapUrl)"><Icon name="copy" :size="12" /> 複製</button>
+            <button class="btn sm" @click="openWithToken(snapUrl)"><Icon name="right" :size="12" /> 開啟</button>
+          </template>
+          <button v-else class="btn sm" @click="copy(snapUrl + '&token=')"><Icon name="copy" :size="12" /> 複製</button>
           <a class="btn sm" :href="withBase(`api/reports/${id}/snapshot`)" target="_blank">JSON</a>
         </div>
       </section>
@@ -73,6 +202,21 @@ async function copy(text: string) {
         <div class="row">
           <a class="btn sm" :href="api.exportHtmlUrl(id)" download><Icon name="download" :size="12" /> 下載（使用最新快照）</a>
           <a class="btn sm" :href="api.exportHtmlUrl(id, true)" download><Icon name="refresh" :size="12" /> 重新查詢後下載</a>
+        </div>
+      </section>
+
+      <section class="opt embed">
+        <h3><Icon name="focus" /> 嵌入其他系統（iframe）</h3>
+        <p class="muted small">給 ERP、入口網站等系統嵌入這份報表：對方系統的<b>後端</b>用 API 金鑰換 token，網頁放這個 iframe。網址可以再加 <code>&amp;refresh=300</code>（自動更新秒數）、<code>&amp;header=0</code>（不顯示標題列）。</p>
+        <div class="code"><pre>{{ iframe }}</pre><button class="btn sm" @click="copy(iframe)"><Icon name="copy" :size="12" /> 複製</button></div>
+        <div v-if="auto" class="row">
+          <button class="btn sm" @click="copyWithToken('iframe（含 token）', embedUrl, true)"><Icon name="copy" :size="12" /> 複製含 token 的 iframe</button>
+          <button class="btn sm" @click="openWithToken(embedUrl)"><Icon name="right" :size="12" /> 開啟嵌入網址</button>
+          <button class="btn sm" :class="{ primary: !preview }" @click="togglePreview">{{ preview ? '關閉預覽' : '在這裡測試 iframe' }}</button>
+        </div>
+        <div v-if="preview" class="preview">
+          <p class="muted small">這是實際跑一次「換 token → iframe 打開 → token 從網址移除」的結果：</p>
+          <iframe :src="preview" title="嵌入預覽" />
         </div>
       </section>
     </template>
@@ -93,4 +237,22 @@ async function copy(text: string) {
 .badge.live { background: #107C10; color: #fff; }
 .badge.snap { background: #F2C811; color: #252423; }
 .ok { color: #107C10; }
+.steps { margin: 0 0 8px; padding-left: 20px; line-height: 1.8; }
+.steps code { font-size: 11.5px; }
+.code { position: relative; background: #252423; color: #F3F2F1; padding: 8px 10px; margin: 4px 0; }
+.code pre { margin: 0; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; }
+.code .btn { position: absolute; top: 4px; right: 4px; }
+.tk { color: var(--fg-3); }
+.sel { min-width: 160px; }
+.manual { margin-top: 4px; }
+.manual summary { cursor: pointer; color: var(--fg-2); }
+.manual[open] summary { margin-bottom: 6px; }
+.last { margin-top: 10px; background: #F3F9F1; border: 1px solid #C7E3C0; padding: 8px 10px; }
+.last textarea { width: 100%; font-family: var(--mono, monospace); font-size: 11.5px; margin-top: 4px; resize: none; }
+.gone { color: var(--danger); }
+.warn-text { color: var(--danger); margin: 0 0 6px; }
+.preview { margin-top: 8px; }
+.preview iframe { width: 100%; height: 380px; border: 1px solid var(--line); background: #F3F2F1; }
+.link { border: none; background: none; color: var(--accent); cursor: pointer; padding: 0 0 0 4px; font-size: 12px; }
+.link:hover { text-decoration: underline; }
 </style>

@@ -7,6 +7,7 @@ import { isColor, THEME_PRESETS } from '@/utils/theme'
 import { PALETTE } from '@/utils/format'
 
 /** 報表主題：改了立刻套用到畫面（跟著報表一起儲存）。 */
+const emit = defineEmits<{ close: [] }>()
 const report = useReportStore()
 const editable = computed(() => report.mode === 'edit')
 const theme = computed(() => report.spec?.theme ?? null)
@@ -86,7 +87,7 @@ const six = (c?: string | null) => {
   <div class="pane theme-pane">
     <div class="pane-head">
       <h2><Icon name="palette" /> 報表主題</h2>
-      <button class="btn-icon" title="關閉" @click="report.pane = null"><Icon name="right" /></button>
+      <button class="btn-icon" title="關閉" @click="emit('close')"><Icon name="close" /></button>
     </div>
     <div class="pane-body">
       <p v-if="!editable" class="muted small note">切換到「編輯」模式才能修改主題。</p>

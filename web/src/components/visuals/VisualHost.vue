@@ -81,7 +81,14 @@ const textBg = computed(() => {
   if (isColor(bg)) return 'custom'
   return 'none'
 })
-const hostStyle = computed(() => textBg.value === 'custom' ? { background: props.widget.textStyle!.background } : undefined)
+const hostStyle = computed(() => {
+  if (textBg.value === 'custom') return { background: props.widget.textStyle!.background }
+  // 「樣式」窗格的卡片底色（文字區塊用自己的背景設定）
+  const bg = !isText.value ? props.widget.style?.background : undefined
+  return isColor(bg) ? { background: bg } : undefined
+})
+/** 「樣式」窗格：隱藏標題列（工具列改成浮在右上角） */
+const noTitle = computed(() => !isText.value && !!props.widget.style?.hideTitle)
 
 function exportCsv() {
   if (!props.result) return
@@ -92,7 +99,7 @@ function exportCsv() {
 <template>
   <section
     class="visual"
-    :class="{ selected, editable, ['t-' + widget.type]: true, ['bg-' + textBg]: isText }"
+    :class="{ selected, editable, ['t-' + widget.type]: true, ['bg-' + textBg]: isText, 'no-title': noTitle }"
     :style="hostStyle"
     :data-widget-id="widget.id"
     @mousedown="emit('select')"
@@ -184,6 +191,11 @@ footer { font-size: 11px; margin-top: 2px; }
 .t-kpi .titles { display: none; }
 .t-kpi .tools { background: var(--rt-card, #fff); border-radius: 6px; }
 .t-kpi .content { margin-top: 0; }
+/* 隱藏標題列：工具列浮在右上角，內容佔滿整張卡片 */
+.no-title header { position: absolute; top: 6px; right: 6px; z-index: 2; min-height: 0; }
+.no-title .titles { display: none; }
+.no-title .tools { background: var(--rt-card, #fff); border-radius: 6px; }
+.no-title .content { margin-top: 0; }
 .tools .ask { color: #8764B8; }
 /* 文字區塊 */
 .t-text { padding: 2px 10px; }

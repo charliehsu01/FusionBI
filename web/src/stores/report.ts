@@ -9,6 +9,7 @@ import type {
 import { tidy } from '@/utils/layout'
 import { useAppStore } from './app'
 import { datasetColumns } from '@/utils/catalog'
+import { isComponent } from '@/utils/components'
 
 /**
  * 建立報表 / 新增頁面的引導流程：
@@ -40,7 +41,7 @@ export interface PendingGenerate {
 }
 
 export type Mode = 'edit' | 'read'
-export type RightPane = 'filters' | 'visualizations' | 'data' | 'copilot' | 'theme'
+export type RightPane = 'filters' | 'visualizations' | 'data' | 'copilot'
 
 /** 交叉篩選：點選某個視覺效果中的類別 */
 /** Copilot 的聚焦：選取的視覺效果、按右鍵的資料點、反白的文字 */
@@ -139,6 +140,8 @@ export const useReportStore = defineStore('report', () => {
   const snapshot = ref<ReportSnapshot>()
   const running = ref(false)
   const runError = ref<string>()
+  /** 嵌入 / 常駐畫面的連線失效（執行時回 401）：畫面改顯示說明、停止自動更新 */
+  const embedDenied = ref<string>()
   let abort: AbortController | undefined
 
   const page = computed<ReportPage | undefined>(() => spec.value?.pages.find(p => p.id === pageId.value) ?? spec.value?.pages[0])
@@ -156,9 +159,13 @@ export const useReportStore = defineStore('report', () => {
 
   // ---------------- 載入 ----------------
 
+  /** 嵌入畫面（其他系統的 iframe）：用嵌入連線讀報表、執行，不需要登入 */
+  const embed = ref(false)
+
   async function open(id: string) {
     snapshot.value = undefined
-    const s = await api.report(id)
+    embedDenied.value = undefined
+    const s = embed.value ? await api.embedReport(id) : await api.report(id)
     load(s, false)
   }
 
@@ -215,9 +222,11 @@ export const useReportStore = defineStore('report', () => {
         pageId: page.value.id,
         refresh,
       }
-      const r = dirty.value || isNew.value
-        ? await api.runDraft(spec.value, payload, abort.signal)
-        : await api.runSaved(spec.value.id, payload, abort.signal)
+      const r = embed.value
+        ? await api.embedRun(spec.value.id, payload, abort.signal)
+        : dirty.value || isNew.value
+          ? await api.runDraft(spec.value, payload, abort.signal)
+          : await api.runSaved(spec.value.id, payload, abort.signal)
       result.value = r
       params.value = { ...r.parameters }
       const next = { ...results.value }
@@ -227,6 +236,7 @@ export const useReportStore = defineStore('report', () => {
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
       runError.value = errorMessage(e)
+      if (embed.value && e instanceof ApiError && e.status === 401) embedDenied.value = errorMessage(e)
     } finally {
       running.value = false
     }
@@ -237,7 +247,7 @@ export const useReportStore = defineStore('report', () => {
     if (spec.value) void run()
   })
 
-  // ---------------- 欄位查詢（手動融合 / 欄位模式用） ----------------
+  // ---------------- 欄位查詢（手動融合用） ----------------
 
   const columnCache = ref<Record<string, string[]>>({})
 
@@ -517,10 +527,14 @@ export const useReportStore = defineStore('report', () => {
     for (const p of spec.value?.pages ?? []) {
       for (const w of p.widgets) {
         if (w.type === 'table' || w.type === 'slicer' || w.type === 'html' || w.type === 'text') continue
+        // 內建組件（排行條、熱力圖、甘特圖、儀表）用欄位角色（roles），不用 X / Y；只要有查詢就好
+        if (isComponent(w.type)) {
+          if (w.sql?.trim() || w.query) continue
+        }
         const missing = [
           !w.sql?.trim() && !w.query ? '資料欄位' : '',
-          w.type !== 'kpi' && !w.x ? 'X 軸（類別）' : '',
-          !w.y?.length ? 'Y 軸（數值）' : '',
+          w.type !== 'kpi' && !isComponent(w.type) && !w.x ? 'X 軸（類別）' : '',
+          !isComponent(w.type) && !w.y?.length ? 'Y 軸（數值）' : '',
         ].filter(Boolean)
         if (!missing.length) continue
         pageId.value = p.id
@@ -531,7 +545,8 @@ export const useReportStore = defineStore('report', () => {
           title: `「${w.title || w.id}」這張圖還沒設定 ${missing.join('、')}，所以還不能儲存`,
           fix: [
             '已經幫你選取這張圖（黃色外框），右側打開了設定窗格',
-            '在「建置視覺效果」切到「欄位模式」：X 軸選類別欄位（例如月份、區域），Y 軸按「新增值」選數值欄位',
+            '在「資料欄位」寫好查詢並按「執行」，再選 X 軸（類別欄位，例如月份、區域）、勾選 Y 軸（數值欄位）',
+            '不熟 SQL 的話，可以請右邊的 Copilot 幫這張圖寫查詢',
             '用不到的話，按圖右上角的 🗑 刪除',
             '設定好後再按一次「儲存」',
           ],
@@ -606,9 +621,10 @@ export const useReportStore = defineStore('report', () => {
   }
 
   return {
+    embed,
     copilotFocus, copilotFocusSeq, askCopilot, buildFocus,
     showAddData, showNewPage, duplicatePage, fillAxes, addDataPreselect, pendingPrompt, briefFlow, pendingGenerate, revealSeq, newPage, startBrief, tidyPage, spec, isNew, pageId, snapshot, loadSnapshot, page, mode, pane, showFilters, selectedId, selected, dirty,
-    params, slicers, crossFilter, runtimeFilters, result, results, running, runError,
+    params, slicers, crossFilter, runtimeFilters, result, results, running, runError, embedDenied,
     columnsOf, columnsReset, tableNames, datasetFields, fieldsLoading, loadDatasetFields, distinctValues, open, load, run, toggleCrossFilter, setSlicer, clearFilters,
     addWidget, changeType, removeWidget, duplicateWidget, moveWidget, addPage, removePage, pin, save, close,
   }

@@ -6,7 +6,7 @@ import type {
   ReportLayout,
   DataShape,
   VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
-  AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, LoginMethod, LoginSettings, SampleReportInfo, CompanySsoSettings, CompanySsoProbe, CompanySsoProbeResult, CompanySsoCookieCheck, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
+  AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, LoginMethod, LoginSettings, SampleReportInfo, CompanySsoSettings, CompanySsoProbe, CompanySsoProbeResult, CompanySsoCookieCheck, EmbedApp, EmbedSettings, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
   ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme } from './types'
 
@@ -41,7 +41,8 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   }
   if (!res.ok) {
     // 登入過期或帳號被停用：通知 App 回到登入頁（登入相關 API 自己處理）
-    if (res.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event('fusionbi:unauthorized'))
+    // 嵌入畫面（/api/embed）和登入是分開的：連線過期由嵌入畫面自己顯示，不轉到登入頁
+    if (res.status === 401 && !url.startsWith('/api/auth/') && !url.startsWith('/api/embed/')) window.dispatchEvent(new Event('fusionbi:unauthorized'))
     if (res.status === 403) throw new ApiError(403, (data?.title === '請先修改密碼' || data?.title === '沒有權限' || data?.title === '登入失敗' || data?.title === '示範報表不能修改' || data?.title === '示範報表不能刪除') && data.detail ? data.detail : '這個功能只有系統管理員可以使用，請聯絡管理員。')
     const errors: string[] = data?.errors ?? []
     throw new ApiError(res.status, data?.detail ?? data?.title ?? `HTTP ${res.status}`, errors)
@@ -197,6 +198,19 @@ export const api = {
   sampleReports: () => get<SampleReportInfo[]>('/api/samples/reports'),
   restoreSample: (id: string) => post<void>(`/api/samples/reports/${enc(id)}/restore`),
   duplicateReport: (id: string, body: { title?: string; spec?: ReportSpec }) => post<ReportSpec>(`/api/reports/${enc(id)}/duplicate`, body),
+  // ── 嵌入：其他系統用 iframe 嵌入報表 ──
+  saveEmbed: (s: Omit<EmbedSettings, 'apps'>) => put<EmbedSettings>('/api/settings/embed', s),
+  createEmbedApp: (a: Partial<EmbedApp>) => post<{ app: EmbedApp; key: string }>('/api/settings/embed/apps', a),
+  updateEmbedApp: (a: EmbedApp) => put<EmbedApp>(`/api/settings/embed/apps/${enc(a.id)}`, a),
+  regenerateEmbedKey: (id: string) => post<{ app: EmbedApp; key: string }>(`/api/settings/embed/apps/${enc(id)}/key`),
+  deleteEmbedApp: (id: string) => del(`/api/settings/embed/apps/${enc(id)}`),
+  /** 管理員在發佈視窗直接幫某個系統產生 token（只能用一次、短時間內有效） */
+  issueEmbedToken: (appId: string, reportId: string) => post<{ token: string; expiresAt: string; seconds: number }>(`/api/settings/embed/apps/${enc(appId)}/token`, { reportId }),
+  /** iframe 裡：用 token 換成嵌入連線 */
+  embedSession: (reportId: string, token: string) => post<{ app: string; expiresAt: string; maxUntil?: string | null }>(`/api/embed/${enc(reportId)}/session`, { token }),
+  embedReport: (reportId: string) => get<ReportSpec>(`/api/embed/${enc(reportId)}/report`),
+  embedSnapshot: (reportId: string) => get<ReportSnapshot>(`/api/embed/${enc(reportId)}/snapshot`),
+  embedRun: (reportId: string, p: RunPayload, signal?: AbortSignal) => post<RunResult>(`/api/embed/${enc(reportId)}/run`, p, signal),
   runSaved: (id: string, p: RunPayload, signal?: AbortSignal) => post<RunResult>(`/api/reports/${enc(id)}/run`, p, signal),
   runDraft: (spec: ReportSpec, p: RunPayload, signal?: AbortSignal) => post<RunResult>('/api/reports/run-draft', { spec, ...p }, signal),
   query: (datasets: DatasetSpec[], sql: string, parameters?: Record<string, Scalar>, views?: DerivedTable[]) =>

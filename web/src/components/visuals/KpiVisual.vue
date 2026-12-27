@@ -122,7 +122,7 @@ const valueText = computed(() => (fullText.value.length > 9 && main.value ? form
     <div class="stripe" />
     <div class="head">
       <span v-if="icon" class="chip"><svg viewBox="0 0 16 16" width="15" height="15"><path :d="icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-      <span class="label" :title="widget.title">{{ widget.title }}</span>
+      <span v-if="!widget.style?.hideTitle" class="label" :title="widget.title">{{ widget.title }}</span>
     </div>
     <div class="body">
       <div class="left">
@@ -153,14 +153,14 @@ const valueText = computed(() => (fullText.value.length > 9 && main.value ? form
   <!-- 經典風格 / 多個數字並排 -->
   <div v-else class="kpi">
     <template v-if="multi.length">
-      <div class="multi-title">{{ widget.title }}</div>
+      <div v-if="!widget.style?.hideTitle" class="multi-title">{{ widget.title }}</div>
       <div v-for="(it, i) in multi" :key="it.label" class="item">
         <div class="value-c" :class="{ secondary: i > 0 }">{{ it.value }}</div>
         <div class="label-c">{{ it.label }}</div>
       </div>
     </template>
     <div v-else class="item">
-      <div class="title-c">{{ widget.title }}</div>
+      <div v-if="!widget.style?.hideTitle" class="title-c">{{ widget.title }}</div>
       <div class="value-c">{{ valueText }}</div>
       <div v-if="delta" class="delta-c" :class="delta.good ? 'good' : 'bad'">{{ delta.up ? '▲' : '▼' }} {{ delta.text }} <span>{{ compareLabel }}</span></div>
     </div>

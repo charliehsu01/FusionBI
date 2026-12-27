@@ -53,6 +53,28 @@ public class SpecValidatorTests
     }
 
     [Fact]
+    public void Visual_style_is_validated()
+    {
+        var spec = Valid();
+        var w = spec.Pages[0].Widgets[0];
+        w.Style = new VisualStyle { HideTitle = true, Background = "#FAFAFA", Colors = ["#4472C4", "#ED7D31"], Legend = "bottom", DataLabels = true, XTitle = "月份", YTitle = "營收（萬元）", GridLines = false, Smooth = true };
+        Assert.Empty(SpecValidator.Validate(spec, new HashSet<string> { "wh" }));
+
+        w.Style = new VisualStyle { Background = "red", Colors = ["blue"], Legend = "left", YTitle = new string('長', 61) };
+        var errors = string.Join("\n", SpecValidator.Validate(spec, new HashSet<string> { "wh" }));
+        Assert.Contains("底色「red」", errors);
+        Assert.Contains("配色「blue」", errors);
+        Assert.Contains("圖例位置", errors);
+        Assert.Contains("座標軸標題太長", errors);
+
+        // 組件（熱力圖等）的 options 有嚴格檢查；樣式放在 style，不會被當成組件設定擋下
+        var spec2 = Valid();
+        spec2.Pages[0].Widgets[0] = new WidgetSpec { Id = "h1", Type = WidgetType.Heatmap, Title = "h", Sql = "SELECT a, b, c FROM orders",
+            Roles = new() { ["row"] = "a", ["column"] = "b", ["value"] = "c" }, Style = new VisualStyle { HideTitle = true, Background = "#FFFFFF" } };
+        Assert.Empty(SpecValidator.Validate(spec2, new HashSet<string> { "wh" }));
+    }
+
+    [Fact]
     public void Long_refined_prompt_does_not_block_the_report()
     {
         // AI 整理的製作指示可以比使用者填的欄位長很多；超過上限時截短而不是擋下

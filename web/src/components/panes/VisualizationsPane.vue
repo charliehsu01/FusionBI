@@ -1,22 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
-import FieldBuilder from './FieldBuilder.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import HtmlBlockEditor from './HtmlBlockEditor.vue'
 import TextBlockEditor from './TextBlockEditor.vue'
-import ComponentBuilder from './ComponentBuilder.vue'
 import ComponentRoles from './ComponentRoles.vue'
 import ComponentOptions from './ComponentOptions.vue'
 import TableStyleEditor from './TableStyleEditor.vue'
+import VisualStyleEditor from './VisualStyleEditor.vue'
 import { isComponent, useComponents } from '@/utils/components'
 import { useReportStore } from '@/stores/report'
 import type { KpiIcon, WidgetSpec, WidgetType } from '@/api/types'
 import { visualTypeGroups } from '@/utils/visualTypes'
 
 const report = useReportStore()
-const tab = ref<'build' | 'format'>('build')
-const editMode = ref<'fields' | 'sql'>('fields')
+const tab = ref<'data' | 'style'>('data')
 
 // 依用途分類，HTML 自由排版放最後
 
@@ -41,10 +39,6 @@ const components = useComponents()
 /** 內建組件（熱力圖、甘特圖）的定義：有自己的欄位角色與設定 */
 const comp = computed(() => (isComponent(w.value?.type) ? components.find(w.value!.type) : undefined))
 const isComp = computed(() => isComponent(w.value?.type))
-// 有欄位模式設定、或是新建立的視覺效果 → 欄位模式；手寫 / AI 產生的 SQL → SQL 模式
-watch(() => w.value?.id, () => {
-  editMode.value = w.value && !w.value.query && w.value.sql && !/^SELECT \* FROM \w+ LIMIT 100$/.test(w.value.sql) ? 'sql' : 'fields'
-}, { immediate: true })
 const columns = computed(() => (w.value ? report.results[w.value.id]?.columns.map(c => c.name) ?? [] : []))
 
 function pickType(t: WidgetType) {
@@ -57,6 +51,15 @@ function toggleY(c: string) {
   const y = w.value.y ?? []
   w.value.y = y.includes(c) ? y.filter(x => x !== c) : [...y, c]
 }
+
+/** 一般圖表（ECharts）：有「圖表」樣式區（配色、圖例、資料標籤、座標軸） */
+const isChartType = computed(() => !!w.value && ['bar', 'hbar', 'stacked', 'line', 'area', 'pie', 'donut', 'scatter'].includes(w.value.type))
+/** 這種視覺效果專屬的樣式區（卡片、表格、組件、篩選器） */
+const hasTypeStyle = computed(() => !!w.value && (['kpi', 'table', 'slicer'].includes(w.value.type) || !!comp.value))
+const typeStyleTitle = computed(() => {
+  const t = w.value?.type
+  return t === 'kpi' ? '卡片' : t === 'table' ? '表格' : t === 'slicer' ? '篩選器' : comp.value ? `${comp.value.label}設定` : '樣式'
+})
 
 const needsX = computed(() => w.value && !isComp.value && !['kpi', 'table', 'slicer', 'html', 'text'].includes(w.value.type))
 
@@ -103,36 +106,17 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
 
       <template v-if="w">
         <div class="subtabs">
-          <button :class="{ on: tab === 'build' }" @click="tab = 'build'">建置視覺效果</button>
-          <button :class="{ on: tab === 'format' }" @click="tab = 'format'">格式</button>
+          <button :class="{ on: tab === 'data' }" @click="tab = 'data'">資料欄位</button>
+          <button :class="{ on: tab === 'style' }" @click="tab = 'style'">樣式</button>
         </div>
 
-        <template v-if="tab === 'build'">
-          <label class="field">
-            <span>{{ w.type === 'text' ? '名稱（只在清單中顯示）' : '標題' }}</span>
-            <input v-model="w.title" />
-          </label>
-
-          <TextBlockEditor v-if="w.type === 'text'" :key="w.id" :widget="w" />
+        <!-- 資料欄位：要顯示哪些資料（欄位、查詢、交叉篩選）。跟「怎麼顯示」有關的都在「樣式」 -->
+        <template v-if="tab === 'data'">
+          <TextBlockEditor v-if="w.type === 'text'" :key="w.id" :widget="w" part="content" />
           <template v-else>
           <HtmlBlockEditor v-if="w.type === 'html'" :key="w.id" :widget="w" />
           <div v-if="w.type === 'html'" class="muted small data-hint">資料來源（範本中的 <code v-pre>{{欄位}}</code> 取自這個查詢的結果，純文字說明可以清空查詢）：</div>
-          <div v-if="w.type !== 'slicer'" class="modes">
-            <button :class="{ on: editMode === 'fields' }" @click="editMode = 'fields'">欄位模式</button>
-            <button :class="{ on: editMode === 'sql' }" @click="editMode = 'sql'">SQL 模式</button>
-          </div>
-
-          <template v-if="isComp && editMode === 'fields'">
-            <ComponentBuilder v-if="comp" :key="w.id" :widget="w" :def="comp" />
-            <div v-else-if="components.error.value" class="comp-err small">
-              {{ components.error.value }}
-              <button class="btn sm" @click="components.reload()">重試</button>
-            </div>
-            <div v-else class="muted small"><span class="spinner sm" /> 讀取組件定義…</div>
-          </template>
-          <FieldBuilder v-else-if="editMode === 'fields' && w.type !== 'slicer'" :key="w.id" :widget="w" />
-
-          <template v-else-if="w.type !== 'slicer' || w.sql">
+          <template v-if="w.type !== 'slicer' || w.sql">
             <label class="field">
               <span>查詢（DuckDB SQL，可 JOIN 任意資料表）</span>
               <textarea v-model="w.sql" class="code" rows="7" spellcheck="false" @input="w.query = null" />
@@ -143,9 +127,16 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
             </div>
           </template>
 
-          <ComponentRoles v-if="comp && editMode === 'sql'" :widget="w" :def="comp" :columns="columns" />
+          <ComponentRoles v-if="comp" :widget="w" :def="comp" :columns="columns" />
+          <template v-else-if="isComp">
+            <div v-if="components.error.value" class="comp-err small">
+              {{ components.error.value }}
+              <button class="btn sm" @click="components.reload()">重試</button>
+            </div>
+            <div v-else class="muted small"><span class="spinner sm" /> 讀取組件定義…</div>
+          </template>
 
-          <div v-if="needsX && editMode === 'sql'" class="well">
+          <div v-if="needsX" class="well">
             <h4>X 軸 / 類別</h4>
             <select v-model="w.x">
               <option :value="undefined">（自動）</option>
@@ -153,7 +144,7 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
             </select>
           </div>
 
-          <div v-if="!isComp && w.type !== 'table' && w.type !== 'slicer' && w.type !== 'html' && editMode === 'sql'" class="well">
+          <div v-if="!isComp && w.type !== 'table' && w.type !== 'slicer' && w.type !== 'html'" class="well">
             <h4>{{ w.type === 'kpi' ? '欄位' : 'Y 軸 / 值' }}</h4>
             <div v-if="!columns.length" class="muted small">先執行查詢以取得欄位</div>
             <label v-for="c in columns.filter(c => c !== w!.x && c !== w!.series)" :key="c" class="check">
@@ -161,7 +152,7 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
             </label>
           </div>
 
-          <div v-if="needsX && editMode === 'sql' && !['pie', 'donut', 'scatter'].includes(w.type)" class="well">
+          <div v-if="needsX && !['pie', 'donut', 'scatter'].includes(w.type)" class="well">
             <h4>圖例（拆分系列）</h4>
             <select v-model="w.series">
               <option :value="undefined">（無）</option>
@@ -177,13 +168,34 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
           </template>
         </template>
 
+        <!-- 樣式：標題、外框、配色、圖例、座標軸、資料標籤、數值格式、大小與順序 -->
         <template v-else>
-          <label class="field">
-            <span>{{ w.type === 'text' ? '副標題（主文字下方的小字）' : '副標題（標題下方的灰色說明）' }}</span>
-            <input :value="w.subtitle ?? ''" maxlength="200" placeholder="例如：依月統計，單位：萬元" @input="w.subtitle = ($event.target as HTMLInputElement).value || undefined" />
-          </label>
-          <div v-if="w.type === 'kpi'" class="well kpi-style">
-            <h4>卡片樣式</h4>
+          <details class="sec" open>
+            <summary>標題</summary>
+            <label class="field">
+              <span>{{ w.type === 'text' ? '名稱（只在清單中顯示）' : '標題' }}</span>
+              <input v-model="w.title" />
+            </label>
+            <label class="field">
+              <span>{{ w.type === 'text' ? '副標題（主文字下方的小字）' : '副標題（標題下方的灰色說明）' }}</span>
+              <input :value="w.subtitle ?? ''" maxlength="200" placeholder="例如：依月統計，單位：萬元" @input="w.subtitle = ($event.target as HTMLInputElement).value || undefined" />
+            </label>
+            <VisualStyleEditor v-if="w.type !== 'text'" :widget="w" section="frame" />
+          </details>
+
+          <details v-if="w.type === 'text'" class="sec" open>
+            <summary>文字樣式</summary>
+            <TextBlockEditor :key="w.id" :widget="w" part="style" />
+          </details>
+
+          <details v-if="isChartType" class="sec" open>
+            <summary>圖表</summary>
+            <VisualStyleEditor :key="w.id" :widget="w" section="chart" />
+          </details>
+
+          <details v-if="hasTypeStyle" class="sec" open>
+            <summary>{{ typeStyleTitle }}</summary>
+          <div v-if="w.type === 'kpi'" class="kpi-style">
             <label class="field"><span>圖示</span>
               <select :value="w.kpiStyle?.icon ?? ''" @change="setKpi('icon', ((($event.target as HTMLSelectElement).value || undefined) as KpiIcon | undefined))">
                 <option value="">不顯示</option>
@@ -201,7 +213,7 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
               </select>
             </label>
             <label class="check"><input type="checkbox" :checked="!!w.kpiStyle?.invert" @change="setKpi('invert', ($event.target as HTMLInputElement).checked || undefined)" /> 數字越小越好（下降顯示綠色）</label>
-            <p class="muted small">漲跌與趨勢小圖：在「建置」填 x（時間欄位），SQL 依時間排序回傳多列，最後一列是目前的值。也可以讓 y 有兩個欄位，第二個當比較基準。</p>
+            <p class="muted small">漲跌與趨勢小圖：在「資料欄位」填 x（時間欄位），SQL 依時間排序回傳多列，最後一列是目前的值。也可以讓 y 有兩個欄位，第二個當比較基準。</p>
           </div>
           <TableStyleEditor v-if="w.type === 'table'" :widget="w" :columns="columns" />
           <p v-if="comp" class="muted small comp-desc">{{ comp.description }}</p>
@@ -223,7 +235,11 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
             </label>
             <label class="check"><input type="checkbox" :checked="!!w.slicerStyle?.single" @change="setSlicer('single', ($event.target as HTMLInputElement).checked)" /> 一次只能選一個</label>
           </div>
-          <label v-if="w.type !== 'text' && w.type !== 'gantt'" class="field">
+          </details>
+
+          <details v-if="w.type !== 'text' && w.type !== 'gantt'" class="sec" open>
+            <summary>數值</summary>
+          <label class="field">
             <span>數值格式</span>
             <select v-model="w.format">
               <option :value="undefined">自動</option>
@@ -232,6 +248,10 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
               <option value="percent">百分比</option>
             </select>
           </label>
+          </details>
+
+          <details class="sec">
+            <summary>版面</summary>
           <label class="field">
             <span>寬度：{{ w.width }} / 12</span>
             <input v-model.number="w.width" type="range" min="1" max="12" />
@@ -251,6 +271,7 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
             <span>識別碼</span>
             <input :value="w.id" disabled />
           </label>
+          </details>
         </template>
       </template>
 
@@ -276,9 +297,11 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
 .type { aspect-ratio: 1; border: 1px solid transparent; background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #252423; border-radius: 2px; }
 .type:hover { background: #F3F2F1; border-color: #C8C6C4; }
 .type.on { background: #DEECF9; border-color: var(--accent); color: var(--accent); }
-.modes { display: flex; border: 1px solid var(--line); margin-bottom: 8px; }
-.modes button { flex: 1; border: none; background: #fff; padding: 4px; font-size: 12px; cursor: pointer; }
-.modes button.on { background: #252423; color: #fff; }
+.sec { border-top: 1px solid var(--line); padding: 2px 0 8px; }
+.sec > summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 7px 0 5px; list-style: none; display: flex; align-items: center; gap: 6px; user-select: none; }
+.sec > summary::-webkit-details-marker { display: none; }
+.sec > summary::before { content: '▸'; color: var(--fg-3); font-size: 10px; transition: transform 0.12s; }
+.sec[open] > summary::before { transform: rotate(90deg); }
 .subtabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
 .subtabs button { flex: 1; border: none; background: none; padding: 6px 0; font-size: 12px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--fg-2); }
 .subtabs button.on { border-bottom-color: var(--brand); color: var(--fg-1); font-weight: 600; }

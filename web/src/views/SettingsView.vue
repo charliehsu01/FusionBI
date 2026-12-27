@@ -6,13 +6,14 @@ import ErrorHint from '@/components/common/ErrorHint.vue'
 import SourceEditor from '@/components/settings/SourceEditor.vue'
 import UsersPanel from '@/components/settings/UsersPanel.vue'
 import LoginMethodSettings from '@/components/settings/LoginMethodSettings.vue'
+import EmbedSettings from '@/components/settings/EmbedSettings.vue'
 import DatabaseSettings from '@/components/settings/DatabaseSettings.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { kindLabel, isBuiltInSource, sourceKindIcon } from '@/utils/catalog'
 import type { AppSettings, ConnectionTestResult, DataSourceConnection, KeyStatus, LlmProvider, LlmSettings } from '@/api/types'
 
-type Tab = 'sources' | 'ai' | 'users' | 'sso' | 'database' | 'general' | 'about'
+type Tab = 'sources' | 'ai' | 'users' | 'sso' | 'embed' | 'database' | 'general' | 'about'
 
 const app = useAppStore()
 const route = useRoute()
@@ -195,6 +196,7 @@ const openAiModels = [
       <button :class="{ on: tab === 'general' }" @click="tab = 'general'"><Icon name="settings" /> 一般</button>
       <button :class="{ on: tab === 'users' }" @click="tab = 'users'"><Icon name="key" /> 使用者</button>
       <button :class="{ on: tab === 'sso' }" @click="tab = 'sso'"><Icon name="key" /> 登入方式</button>
+      <button :class="{ on: tab === 'embed' }" @click="tab = 'embed'"><Icon name="focus" /> 嵌入</button>
       <button :class="{ on: tab === 'database' }" @click="tab = 'database'"><Icon name="table" /> 資料庫</button>
       <button :class="{ on: tab === 'about' }" @click="tab = 'about'"><Icon name="info" /> 關於</button>
     </nav>
@@ -376,6 +378,7 @@ const openAiModels = [
       <!-- 一般 -->
       <UsersPanel v-else-if="tab === 'users'" />
       <LoginMethodSettings v-else-if="tab === 'sso'" />
+      <EmbedSettings v-else-if="tab === 'embed'" />
       <DatabaseSettings v-else-if="tab === 'database'" />
 
       <section v-else-if="tab === 'general'" class="narrow">

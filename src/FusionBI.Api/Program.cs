@@ -97,6 +97,7 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 if (app.Environment.IsDevelopment()) app.UseCors("dev");
 
+app.UseEmbedFrameGuard(); // /embed/{報表}：只允許設定的網站用 iframe 嵌入
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -115,6 +116,8 @@ api.MapCatalogEndpoints();
 api.MapUploadEndpoints();
 api.MapReportEndpoints();
 api.MapAiEndpoints();
+// 其他系統嵌入報表：不需要登入，改用 API 金鑰 → 短效 token → 只能看一份報表的嵌入連線
+app.MapEmbedEndpoints();
 
 // SPA：其餘路徑交給前端路由（index.html 的 <base href> 會換成實際站台路徑）
 app.MapSpaFallback();

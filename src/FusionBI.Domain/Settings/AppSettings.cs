@@ -14,6 +14,9 @@ public sealed class AppSettings
     public LoginSettings? Login { get; set; }
 
     public CompanySsoSettings CompanySso { get; set; } = new();
+
+    /// <summary>讓其他系統用 iframe 嵌入報表（API 金鑰換短效 token）。</summary>
+    public EmbedSettings Embed { get; set; } = new();
 }
 
 /// <summary>

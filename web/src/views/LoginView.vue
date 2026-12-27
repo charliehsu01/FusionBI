@@ -38,6 +38,7 @@ function companyLogin() {
   busy.value = true
   window.location.href = withBase(`api/auth/sso/login?returnUrl=${encodeURIComponent(redirectTarget())}`)
 }
+// 註：打開其他頁面時，路由會直接轉到公司內部登入（不經過這一頁）；這裡處理直接打開 /login 的情況
 
 // 自動轉到單一登入：登入失敗、剛登出、或指定 local=1 時不轉（避免無限循環，也讓管理員進得來）
 onMounted(async () => {

@@ -27,6 +27,8 @@ const route = useRoute()
 const router = useRouter()
 const ribbon = ref<'home' | 'insert' | 'view'>('home')
 const showJson = ref(false)
+/** 報表主題的浮動面板（上方「主題」按鈕） */
+const themeOpen = ref(false)
 const jsonText = ref('')
 const jsonError = ref<string>()
 const saveAs = ref(false)
@@ -260,7 +262,7 @@ function applyJson() {
             <span class="group-label">資料 / 模型</span>
           </div>
           <div class="group">
-            <button class="rb big" :class="{ on: report.pane === 'theme' }" :disabled="!report.spec" @click="togglePane('theme')"><Icon name="palette" :size="22" /><span>主題</span></button>
+            <button class="rb big" :class="{ on: themeOpen }" :disabled="!report.spec" title="整份報表的風格、配色、字型與卡片外觀" @click="themeOpen = !themeOpen"><Icon name="palette" :size="22" /><span>主題</span></button>
             <span class="group-label">樣式</span>
           </div>
           <div class="group">
@@ -293,7 +295,6 @@ function applyJson() {
             <button class="rb big" :class="{ on: report.showFilters }" @click="report.showFilters = !report.showFilters"><Icon name="filter" :size="22" /><span>篩選</span></button>
             <button class="rb big" :class="{ on: report.pane === 'visualizations' }" @click="togglePane('visualizations')"><Icon name="viz" :size="22" /><span>視覺效果</span></button>
             <button class="rb big" :class="{ on: report.pane === 'data' }" @click="togglePane('data')"><Icon name="data" :size="22" /><span>資料</span></button>
-            <button class="rb big" :class="{ on: report.pane === 'theme' }" @click="togglePane('theme')"><Icon name="palette" :size="22" /><span>主題</span></button>
             <button class="rb big" :class="{ on: report.pane === 'copilot' }" @click="togglePane('copilot')"><Icon name="sparkle" :size="22" /><span>Copilot</span></button>
             <span class="group-label">顯示窗格</span>
           </div>
@@ -311,6 +312,10 @@ function applyJson() {
     <div v-if="loadError" class="load-error"><Icon name="warning" /> {{ loadError }}</div>
 
     <div v-else-if="report.spec" class="workspace">
+      <!-- 報表主題：從上方「主題」打開的浮動面板（不佔右側窗格，改了立刻看到效果） -->
+      <div v-if="themeOpen && report.spec" class="theme-pop" @keydown.esc="themeOpen = false">
+        <ThemePane @close="themeOpen = false" />
+      </div>
       <div class="main">
         <FilterBar v-if="report.showFilters" />
         <ReportCanvas />
@@ -322,13 +327,11 @@ function applyJson() {
       <aside v-show="report.pane && report.mode !== 'read'" class="side" :class="{ wide: report.pane === 'copilot' }">
         <VisualizationsPane v-if="report.pane === 'visualizations'" />
         <DataPane v-else-if="report.pane === 'data'" />
-        <ThemePane v-else-if="report.pane === 'theme'" />
         <CopilotPane v-show="report.pane === 'copilot'" />
       </aside>
       <div v-if="report.mode !== 'read'" class="rail-right">
         <button :class="{ on: report.pane === 'visualizations' }" title="視覺效果" @click="togglePane('visualizations')"><Icon name="viz" /></button>
         <button :class="{ on: report.pane === 'data' }" title="資料" @click="togglePane('data')"><Icon name="data" /></button>
-        <button :class="{ on: report.pane === 'theme' }" title="報表主題" @click="togglePane('theme')"><Icon name="palette" /></button>
         <button :class="{ on: report.pane === 'copilot' }" title="Copilot" class="ai" @click="togglePane('copilot')"><Icon name="sparkle" /></button>
       </div>
     </div>
@@ -397,13 +400,14 @@ function applyJson() {
 .rb.on { background: #EDEBE9; }
 .rb span { white-space: nowrap; }
 .copilot-btn :deep(svg) { color: #744EC2; }
-.workspace { flex: 1; display: flex; min-height: 0; }
+.workspace { flex: 1; display: flex; min-height: 0; position: relative; }
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .side { width: 272px; flex-shrink: 0; border-left: 1px solid var(--line); background: var(--pane-bg); display: flex; flex-direction: column; min-height: 0; }
 .side.wide { width: 380px; }
 .side.filters { width: 232px; }
 .collapsed { width: 28px; border-left: 1px solid var(--line); background: var(--pane-bg); display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 10px; cursor: pointer; font-size: 12px; }
 .collapsed span { writing-mode: vertical-rl; }
+.theme-pop { position: absolute; top: 8px; right: 44px; bottom: 8px; width: 340px; z-index: 30; background: #fff; border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); border-radius: 4px; display: flex; flex-direction: column; overflow: hidden; }
 .rail-right { width: 36px; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; align-items: center; padding-top: 6px; gap: 2px; }
 .rail-right button { width: 30px; height: 30px; border: none; background: none; cursor: pointer; color: var(--fg-2); border-radius: 2px; display: flex; align-items: center; justify-content: center; }
 .rail-right button:hover { background: #F3F2F1; }

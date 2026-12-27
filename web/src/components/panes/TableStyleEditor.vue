@@ -54,7 +54,7 @@ const unknown = computed(() => (style.value.columns ?? []).map(c => c.name).filt
 <template>
   <div class="well table-style">
     <h4>表格樣式</h4>
-    <p v-if="!columns.length" class="muted small">先在「建置」執行查詢，就能設定每個欄位的顯示方式。</p>
+    <p v-if="!columns.length" class="muted small">先在「資料欄位」執行查詢，就能設定每個欄位的顯示方式。</p>
     <template v-else>
       <label class="check">
         <input type="checkbox" :checked="!!style.transpose" :disabled="!!style.merge?.length" @change="save({ ...style, transpose: ($event.target as HTMLInputElement).checked || undefined })" />

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import type { LoginMethod, UserInfo } from '@/api/types'
+import { withBase } from '@/utils/base'
 
 /** 登入狀態。管理員才能管理資料來源連線、AI 模型與使用者。 */
 export const useAuthStore = defineStore('auth', () => {
@@ -19,6 +20,17 @@ export const useAuthStore = defineStore('auth', () => {
   const login = ref<{ method: LoginMethod; allowMemberPassword: boolean; autoRedirect: boolean }>({ method: 'local', allowMemberPassword: true, autoRedirect: false })
   /** 剛按了登出：登入頁不要自動轉到單一登入（否則又會直接登入） */
   const justLoggedOut = ref(false)
+  /** 正在轉到公司內部登入（畫面只顯示「正在登入…」，不閃過登入頁） */
+  const ssoRedirecting = ref(false)
+
+  /** 打開網頁時要不要直接轉到公司內部登入：管理員開了「直接轉到單一登入」、剛登出時不轉 */
+  const autoCompanySso = computed(() => login.value.autoRedirect && companySso.value.enabled && !needsSetup.value && !justLoggedOut.value)
+
+  /** 轉到公司內部登入（cookie 還在就直接登入），登入後回到 returnUrl */
+  function startCompanySso(returnUrl = '/') {
+    ssoRedirecting.value = true
+    window.location.href = withBase(`api/auth/sso/login?returnUrl=${encodeURIComponent(returnUrl.startsWith('/') ? returnUrl : '/')}`)
+  }
   const loaded = ref(false)
   /** 後端問題：down = 連不上；outdated = 舊版後端（沒有登入 API） */
   const backendIssue = ref<'down' | 'outdated'>()
@@ -84,5 +96,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
-  return { user, needsSetup, openLogin, demoAccount, entra, companySso, login, justLoggedOut, loaded, backendIssue, isAdmin, ensureLoaded, reload, signIn, setup, logout, expire }
+  return { user, needsSetup, openLogin, demoAccount, entra, companySso, login, justLoggedOut, ssoRedirecting, autoCompanySso, startCompanySso, loaded, backendIssue, isAdmin, ensureLoaded, reload, signIn, setup, logout, expire }
 })

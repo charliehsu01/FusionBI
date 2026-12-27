@@ -10,8 +10,10 @@ export const router = createRouter({
     { path: '/reports/:id', name: 'report', component: () => import('@/views/ReportView.vue'), meta: { title: '報表' } },
     { path: '/data', name: 'data', component: () => import('@/views/DataView.vue'), meta: { title: '工具' } },
     { path: '/model', name: 'model', component: () => import('@/views/ModelView.vue'), meta: { title: '治理' } },
-    { path: '/view/:id', name: 'view', component: () => import('@/views/ViewerView.vue'), meta: { title: '常駐顯示', bare: true } },
+    { path: '/view/:id', name: 'view', component: () => import('@/views/ViewerView.vue'), meta: { title: '常駐顯示', bare: true, public: true } },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { title: '設定', admin: true } },
+    // 其他系統的 iframe 嵌入（用短效 token 換嵌入連線，不需要登入 FusionBI）
+    { path: '/embed/:id', name: 'embed', component: () => import('@/views/EmbedView.vue'), meta: { title: '報表', bare: true, public: true } },
     { path: '/auth/entra/callback', name: 'entra-callback', component: () => import('@/views/EntraCallbackView.vue'), meta: { title: '登入中', bare: true, public: true } },
     // 系統管理員的帳號密碼登入（設定了單一登入也一定進得來；可以加入書籤）
     { path: '/admin-login', redirect: { name: 'login', query: { local: '1' } } },
@@ -25,7 +27,14 @@ router.beforeEach(async to => {
   const auth = useAuthStore()
   await auth.ensureLoaded()
   if (to.meta.public) return auth.user && to.name === 'login' ? { name: 'home' } : true
-  if (!auth.user) return { name: 'login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} }
+  if (!auth.user) {
+    // 公司內部登入 + 「直接轉到單一登入」：不顯示登入頁，直接轉過去（有 cookie 就直接登入，沒有就到公司登入頁）
+    if (auth.autoCompanySso) {
+      auth.startCompanySso(to.fullPath)
+      return false
+    }
+    return { name: 'login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} }
+  }
   if (to.meta.admin && !auth.isAdmin) return { name: 'home' }
   return true
 })

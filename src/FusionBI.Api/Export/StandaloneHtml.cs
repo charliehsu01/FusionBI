@@ -142,7 +142,11 @@ __ECHARTS__
       var box = el('section', 'v'); box.style.gridColumn = 'span ' + (w.width || 6); box.style.gridRow = 'span ' + (w.height || 4);
       if (w.type === 'text') { grid.appendChild(textBox(w, box, result.parameters || {})); return; }
       themeBox(box);
-      box.appendChild(el('h3', '', w.title)); if (w.subtitle) box.appendChild(el('div', 'sub', w.subtitle)); var body = el('div', 'body'); box.appendChild(body); grid.appendChild(box);
+      // 「樣式」窗格：卡片底色、隱藏標題列
+      var vs = w.style || {};
+      if (ok(vs.background)) box.style.background = vs.background;
+      if (!vs.hideTitle) { box.appendChild(el('h3', '', w.title)); if (w.subtitle) box.appendChild(el('div', 'sub', w.subtitle)); }
+      var body = el('div', 'body'); box.appendChild(body); grid.appendChild(box);
       var r = byId[w.id];
       if (!r) { body.appendChild(el('div', 'err', '沒有資料')); return; }
       if (r.error) { body.appendChild(el('div', 'err', r.error)); return; }
@@ -186,6 +190,13 @@ __ECHARTS__
         t.appendChild(tb); body.appendChild(t); return;
       }
       body.style.overflow = 'hidden';
+      if (window.FusionVisuals && window.FusionVisuals.chart) {
+        // 一般圖表和報表畫面共用同一份繪製程式（含配色、圖例、座標軸標題、資料標籤等樣式）
+        var ch = echarts.init(body); charts.push(ch);
+        ch.setOption(window.FusionVisuals.chart({ widget: w, result: r, colors: window.FusionVisuals.chartColors(th), modern: window.FusionVisuals.isModern(th),
+          format: function (v, s) { return fmt(v, w.format, s); } }).option);
+        return;
+      }
       var x = w.x || cols.filter(function (c) { return num.indexOf(c) < 0; })[0] || cols[0];
       var ys = (w.y && w.y.length) ? w.y : num.filter(function (c) { return c !== x; }).slice(0, 1);
       var chart = echarts.init(body); charts.push(chart);

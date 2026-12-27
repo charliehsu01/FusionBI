@@ -5,8 +5,8 @@ import type { TextStyle, WidgetSpec } from '@/api/types'
 import { useReportStore } from '@/stores/report'
 import { isColor } from '@/utils/theme'
 
-/** 文字區塊的內容與樣式 */
-const props = defineProps<{ widget: WidgetSpec }>()
+/** 文字區塊：part = content 只顯示文字內容（資料欄位頁）；style 只顯示字級、對齊、顏色與背景（樣式頁）；省略 = 全部 */
+const props = defineProps<{ widget: WidgetSpec; part?: 'content' | 'style' }>()
 const report = useReportStore()
 const st = computed<TextStyle>(() => props.widget.textStyle ?? {})
 
@@ -45,6 +45,7 @@ function insertParam(name: string) {
 
 <template>
   <div class="text-editor">
+    <template v-if="part !== 'style'">
     <label class="field">
       <span>文字內容</span>
       <textarea v-model="widget.text" rows="4" placeholder="輸入要顯示的文字，可以換行" />
@@ -54,6 +55,9 @@ function insertParam(name: string) {
       <button v-for="p in paramNames" :key="p" class="chip" :title="`插入 {{${p}}}，顯示報表參數目前的值`" @click="insertParam(p)">{{ p }}</button>
     </div>
     <p class="muted small tip">也可以在畫布上雙擊文字直接修改（Esc 或 ⌘/Ctrl + Enter 結束）。</p>
+    </template>
+
+    <template v-if="part !== 'content'">
 
     <div class="presets">
       <button v-for="p in presets" :key="p.label" class="btn sm" @click="applyPreset(p.style)">{{ p.label }}</button>
@@ -111,6 +115,7 @@ function insertParam(name: string) {
       <input type="color" :value="isColor(st.background) ? st.background.slice(0, 7) : '#FFF4CE'" @input="set('background', ($event.target as HTMLInputElement).value.toUpperCase())" />
       <span class="muted small">{{ st.background }}</span>
     </div>
+    </template>
   </div>
 </template>
 

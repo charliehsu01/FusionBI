@@ -184,6 +184,20 @@ public static class SettingsEndpoints
             }
         });
 
+        // 嵌入：其他系統用 iframe 嵌入報表（API 金鑰只在新增 / 重新產生時回傳一次）
+        g.MapPut("/embed", (EmbedSettings body, SettingsService s, CancellationToken ct) => s.UpdateEmbedAsync(body, ct));
+        g.MapPost("/embed/apps", async (EmbedApp body, SettingsService s, CancellationToken ct) =>
+        {
+            var (app, key) = await s.CreateEmbedAppAsync(body, ct);
+            return Results.Ok(new { app, key });
+        });
+        g.MapPut("/embed/apps/{id}", async (string id, EmbedApp body, SettingsService s, CancellationToken ct) =>
+            await s.UpdateEmbedAppAsync(id, body, ct) is { } app ? Results.Ok(app) : Results.NotFound());
+        g.MapPost("/embed/apps/{id}/key", async (string id, SettingsService s, CancellationToken ct) =>
+            await s.RegenerateEmbedKeyAsync(id, ct) is { } r ? Results.Ok(new { app = r.App, key = r.Key }) : Results.NotFound());
+        g.MapDelete("/embed/apps/{id}", async (string id, SettingsService s, CancellationToken ct) =>
+            await s.DeleteEmbedAppAsync(id, ct) ? Results.NoContent() : Results.NotFound());
+
         // 登入方式：本機帳號密碼 / Entra ID / 公司內部登入
         g.MapPut("/login", (LoginSettings body, SettingsService s, CancellationToken ct) => s.UpdateLoginAsync(body, ct));
 

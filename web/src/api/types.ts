@@ -56,7 +56,7 @@ export interface WidgetSpec {
   format?: ValueFormat
   width: number
   height: number
-  /** 欄位模式（不寫 SQL）的設定；有值時 SQL 由它產生 */
+  /** 舊版「欄位模式」的設定（已移除，只為了讀得懂舊報表；查詢一律用 sql） */
   query?: VisualQuery | null
   /** HTML 區塊的範本（type = html） */
   html?: string | null
@@ -75,6 +75,29 @@ export interface WidgetSpec {
   kpiStyle?: KpiStyle | null
   /** 表格樣式：分組合併、轉置、欄位內長條、正負長條、目標燈號 */
   tableStyle?: TableStyle | null
+  /** 這個視覺效果自己的顯示樣式（不影響報表主題） */
+  style?: VisualStyle | null
+}
+
+export type LegendPosition = 'auto' | 'top' | 'bottom' | 'right' | 'none'
+
+/** 單一視覺效果的顯示樣式（「樣式」窗格）。省略 = 照報表主題 / 預設 */
+export interface VisualStyle {
+  /** 隱藏標題列 */
+  hideTitle?: boolean | null
+  /** 卡片底色 #RRGGBB */
+  background?: string | null
+  /** 這張圖的配色（依系列順序） */
+  colors?: string[] | null
+  legend?: LegendPosition | null
+  /** 在長條 / 資料點上顯示數值 */
+  dataLabels?: boolean | null
+  xTitle?: string | null
+  yTitle?: string | null
+  /** false = 隱藏格線 */
+  gridLines?: boolean | null
+  /** 折線 / 面積：平滑或直線；省略 = 依報表風格 */
+  smooth?: boolean | null
 }
 
 export type KpiIcon = 'money' | 'cart' | 'users' | 'user' | 'chart' | 'trend' | 'target' | 'box' | 'clock' | 'star' | 'globe' | 'percent' | 'check' | 'alert' | 'file' | 'spark'
@@ -560,6 +583,33 @@ export interface AppSettings {
   entraId: EntraIdSettings
   login: LoginSettings
   companySso: CompanySsoSettings
+  embed: EmbedSettings
+}
+
+/** 「設定 → 嵌入」：其他系統用 iframe 嵌入報表 */
+export interface EmbedSettings {
+  /** 嵌入連線閒置多久失效（分鐘） */
+  idleMinutes: number
+  /** 嵌入連線最長時間（小時），0 = 不限制 */
+  maxHours: number
+  /** 使用者瀏覽器看到的 FusionBI 網址（選填） */
+  publicBaseUrl: string
+  apps: EmbedApp[]
+}
+
+export interface EmbedApp {
+  id: string
+  name: string
+  enabled: boolean
+  /** 金鑰開頭（金鑰本身只在產生時顯示一次） */
+  keyPrefix: string
+  /** 可以來換 token 的位址（IP、IP 範圍、主機名稱）；空 = 不限制 */
+  allowedCallers: string[]
+  /** 換到 token 後多久內要打開 iframe（秒） */
+  tokenSeconds: number
+  /** 進階：允許用 iframe 嵌入的網站，例如 https://erp.company.com；空 = 不限制 */
+  allowedOrigins: string[]
+  createdAt: string
 }
 
 /** 一般員工的登入方式（系統管理員一律用帳號密碼登入） */

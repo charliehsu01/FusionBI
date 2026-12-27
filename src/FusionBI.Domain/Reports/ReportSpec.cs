@@ -228,6 +228,45 @@ public sealed class WidgetSpec
 
     /// <summary>表格的樣式：合併分組欄、轉置、欄位內長條、正負長條、目標燈號、欄標題分組。</summary>
     public TableStyle? TableStyle { get; set; }
+
+    /// <summary>這個視覺效果自己的顯示樣式（外框、配色、圖例、座標軸、資料標籤）；不影響整份報表的主題。</summary>
+    public VisualStyle? Style { get; set; }
+}
+
+/// <summary>
+/// 單一視覺效果的顯示樣式（「樣式」窗格）。每一項都可省略 = 照報表主題 / 預設。
+/// 外框（hideTitle、background）適用所有視覺效果；其餘只影響圖表（長條、折線、面積、圓餅、散佈…）。
+/// </summary>
+public sealed class VisualStyle
+{
+    public static readonly IReadOnlyList<string> LegendPositions = ["auto", "top", "bottom", "right", "none"];
+
+    /// <summary>隱藏標題列（標題、副標題）。</summary>
+    public bool? HideTitle { get; set; }
+
+    /// <summary>卡片底色 #RRGGBB（省略 = 主題卡片色）。</summary>
+    public string? Background { get; set; }
+
+    /// <summary>這張圖的配色（依系列順序），例如 ["#4472C4", "#ED7D31"]；省略 = 主題配色。</summary>
+    public List<string>? Colors { get; set; }
+
+    /// <summary>圖例位置：auto（預設）、top、bottom、right、none（隱藏）。</summary>
+    public string? Legend { get; set; }
+
+    /// <summary>在長條 / 資料點上顯示數值。</summary>
+    public bool? DataLabels { get; set; }
+
+    /// <summary>X 軸標題（橫條圖是數值軸）。</summary>
+    public string? XTitle { get; set; }
+
+    /// <summary>Y 軸標題。</summary>
+    public string? YTitle { get; set; }
+
+    /// <summary>false = 隱藏數值軸的格線。</summary>
+    public bool? GridLines { get; set; }
+
+    /// <summary>折線 / 面積圖：true 平滑曲線、false 直線；省略 = 依報表風格。</summary>
+    public bool? Smooth { get; set; }
 }
 
 /// <summary>

@@ -102,6 +102,23 @@ public static partial class SpecValidator
         }
     }
 
+    private static void ValidateVisualStyle(VisualStyle s, string label, List<string> errors)
+    {
+        static bool Hex(string v) => HexColorPattern().IsMatch(v);
+        if (s.Background is { Length: > 0 } bg && !Hex(bg)) errors.Add($"{label} 的底色「{bg}」不是 #RRGGBB 色碼。");
+        if (s.Colors is { } colors)
+        {
+            if (colors.Count > 20) errors.Add($"{label} 的配色最多 20 個顏色。");
+            foreach (var c in colors.Where(c => !Hex(c ?? ""))) errors.Add($"{label} 的配色「{c}」不是 #RRGGBB 色碼。");
+        }
+        if (s.Legend is not null && !VisualStyle.LegendPositions.Contains(s.Legend))
+            errors.Add($"{label} 的圖例位置只能是 {string.Join("、", VisualStyle.LegendPositions)}。");
+        if (s.XTitle?.Length > 60 || s.YTitle?.Length > 60) errors.Add($"{label} 的座標軸標題太長（最多 60 字）。");
+    }
+
+    [GeneratedRegex(@"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")]
+    private static partial Regex HexColorPattern();
+
     private static void ValidateWidget(WidgetSpec w, HashSet<string> ids, HashSet<string> datasets, List<string> errors, bool forExecution)
     {
         var label = $"視覺效果「{(string.IsNullOrWhiteSpace(w.Title) ? w.Id : w.Title)}」";
@@ -115,6 +132,7 @@ public static partial class SpecValidator
             if (ks.CompareLabel?.Length > 30) errors.Add($"{label} 的比較說明太長（最多 30 字）。");
         }
         if (w.TableStyle is { } tableStyle) ValidateTableStyle(tableStyle, label, errors);
+        if (w.Style is { } style) ValidateVisualStyle(style, label, errors);
         if (w.SlicerStyle is { } ss)
         {
             if (ss.Layout is not null && !SlicerStyle.Layouts.Contains(ss.Layout)) errors.Add($"{label} 的排列方式只能是 {string.Join("、", SlicerStyle.Layouts)}。");

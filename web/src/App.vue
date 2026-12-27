@@ -65,7 +65,11 @@ function go(name: string) {
 </script>
 
 <template>
-  <router-view v-if="route.meta.bare" />
+  <div v-if="auth.ssoRedirecting" class="sso-wait">
+    <span class="spinner" />
+    <span>正在登入…</span>
+  </div>
+  <router-view v-else-if="route.meta.bare" />
   <div v-else class="shell">
     <header class="titlebar">
       <div class="brand" @click="router.push('/')">
@@ -145,6 +149,8 @@ function go(name: string) {
 </template>
 
 <style scoped>
+/* 轉到公司內部登入時的等待畫面 */
+.sso-wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: #F3F2F1; color: var(--fg-2); font-size: 14px; }
 .shell { height: 100vh; display: flex; flex-direction: column; }
 .titlebar { height: 40px; background: #252423; color: #fff; display: flex; align-items: center; gap: 16px; padding: 0 12px; flex-shrink: 0; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; cursor: pointer; width: 160px; }

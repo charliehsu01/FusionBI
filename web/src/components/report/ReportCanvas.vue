@@ -166,7 +166,7 @@ function select(w: WidgetSpec) {
             @remove="report.removeWidget(w.id)"
             @duplicate="report.duplicateWidget(w.id)"
             @focus="focused = w"
-            :askable="!report.snapshot"
+            :askable="!report.snapshot && !report.embed"
             @ask="p => ask(w, p)"
           />
           <template v-if="editable">
@@ -202,7 +202,7 @@ function select(w: WidgetSpec) {
         <div class="focus-box">
           <button class="btn back" @click="focused = undefined"><Icon name="left" /> 返回報表</button>
           <VisualHost :widget="focused" :result="report.results[focused.id]" :loading="report.running" class="focus-visual"
-                      :askable="!report.snapshot" @ask="p => { ask(focused!, p); focused = undefined }"
+                      :askable="!report.snapshot && !report.embed" @ask="p => { ask(focused!, p); focused = undefined }"
                       @pick="v => pick(focused!, v)" />
         </div>
       </div>

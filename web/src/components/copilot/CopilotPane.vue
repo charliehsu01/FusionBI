@@ -418,7 +418,7 @@ function pin(m: Message) {
         <div class="logo"><Icon name="sparkle" :size="28" /></div>
         <p>
           用自然語言詢問資料，我會附上可以釘選到報表的圖表。
-          <template v-if="reportSourceNames.length">主要使用這份報表的資料（<b>{{ reportSourceNames.join('、') }}</b>），需要時也會查詢其他已開放的資料來源並跨來源融合。</template>
+          <template v-if="reportSourceNames.length">主要使用<span :title="reportSourceNames.join('\n')">這份報表的資料</span>，需要時也會查詢其他已開放的資料來源並跨來源融合。</template>
           <template v-else>資料來自系統管理員開放的 <b :title="enabledSources.map(s => s.name).join('\n')">{{ enabledSources.length }} 個資料來源</b>，需要時跨來源融合後回答。</template>
         </p>
         <p v-if="mode === 'agent'" class="mode-note">

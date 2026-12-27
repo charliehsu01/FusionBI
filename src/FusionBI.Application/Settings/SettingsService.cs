@@ -268,7 +268,133 @@ public sealed class SettingsService(ISettingsStore store)
         Sources = s.Sources.Select(MaskSource).ToList(),
         Login = LoginSettings.Effective(s),
         CompanySso = MaskCompanySso(s.CompanySso ?? new CompanySsoSettings()),
+        Embed = MaskEmbed(s.Embed ?? new EmbedSettings()),
     };
+
+    /// <summary>金鑰雜湊不回傳給前端（只顯示開頭）。</summary>
+    private static EmbedSettings MaskEmbed(EmbedSettings e) => new()
+    {
+        IdleMinutes = e.IdleMinutes,
+        MaxHours = e.MaxHours,
+        PublicBaseUrl = e.PublicBaseUrl,
+        Apps = e.Apps.Select(MaskApp).ToList(),
+    };
+
+    private static EmbedApp MaskApp(EmbedApp a) => new()
+    {
+        Id = a.Id, Name = a.Name, Enabled = a.Enabled, KeyPrefix = a.KeyPrefix, TokenSeconds = a.TokenSeconds,
+        AllowedCallers = [.. a.AllowedCallers], AllowedOrigins = [.. a.AllowedOrigins], CreatedAt = a.CreatedAt,
+    };
+
+    // ───────────── 嵌入（其他系統用 iframe 嵌入報表） ─────────────
+
+    /// <summary>嵌入的共用設定（閒置失效、最長時間、對外網址）；系統清單不動。</summary>
+    public async Task<EmbedSettings> UpdateEmbedAsync(EmbedSettings incoming, CancellationToken ct)
+    {
+        incoming.PublicBaseUrl = (incoming.PublicBaseUrl ?? "").Trim().TrimEnd('/');
+        var errors = EmbedKeys.Validate(incoming);
+        if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors));
+        var current = await store.GetAsync(ct);
+        current.Embed ??= new EmbedSettings();
+        current.Embed.IdleMinutes = incoming.IdleMinutes;
+        current.Embed.MaxHours = incoming.MaxHours;
+        current.Embed.PublicBaseUrl = incoming.PublicBaseUrl;
+        await store.SaveAsync(current, ct);
+        return MaskEmbed(current.Embed);
+    }
+
+    private static void Normalize(EmbedApp app)
+    {
+        app.Name = (app.Name ?? "").Trim();
+        app.AllowedCallers = (app.AllowedCallers ?? []).Select(c => c.Trim()).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (app.TokenSeconds == 0) app.TokenSeconds = 60;
+        app.AllowedOrigins = (app.AllowedOrigins ?? []).Select(o => o.Trim().TrimEnd('/')).Where(o => o.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var errors = EmbedKeys.Validate(app);
+        if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors));
+    }
+
+    /// <summary>新增可以嵌入報表的系統；回傳 API 金鑰（只有這一次看得到）。</summary>
+    public async Task<(EmbedApp App, string Key)> CreateEmbedAppAsync(EmbedApp input, CancellationToken ct)
+    {
+        Normalize(input);
+        var current = await store.GetAsync(ct);
+        current.Embed ??= new EmbedSettings();
+        if (current.Embed.Apps.Count >= 50) throw new ArgumentException("最多 50 個嵌入系統。");
+        var (key, hash, prefix) = EmbedKeys.Generate();
+        var app = new EmbedApp
+        {
+            Id = "app-" + Guid.NewGuid().ToString("N")[..10],
+            Name = input.Name, Enabled = true, KeyHash = hash, KeyPrefix = prefix,
+            AllowedCallers = input.AllowedCallers, TokenSeconds = input.TokenSeconds, AllowedOrigins = input.AllowedOrigins,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        current.Embed.Apps.Add(app);
+        await store.SaveAsync(current, ct);
+        return (MaskApp(app), key);
+    }
+
+    public async Task<EmbedApp?> UpdateEmbedAppAsync(string id, EmbedApp input, CancellationToken ct)
+    {
+        Normalize(input);
+        var current = await store.GetAsync(ct);
+        var app = current.Embed?.Apps.FirstOrDefault(a => a.Id == id);
+        if (app is null) return null;
+        app.Name = input.Name;
+        app.Enabled = input.Enabled;
+        app.AllowedCallers = input.AllowedCallers;
+        app.TokenSeconds = input.TokenSeconds;
+        app.AllowedOrigins = input.AllowedOrigins;
+        await store.SaveAsync(current, ct);
+        return MaskApp(app);
+    }
+
+    /// <summary>重新產生金鑰：舊的金鑰立即失效（已經開著的嵌入畫面不受影響，下次重新開啟時要用新金鑰）。</summary>
+    public async Task<(EmbedApp App, string Key)?> RegenerateEmbedKeyAsync(string id, CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        var app = current.Embed?.Apps.FirstOrDefault(a => a.Id == id);
+        if (app is null) return null;
+        var (key, hash, prefix) = EmbedKeys.Generate();
+        app.KeyHash = hash;
+        app.KeyPrefix = prefix;
+        await store.SaveAsync(current, ct);
+        return (MaskApp(app), key);
+    }
+
+    public async Task<bool> DeleteEmbedAppAsync(string id, CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        if (current.Embed is null || current.Embed.Apps.RemoveAll(a => a.Id == id) == 0) return false;
+        await store.SaveAsync(current, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// 內建的「發佈視窗」系統：管理員在報表的發佈視窗產生帶 token 的網址時使用，不需要先到設定新增。
+    /// 第一次使用時自動建立（沒有 API 金鑰，外部系統不能用它換 token）；停用或刪除它，用它開的畫面會立即失效。
+    /// </summary>
+    public async Task<EmbedApp> EnsurePublishEmbedAppAsync(CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        current.Embed ??= new EmbedSettings();
+        if (current.Embed.Apps.FirstOrDefault(a => a.Id == EmbedApp.PublishId) is { } existing) return existing;
+        var app = new EmbedApp
+        {
+            Id = EmbedApp.PublishId, Name = "發佈視窗（內建）", Enabled = true, KeyHash = "", KeyPrefix = "",
+            TokenSeconds = 60, CreatedAt = DateTimeOffset.UtcNow,
+        };
+        current.Embed.Apps.Insert(0, app);
+        await store.SaveAsync(current, ct);
+        return app;
+    }
+
+    /// <summary>用 API 金鑰找到啟用中的嵌入系統（找不到或已停用 = null）。</summary>
+    public async Task<EmbedApp?> FindEmbedAppByKeyAsync(string key, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 200) return null;
+        var embed = (await store.GetAsync(ct)).Embed ?? new EmbedSettings();
+        return embed.Apps.FirstOrDefault(a => a.Enabled && EmbedKeys.Matches(a, key.Trim()));
+    }
 
     private static CompanySsoSettings MaskCompanySso(CompanySsoSettings c)
     {

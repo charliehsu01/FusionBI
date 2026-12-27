@@ -79,6 +79,23 @@ internal static class SpecSchema
                 ["background"] = Str("省略 = 透明；card = 卡片底色；accent = 主題強調色；soft = 主題色淡色漸層加左側色條（報表標題列首選）；或 #RRGGBB"),
             },
         }),
+        ("style", new JsonObject
+        {
+            ["type"] = "object",
+            ["description"] = "選填：這個視覺效果自己的顯示樣式（不影響報表主題）。外框適用所有類型；其餘只影響圖表",
+            ["properties"] = new JsonObject
+            {
+                ["hideTitle"] = new JsonObject { ["type"] = "boolean", ["description"] = "true = 隱藏標題列" },
+                ["background"] = Str("卡片底色 #RRGGBB（省略 = 主題卡片色）"),
+                ["colors"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "這張圖的配色（依系列順序），例如兩張單線趨勢圖各用一個顏色" },
+                ["legend"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(VisualStyle.LegendPositions.Select(i => (JsonNode)JsonValue.Create(i)!).ToArray()), ["description"] = "圖例位置；none = 隱藏" },
+                ["dataLabels"] = new JsonObject { ["type"] = "boolean", ["description"] = "在長條 / 資料點上顯示數值（類別少時好讀）" },
+                ["xTitle"] = Str("X 軸標題"),
+                ["yTitle"] = Str("Y 軸標題，例如「營收（萬元）」"),
+                ["gridLines"] = new JsonObject { ["type"] = "boolean", ["description"] = "false = 隱藏格線" },
+                ["smooth"] = new JsonObject { ["type"] = "boolean", ["description"] = "折線 / 面積：true 平滑、false 直線" },
+            },
+        }),
         ("kpiStyle", new JsonObject
         {
             ["type"] = "object",
@@ -139,7 +156,7 @@ internal static class SpecSchema
             ["description"] = "type = heatmap / gantt / gauge / barlist 必填：欄位角色 → SQL 輸出欄位別名。" + ComponentHelp(),
             ["additionalProperties"] = new JsonObject { ["type"] = "string" },
         }),
-        ("options", new JsonObject { ["type"] = "object", ["description"] = "type = heatmap / gantt / gauge / barlist 的專屬設定（選填，見 roles 的說明）；圖表（bar / line / area / pie…）可填 {\"colors\": [\"#4472C4\"]} 指定這張圖自己的配色（例如兩張單線趨勢圖用不同顏色）" }),
+        ("options", new JsonObject { ["type"] = "object", ["description"] = "type = heatmap / gantt / gauge / barlist 的專屬設定（選填，見 roles 的說明）；圖表的配色、圖例、座標軸、資料標籤請用 style" }),
         ("width", new JsonObject { ["type"] = "integer", ["description"] = "1-12" }),
         ("height", new JsonObject { ["type"] = "integer", ["description"] = "1-8，1 約 80px；KPI 2、圖表 4、表格 5" }))
         .Required("id", "type", "title");

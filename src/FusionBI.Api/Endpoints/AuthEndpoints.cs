@@ -531,7 +531,8 @@ public static class AuthEndpoints
     {
         if (http.Items.ContainsKey(MustChangeKey)
             && http.Request.Path.StartsWithSegments("/api")
-            && !http.Request.Path.StartsWithSegments("/api/auth"))
+            && !http.Request.Path.StartsWithSegments("/api/auth")
+            && !http.Request.Path.StartsWithSegments("/api/embed"))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             await http.Response.WriteAsJsonAsync(new { title = "請先修改密碼", detail = "這是預設或初始密碼，請先修改密碼再繼續使用。", status = 403 });
