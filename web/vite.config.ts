@@ -59,6 +59,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // 開發用：讓同網段的其他電腦也能連進來（用 IP 或主機名稱都可以）。只影響 npm run dev，正式部署不會用到
+    host: '0.0.0.0',
+    allowedHosts: true,
     proxy: { '/api': 'http://localhost:5080', '/healthz': 'http://localhost:5080' },
   },
   build: {
