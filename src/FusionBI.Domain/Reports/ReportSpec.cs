@@ -46,6 +46,12 @@ public sealed class ReportSpec
     /// <summary>上次儲存的時間（伺服器設定）。用來發現「開啟之後別人已經改過」的情況，避免默默覆蓋。</summary>
     public DateTimeOffset? SavedAt { get; set; }
 
+    /// <summary>擁有者與分享（伺服器管理；存報表時不採用前端送來的值）。</summary>
+    public ReportSharing? Access { get; set; }
+
+    /// <summary>目前使用者的權限（只在回應裡出現，不會存檔）。</summary>
+    public ReportAccessLevel? MyAccess { get; set; }
+
     public IEnumerable<WidgetSpec> AllWidgets => Pages.SelectMany(p => p.Widgets);
 }
 

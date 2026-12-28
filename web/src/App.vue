@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import BrandLogo from '@/components/common/BrandLogo.vue'
+import { brand } from '@/utils/brand'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
@@ -73,8 +75,8 @@ function go(name: string) {
   <div v-else class="shell">
     <header class="titlebar">
       <div class="brand" @click="router.push('/')">
-        <svg width="18" height="18" viewBox="0 0 16 16"><rect x="1" y="8" width="3.5" height="7" rx=".6" fill="#F2C811" /><rect x="6.2" y="4" width="3.5" height="11" rx=".6" fill="#F2C811" opacity=".85" /><rect x="11.4" y="1" width="3.5" height="14" rx=".6" fill="#F2C811" opacity=".7" /></svg>
-        <span>FusionBI</span>
+        <BrandLogo :size="18" />
+        <span>{{ brand.name }}</span>
       </div>
       <div class="doc">
         <template v-if="inReport">

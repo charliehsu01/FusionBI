@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { brand } from '@/utils/brand'
 import { ref } from 'vue'
 import Modal from './Modal.vue'
 import { api, errorMessage } from '@/api/client'
@@ -25,7 +26,7 @@ async function save() {
   try {
     await api.changePassword(current.value, next.value)
     if (auth.user) auth.user = { ...auth.user, mustChangePassword: false }
-    app.notify('success', props.forced ? '密碼已更新，歡迎使用 FusionBI！' : '密碼已更新。其他裝置上的登入需要重新登入。')
+    app.notify('success', props.forced ? `密碼已更新，歡迎使用 ${brand.name}！` : '密碼已更新。其他裝置上的登入需要重新登入。')
     emit('close')
   } catch (e) {
     error.value = errorMessage(e)

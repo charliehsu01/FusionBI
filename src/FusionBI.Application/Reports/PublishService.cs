@@ -5,7 +5,7 @@ namespace FusionBI.Application.Reports;
 
 /// <summary>
 /// 發佈後的報表快照：規格 + 每一頁當下的執行結果（JSON）。
-/// 可用於常駐顯示（不必每次重新查詢）、匯出成獨立 HTML、或交給其他系統讀取。
+/// 可用於常駐顯示（不必每次重新查詢），或交給其他系統讀取。
 /// </summary>
 public sealed record ReportSnapshot(ReportSpec Spec, DateTimeOffset PublishedAt, IReadOnlyDictionary<string, RunResult> Pages);
 

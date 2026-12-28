@@ -85,17 +85,26 @@ public sealed class SettingsService(ISettingsStore store)
             if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors));
         }
         else incoming.Database = null;
+        if (incoming.Kind == DataSourceKind.OpenApi)
+        {
+            NormalizeOpenApi(incoming.OpenApi);
+            var errors = OpenApiSourceValidator.Validate(incoming.OpenApi);
+            if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors));
+        }
+        else incoming.OpenApi = null;
         if (existing is not null)
         {
             MergeSecrets(incoming.Env, existing.Env);
             MergeSecrets(incoming.Headers, existing.Headers);
             MergeDatabasePassword(incoming, existing);
+            MergeOpenApiSecret(incoming, existing);
             current.Sources[current.Sources.IndexOf(existing)] = incoming;
         }
         else
         {
             foreach (var p in incoming.Env.Concat(incoming.Headers).Where(p => p.Value == Mask)) p.Value = null;
             if (incoming.Database is { Password: Mask } db) db.Password = null;
+            if (incoming.OpenApi?.Auth is { Secret: Mask } oa) oa.Secret = null;
             current.Sources.Add(incoming);
         }
 
@@ -121,9 +130,45 @@ public sealed class SettingsService(ISettingsStore store)
             MergeSecrets(incoming.Env, existing.Env);
             MergeSecrets(incoming.Headers, existing.Headers);
             MergeDatabasePassword(incoming, existing);
+            MergeOpenApiSecret(incoming, existing);
         }
-        else if (incoming.Database is { Password: Mask } db) db.Password = null;
+        else
+        {
+            if (incoming.Database is { Password: Mask } db) db.Password = null;
+            if (incoming.OpenApi?.Auth is { Secret: Mask } oa) oa.Secret = null;
+        }
         return incoming;
+    }
+
+    /// <summary>REST API 的金鑰：畫面上是遮罩或留空時沿用已存的（換驗證方式成「不需要」時清掉）。</summary>
+    private static void MergeOpenApiSecret(DataSourceConnection incoming, DataSourceConnection existing)
+    {
+        if (incoming.OpenApi?.Auth is not { } auth) return;
+        if (auth.Type == OpenApiAuthType.None) { auth.Secret = null; return; }
+        if (string.IsNullOrEmpty(auth.Secret) || auth.Secret == Mask) auth.Secret = existing.OpenApi?.Auth?.Secret;
+    }
+
+    private static void NormalizeOpenApi(OpenApiSourceSettings? s)
+    {
+        if (s is null) return;
+        s.SpecUrl = string.IsNullOrWhiteSpace(s.SpecUrl) ? null : s.SpecUrl.Trim();
+        s.SpecText = string.IsNullOrWhiteSpace(s.SpecText) ? null : s.SpecText;
+        s.BaseUrl = string.IsNullOrWhiteSpace(s.BaseUrl) ? null : s.BaseUrl.Trim().TrimEnd('/');
+        s.Auth ??= new OpenApiAuth();
+        s.Auth.Name = s.Auth.Name?.Trim();
+        s.Auth.Username = s.Auth.Username?.Trim();
+        foreach (var op in s.Operations)
+        {
+            op.Key = (op.Key ?? "").Trim();
+            op.Path = (op.Path ?? "").Trim();
+            op.Label = string.IsNullOrWhiteSpace(op.Label) ? null : op.Label.Trim();
+            op.Description = string.IsNullOrWhiteSpace(op.Description) ? null : op.Description.Trim();
+            op.DataPath = string.IsNullOrWhiteSpace(op.DataPath) ? null : op.DataPath.Trim();
+            op.Paging ??= new OpenApiPaging();
+            op.Paging.Param = op.Paging.Param?.Trim();
+            op.Paging.SizeParam = string.IsNullOrWhiteSpace(op.Paging.SizeParam) ? null : op.Paging.SizeParam.Trim();
+            op.Paging.NextPath = string.IsNullOrWhiteSpace(op.Paging.NextPath) ? null : op.Paging.NextPath.Trim();
+        }
     }
 
     /// <summary>畫面上的密碼是遮罩（或留空）時，沿用已存的密碼。</summary>
@@ -269,6 +314,7 @@ public sealed class SettingsService(ISettingsStore store)
         Login = LoginSettings.Effective(s),
         CompanySso = MaskCompanySso(s.CompanySso ?? new CompanySsoSettings()),
         Embed = MaskEmbed(s.Embed ?? new EmbedSettings()),
+        Branding = s.Branding ?? new BrandingSettings(),
     };
 
     /// <summary>金鑰雜湊不回傳給前端（只顯示開頭）。</summary>
@@ -289,6 +335,40 @@ public sealed class SettingsService(ISettingsStore store)
     // ───────────── 嵌入（其他系統用 iframe 嵌入報表） ─────────────
 
     /// <summary>嵌入的共用設定（閒置失效、最長時間、對外網址）；系統清單不動。</summary>
+    /// <summary>品牌設定：網站名稱、圖示、上傳的 logo。CustomLogo 留空代表沿用原本上傳的圖。</summary>
+    public async Task<BrandingSettings> UpdateBrandingAsync(BrandingSettings incoming, CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        var old = current.Branding ?? new BrandingSettings();
+        var next = new BrandingSettings
+        {
+            Name = BrandingRules.Normalize(incoming.Name),
+            Icon = (incoming.Icon ?? "bars").Trim(),
+            CustomLogo = string.IsNullOrEmpty(incoming.CustomLogo) ? old.CustomLogo : incoming.CustomLogo.Trim(),
+            LogoVersion = old.LogoVersion,
+        };
+        if (incoming.CustomLogo == "") next.CustomLogo = old.CustomLogo;
+        var errors = BrandingRules.Validate(next);
+        if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors));
+        if (next.CustomLogo != old.CustomLogo || next.LogoVersion is null)
+            next.LogoVersion = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(next.CustomLogo ?? next.Icon)))[..12].ToLowerInvariant();
+        current.Branding = next;
+        await store.SaveAsync(current, ct);
+        return next;
+    }
+
+    /// <summary>刪除上傳的 logo（改回內建圖示）。</summary>
+    public async Task<BrandingSettings> RemoveBrandingLogoAsync(CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        var b = current.Branding ?? new BrandingSettings();
+        b.CustomLogo = null;
+        if (b.Icon == BrandingRules.Custom) b.Icon = "bars";
+        current.Branding = b;
+        await store.SaveAsync(current, ct);
+        return b;
+    }
+
     public async Task<EmbedSettings> UpdateEmbedAsync(EmbedSettings incoming, CancellationToken ct)
     {
         incoming.PublicBaseUrl = (incoming.PublicBaseUrl ?? "").Trim().TrimEnd('/');
@@ -466,7 +546,17 @@ public sealed class SettingsService(ISettingsStore store)
         Env = c.Env.Select(MaskPair).ToList(),
         Headers = c.Headers.Select(MaskPair).ToList(),
         Database = MaskDatabase(c.Database),
+        OpenApi = MaskOpenApi(c.OpenApi),
     };
+
+    /// <summary>REST API 金鑰遮罩（${ENV} 佔位符照原樣顯示）。</summary>
+    private static OpenApiSourceSettings? MaskOpenApi(OpenApiSourceSettings? o)
+    {
+        if (o is null) return null;
+        var copy = System.Text.Json.JsonSerializer.Deserialize<OpenApiSourceSettings>(System.Text.Json.JsonSerializer.Serialize(o))!;
+        if (!string.IsNullOrEmpty(copy.Auth?.Secret) && !copy.Auth.Secret.StartsWith("${", StringComparison.Ordinal)) copy.Auth.Secret = Mask;
+        return copy;
+    }
 
     /// <summary>資料庫密碼遮罩（${ENV} 佔位符照原樣顯示）；其他設定照原樣給管理員編輯。</summary>
     private static DatabaseSourceSettings? MaskDatabase(DatabaseSourceSettings? d)

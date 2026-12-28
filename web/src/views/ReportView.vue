@@ -8,6 +8,7 @@ import FilterBar from '@/components/report/FilterBar.vue'
 import VisualizationsPane from '@/components/panes/VisualizationsPane.vue'
 import DataPane from '@/components/panes/DataPane.vue'
 import CopilotPane from '@/components/copilot/CopilotPane.vue'
+import ShareReportDialog from '@/components/report/ShareReportDialog.vue'
 import ThemePane from '@/components/panes/ThemePane.vue'
 import Modal from '@/components/common/Modal.vue'
 import PublishDialog from '@/components/report/PublishDialog.vue'
@@ -53,6 +54,11 @@ async function init(id: string) {
   }
   try {
     await report.open(id)
+    // 分享給我的權限是「只能看」：直接進閱讀模式（可以問 Copilot、另存副本）
+    if (viewOnly.value) {
+      report.pane = 'copilot'
+      report.mode = 'read'
+    }
   } catch (e) {
     loadError.value = errorMessage(e)
   }
@@ -126,6 +132,7 @@ function enterRead() {
   report.mode = 'read'
 }
 function exitRead() {
+  if (viewOnly.value) return
   report.mode = 'edit'
   report.pane = paneBeforeRead
 }
@@ -137,6 +144,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onReadKey))
 
 /** 示範報表：大家共用的範例，不能修改（伺服器也會拒絕），只能複製一份再改 */
 const isSample = computed(() => app.isSample(report.spec?.id))
+/** 目前使用者對這份報表的權限（新報表 = 自己的） */
+const myAccess = computed(() => (report.isNew ? 'manage' : report.spec?.myAccess ?? 'manage'))
+const viewOnly = computed(() => !isSample.value && myAccess.value === 'view')
+const canShare = computed(() => !isSample.value && !report.isNew && myAccess.value === 'manage')
+const showShare = ref(false)
+const ownerLabel = computed(() => {
+  const a = report.spec?.access
+  return a?.ownerId ? a.ownerName || '（未知）' : '系統管理員'
+})
 if (!app.samples.length) void app.loadSamples()
 
 const confirmLeave = () => !report.dirty || confirm(isSample.value
@@ -229,9 +245,13 @@ function applyJson() {
     <!-- 閱讀模式：只留報表 -->
     <div v-if="report.mode === 'read' && report.spec" class="read-bar">
       <Icon name="eye" :size="14" /> <b>閱讀模式</b>
-      <span class="muted small">只顯示報表，可以切換頁面、篩選與點選圖表；按 Esc 或右邊按鈕回到編輯</span>
+      <span v-if="viewOnly" class="muted small"><b>只能檢視</b>：{{ ownerLabel }} 分享給你的權限是「只能看」。可以切換頁面、篩選、問 Copilot；想修改請另存副本。</span>
+      <span v-else class="muted small">只顯示報表，可以切換頁面、篩選與點選圖表；按 Esc 或右邊按鈕回到編輯</span>
       <span class="spacer" />
-      <button class="btn sm primary" @click="exitRead"><Icon name="edit" :size="12" /> 回到編輯</button>
+      <button class="btn sm copilot-toggle" :class="{ on: report.pane === 'copilot' }" title="問 Copilot（Ask 模式，不會修改報表）"
+        @click="report.pane = report.pane === 'copilot' ? null : 'copilot'"><Icon name="sparkle" :size="12" /> Copilot</button>
+      <button v-if="viewOnly" class="btn sm primary" @click="openCopy"><Icon name="copy" :size="12" /> 另存副本</button>
+      <button v-else class="btn sm primary" @click="exitRead"><Icon name="edit" :size="12" /> 回到編輯</button>
     </div>
     <div v-else class="ribbon">
       <div class="ribbon-tabs">
@@ -245,6 +265,8 @@ function applyJson() {
           <div class="group">
             <button class="rb big" :disabled="!report.dirty || report.mode === 'read' || isSample" :title="isSample ? '示範報表不能修改，請用「另存副本」複製一份再改' : undefined" @click="save"><Icon name="save" :size="22" /><span>儲存</span></button>
             <button class="rb big" :disabled="!report.spec || report.isNew" title="複製這份報表（含畫面上還沒儲存的修改），原本的報表不變" @click="openCopy"><Icon name="copy" :size="22" /><span>另存副本</span></button>
+            <button v-if="canShare" class="rb big" :class="{ on: !!(report.spec?.access?.users.length || (report.spec?.access?.everyone ?? 'none') !== 'none') }"
+              title="分享給其他人（只能看或可以編輯）" @click="showShare = true"><Icon name="share" :size="22" /><span>分享</span></button>
           </div>
           <div class="group">
             <button class="rb big" :disabled="report.running" @click="report.run(true)"><Icon name="refresh" :size="22" /><span>重新整理</span></button>
@@ -324,7 +346,8 @@ function applyJson() {
 
 
       <!-- Copilot 一直掛著（只隱藏），切到別的窗格再回來，對話跟進行中的工作都還在 -->
-      <aside v-show="report.pane && report.mode !== 'read'" class="side" :class="{ wide: report.pane === 'copilot' }">
+      <!-- 閱讀模式：只留 Copilot（只能詢問，不會修改報表） -->
+      <aside v-show="report.pane && (report.mode !== 'read' || report.pane === 'copilot')" class="side" :class="{ wide: report.pane === 'copilot' }">
         <VisualizationsPane v-if="report.pane === 'visualizations'" />
         <DataPane v-else-if="report.pane === 'data'" />
         <CopilotPane v-show="report.pane === 'copilot'" />
@@ -358,6 +381,7 @@ function applyJson() {
 
     <NewPageDialog v-if="report.showNewPage && report.spec" @close="report.showNewPage = false" />
 
+    <ShareReportDialog v-if="showShare" @close="showShare = false" />
     <Modal v-if="copyOpen" title="另存副本" width="440px" @close="copyOpen = false">
       <label class="field"><span>副本名稱</span><input v-model="copyTitle" maxlength="200" @keydown.enter="confirmCopy" /></label>
       <p class="muted small">副本包含目前畫面上的內容{{ report.dirty ? '（含還沒儲存的修改）' : '' }}，會另外存成一份新報表；原本的報表維持{{ report.dirty ? '上次儲存的版本' : '不變' }}。</p>
@@ -400,6 +424,8 @@ function applyJson() {
 .rb.on { background: #EDEBE9; }
 .rb span { white-space: nowrap; }
 .copilot-btn :deep(svg) { color: #744EC2; }
+.copilot-toggle :deep(svg) { color: #744EC2; }
+.copilot-toggle.on { background: #F1ECFA; border-color: #C9B8EC; color: #5B3BA8; }
 .workspace { flex: 1; display: flex; min-height: 0; position: relative; }
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .side { width: 272px; flex-shrink: 0; border-left: 1px solid var(--line); background: var(--pane-bg); display: flex; flex-direction: column; min-height: 0; }

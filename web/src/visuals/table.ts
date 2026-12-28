@@ -1,4 +1,4 @@
-// 表格的版面模型：報表畫面（TableVisual.vue）與匯出的獨立 HTML（fusion-visuals.js）共用，兩邊長得一樣。
+// 表格的版面模型（TableVisual.vue 使用）。
 // 支援 tableStyle：分組合併、轉置、欄位內長條、正負長條（增減）、目標燈號、欄標題分組。
 import type { Row, Scalar, TableColumnStyle, TableStyle, VisualResult, WidgetSpec } from '@/api/types'
 

@@ -101,6 +101,14 @@ public interface IDatabaseBrowser
     Task<DatabasePreview> PreviewAsync(DataSourceConnection connection, string? table, DatabaseQuery? query, JsonObject args, int maxRows, CancellationToken ct);
 }
 
+/// <summary>REST API（OpenAPI）的管理功能：讀規格列出端點、預覽端點（只給系統管理員）。</summary>
+public interface IOpenApiBrowser
+{
+    Task<FusionBI.Application.Sources.OpenApiSpecInfo> InspectAsync(DataSourceConnection connection, CancellationToken ct);
+
+    Task<DatabasePreview> PreviewAsync(DataSourceConnection connection, OpenApiOperation operation, JsonObject args, int maxRows, CancellationToken ct);
+}
+
 public interface IConnectorRegistry
 {
     IDataSourceConnector Get(DataSourceKind kind);
@@ -153,7 +161,13 @@ public static class FusionNaming
 // 持久化
 // =====================================================================
 
-public sealed record ReportSummary(string Id, string Title, string? Description, int PageCount, int VisualCount, DateTimeOffset UpdatedAt);
+public sealed record ReportSummary(string Id, string Title, string? Description, int PageCount, int VisualCount, DateTimeOffset UpdatedAt,
+    /// <summary>擁有者與分享（清單 API 只回傳給能管理的人）</summary>
+    ReportSharing? Access = null,
+    ReportAccessLevel MyAccess = ReportAccessLevel.None,
+    string? OwnerName = null,
+    /// <summary>有分享給別人或所有人</summary>
+    bool Shared = false);
 
 public interface IReportRepository
 {

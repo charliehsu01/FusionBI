@@ -54,6 +54,9 @@ public sealed class DataSourceConnection
     /// <summary>Database：資料庫直接連線（SQL Server / Oracle）的設定。</summary>
     public DatabaseSourceSettings? Database { get; set; }
 
+    /// <summary>OpenApi：REST API（OpenAPI / Swagger 規格）的設定。</summary>
+    public OpenApiSourceSettings? OpenApi { get; set; }
+
     public int TimeoutSeconds { get; set; } = 120;
 
     /// <summary>內建範例資料來源：不能修改或刪除（只能啟用 / 停用）。由 Id 決定，不存檔。</summary>
@@ -64,7 +67,8 @@ public sealed class DataSourceConnection
         Kind, Transport, Endpoint, Command, string.Join(" ", Args), SampleDataPath,
         string.Join(";", Headers.Select(h => h.Name + "=" + h.Value)),
         string.Join(";", Env.Select(e => e.Name + "=" + e.Value)),
-        Database is null ? "" : System.Text.Json.JsonSerializer.Serialize(Database));
+        Database is null ? "" : System.Text.Json.JsonSerializer.Serialize(Database),
+        OpenApi is null ? "" : System.Text.Json.JsonSerializer.Serialize(OpenApi));
 }
 
 public enum DataSourceKind
@@ -81,6 +85,8 @@ public enum DataSourceKind
     Upload,
     /// <summary>資料庫直接連線（SQL Server / Oracle）：管理員開放的資料表與自訂查詢，每個是一個資料集。</summary>
     Database,
+    /// <summary>REST API（OpenAPI / Swagger 規格）：管理員開放的 GET 端點，每個是一個資料集。</summary>
+    OpenApi,
 }
 
 public enum McpTransportKind

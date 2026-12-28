@@ -9,6 +9,8 @@ import type { FilterSpec, ReportParameter } from '@/api/types'
  * Tableau 風格的篩選列：放在畫布上方，一列顯示參數、報表篩選（膠囊）與作用中的交叉篩選。
  * 改了就自動套用，不需要按「套用」。
  */
+/** viewer：發佈 / 嵌入畫面（沒有編輯模式；沒有任何篩選時整條不顯示） */
+const props = defineProps<{ viewer?: boolean }>()
 const report = useReportStore()
 const editable = computed(() => report.mode === 'edit')
 const openIdx = ref<number>()
@@ -111,7 +113,7 @@ const empty = computed(() => !params.value.length && !filters.value.length && !a
 </script>
 
 <template>
-  <div ref="bar" class="fbar">
+  <div v-if="!(props.viewer && empty)" ref="bar" class="fbar">
     <span class="lead"><Icon name="filter" :size="14" /> 篩選</span>
 
     <!-- 日期區間 -->
@@ -138,7 +140,7 @@ const empty = computed(() => !params.value.length && !filters.value.length && !a
       <div v-if="openIdx === i" class="pop">
         <FilterEditor :filter="f" :editable="editable" @remove="removeFilter(i)" />
         <div class="pop-foot">
-          <span class="muted small">{{ editable ? '關閉後自動套用' : '閱讀模式只能查看，切到「編輯」才能修改' }}</span>
+          <span class="muted small">{{ editable ? '關閉後自動套用' : props.viewer ? '報表設定的篩選條件' : '閱讀模式只能查看，切到「編輯」才能修改' }}</span>
           <button class="btn sm primary" @click="close">完成</button>
         </div>
       </div>
@@ -155,7 +157,7 @@ const empty = computed(() => !params.value.length && !filters.value.length && !a
       <button class="clear" @click="report.clearFilters()">全部清除</button>
     </template>
 
-    <span v-if="empty" class="muted small">這份報表還沒有篩選。點圖表中的項目可以交叉篩選。</span>
+    <span v-if="empty && !props.viewer" class="muted small">這份報表還沒有篩選。點圖表中的項目可以交叉篩選。</span>
     <span v-if="report.running" class="spinner sm" />
   </div>
 </template>

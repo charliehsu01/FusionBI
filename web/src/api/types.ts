@@ -255,6 +255,10 @@ export interface ReportSpec {
   theme?: ReportTheme | null
   /** 伺服器上次儲存的時間（用來偵測別人同時修改） */
   savedAt?: string
+  /** 擁有者與分享（伺服器管理，存檔時不會採用前端的值） */
+  access?: ReportSharing | null
+  /** 目前使用者的權限（伺服器回傳） */
+  myAccess?: ReportAccessLevel | null
   /** 建立報表時填的需求（報告對象、目的、說明、版面風格） */
   brief?: ReportBrief | null
 }
@@ -310,6 +314,24 @@ export interface ReportSummary {
   pageCount: number
   visualCount: number
   updatedAt: string
+  /** 擁有者與分享（只回傳給能管理的人） */
+  access?: ReportSharing | null
+  myAccess: ReportAccessLevel
+  ownerName?: string
+  /** 有分享給別人或所有人 */
+  shared: boolean
+}
+
+// ── 報表權限 ──
+export type ReportPermission = 'none' | 'view' | 'edit'
+/** 目前使用者的權限：manage = 擁有者或系統管理員（可以刪除、改分享） */
+export type ReportAccessLevel = 'none' | 'view' | 'edit' | 'manage'
+export interface ReportShare { userId: string; permission: ReportPermission }
+export interface ReportSharing {
+  ownerId?: string | null
+  ownerName?: string | null
+  everyone: ReportPermission
+  users: ReportShare[]
 }
 
 /** 首頁「示範報表」的一張卡片 */
@@ -366,7 +388,7 @@ export interface QueryResponse {
 
 // ---------- 資料來源與目錄 ----------
 
-export type DataSourceKind = 'googleToolbox' | 'tableau' | 'genericMcp' | 'mock' | 'upload' | 'database'
+export type DataSourceKind = 'googleToolbox' | 'tableau' | 'genericMcp' | 'mock' | 'upload' | 'database' | 'openApi'
 
 export type DatabaseEngine = 'sqlServer' | 'oracle'
 export type DatabaseParameterType = 'string' | 'number' | 'date'
@@ -411,6 +433,75 @@ export interface DatabaseSourceSettings {
 
 export interface DatabaseObject { schema: string; name: string; type: string }
 export interface DatabasePreview { columns: ColumnInfo[]; rows: Row[]; truncated: boolean; elapsedMs: number }
+
+// ── REST API（OpenAPI / Swagger） ──
+export type OpenApiAuthType = 'none' | 'apiKey' | 'bearer' | 'basic'
+export type OpenApiPagingType = 'none' | 'page' | 'offset' | 'cursor'
+
+export interface OpenApiPaging {
+  type: OpenApiPagingType
+  /** page：頁碼參數；offset：位移參數；cursor：游標參數 */
+  param?: string | null
+  sizeParam?: string | null
+  pageSize: number
+  startAt: number
+  /** cursor：下一頁游標在回應裡的位置（例如 /next_cursor） */
+  nextPath?: string | null
+  maxPages: number
+}
+
+export interface OpenApiOperation {
+  key: string
+  path: string
+  label?: string | null
+  description?: string | null
+  /** 資料在回應裡的位置（例如 /data/items）；留空 = 自動找 */
+  dataPath?: string | null
+  paging: OpenApiPaging
+}
+
+export interface OpenApiSourceSettings {
+  specUrl?: string | null
+  /** 上傳的規格檔（JSON 文字；YAML 已在瀏覽器轉成 JSON） */
+  specText?: string | null
+  baseUrl?: string | null
+  auth: { type: OpenApiAuthType; in: 'header' | 'query'; name?: string | null; username?: string | null; secret?: string | null }
+  maxRows: number
+  operations: OpenApiOperation[]
+}
+
+export interface OpenApiParam {
+  name: string
+  in: 'path' | 'query'
+  required: boolean
+  type: string
+  format?: string | null
+  default?: unknown
+  enum?: string[] | null
+  description?: string | null
+}
+
+export interface OpenApiEndpoint {
+  path: string
+  operationId?: string | null
+  suggestedKey: string
+  summary?: string | null
+  description?: string | null
+  tag?: string | null
+  deprecated: boolean
+  parameters: OpenApiParam[]
+  fields: CatalogField[]
+  itemsPath?: string | null
+}
+
+export interface OpenApiSpecInfo {
+  title: string
+  version?: string | null
+  specVersion: string
+  baseUrl?: string | null
+  endpoints: OpenApiEndpoint[]
+  warnings: string[]
+}
 export type McpTransportKind = 'http' | 'stdio' | 'sse'
 
 export interface SecretPair {
@@ -435,6 +526,8 @@ export interface DataSourceConnection {
   sampleDataPath?: string
   /** 資料庫直接連線的設定（kind = database） */
   database?: DatabaseSourceSettings | null
+  /** REST API（OpenAPI）的設定（kind = openApi） */
+  openApi?: OpenApiSourceSettings | null
   timeoutSeconds: number
 }
 
@@ -584,6 +677,17 @@ export interface AppSettings {
   login: LoginSettings
   companySso: CompanySsoSettings
   embed: EmbedSettings
+  branding?: BrandingSettings
+}
+
+/** 「設定 → 品牌」：網站名稱與圖示 */
+export interface BrandingSettings {
+  name: string
+  /** 內建圖示代號，或 'custom'（上傳的 logo） */
+  icon: string
+  /** 上傳的 logo（data URL）；送出時留空代表沿用原本的圖 */
+  customLogo?: string | null
+  logoVersion?: string | null
 }
 
 /** 「設定 → 嵌入」：其他系統用 iframe 嵌入報表 */

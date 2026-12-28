@@ -50,7 +50,19 @@ public static class AuthEndpoints
                 companySso = new { enabled = login.Method == LoginMethod.CompanySso && company.IsConfigured, buttonText = company.ButtonText },
                 login = new { method = login.Method, allowMemberPassword = login.MembersMayUsePassword, autoRedirect = login.AutoRedirect },
                 user = user is null || user.Disabled ? null : Info(user, general.DemoMode),
+                branding = PublicBranding(all.Branding),
             });
+        }).AllowAnonymous();
+
+        // 上傳的 logo（登入前也要看得到）。SVG 一律當成圖片、禁止執行任何程式
+        g.MapGet("/logo", async (HttpContext http, ISettingsStore settings, CancellationToken ct) =>
+        {
+            var b = (await settings.GetAsync(ct)).Branding;
+            if (BrandingRules.Decode(b?.CustomLogo) is not { } logo) return Results.NotFound();
+            http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            http.Response.Headers.CacheControl = "public, max-age=86400";
+            return Results.File(logo.Bytes, logo.ContentType);
         }).AllowAnonymous();
 
         g.MapPost("/login", async (LoginRequest body, HttpContext http, UserService users, ISettingsStore settings, CancellationToken ct) =>
@@ -527,6 +539,20 @@ public static class AuthEndpoints
     /// <summary>
     /// 預設 / 初始密碼還沒改之前，只允許呼叫登入相關 API（後端強制，不只靠前端彈窗）。
     /// </summary>
+    /// <summary>登入前就要知道的品牌資訊（名稱、圖示；上傳的 logo 另外從 /api/auth/logo 取得）。</summary>
+    private static object PublicBranding(BrandingSettings? b)
+    {
+        b ??= new BrandingSettings();
+        var custom = b.Icon == BrandingRules.Custom && !string.IsNullOrEmpty(b.CustomLogo);
+        return new
+        {
+            name = BrandingRules.Normalize(b.Name),
+            icon = custom ? BrandingRules.Custom : BrandingRules.PresetIcons.Contains(b.Icon) ? b.Icon : "bars",
+            logoVersion = custom ? b.LogoVersion : null,
+            hasCustomLogo = !string.IsNullOrEmpty(b.CustomLogo),
+        };
+    }
+
     public static IApplicationBuilder UseMustChangePassword(this IApplicationBuilder app) => app.Use(async (http, next) =>
     {
         if (http.Items.ContainsKey(MustChangeKey)

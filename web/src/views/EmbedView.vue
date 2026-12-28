@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import ReportCanvas from '@/components/report/ReportCanvas.vue'
+import FilterBar from '@/components/report/FilterBar.vue'
+import PublishedCopilot from '@/components/copilot/PublishedCopilot.vue'
 import { useReportStore } from '@/stores/report'
 import { api, ApiError, errorMessage } from '@/api/client'
 
@@ -19,6 +21,10 @@ const router = useRouter()
 const id = computed(() => route.params.id as string)
 const interval = computed(() => Math.max(0, Number(route.query.refresh ?? 300)))
 const showHeader = computed(() => route.query.header !== '0')
+/** &filters=0：不顯示篩選列（日期區間、參數、點圖表產生的篩選） */
+const showFilters = computed(() => route.query.filters !== '0')
+/** &copilot=0：不顯示 Copilot（預設會顯示，只能詢問這份報表的資料） */
+const showCopilot = computed(() => route.query.copilot !== '0')
 const error = ref<string>()
 const loading = ref(true)
 let timer: number | undefined
@@ -81,12 +87,14 @@ const updated = computed(() => (report.result?.ranAt ? new Date(report.result.ra
       </span>
       <button class="hb" title="立即更新" :disabled="report.running" @click="report.run(true)"><Icon name="refresh" :size="14" /></button>
     </header>
+    <FilterBar v-if="showFilters && !error && report.spec" viewer />
     <div v-if="error" class="message">
       <Icon name="warning" :size="28" />
       <p>{{ error }}</p>
     </div>
     <div v-else-if="loading" class="message"><span class="spinner" /></div>
     <ReportCanvas v-else-if="report.spec" />
+    <PublishedCopilot v-if="showCopilot && !error && report.spec" />
   </div>
 </template>
 

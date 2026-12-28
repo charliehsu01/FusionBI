@@ -7,13 +7,14 @@ import SourceEditor from '@/components/settings/SourceEditor.vue'
 import UsersPanel from '@/components/settings/UsersPanel.vue'
 import LoginMethodSettings from '@/components/settings/LoginMethodSettings.vue'
 import EmbedSettings from '@/components/settings/EmbedSettings.vue'
+import BrandingPanel from '@/components/settings/BrandingPanel.vue'
 import DatabaseSettings from '@/components/settings/DatabaseSettings.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { kindLabel, isBuiltInSource, sourceKindIcon } from '@/utils/catalog'
 import type { AppSettings, ConnectionTestResult, DataSourceConnection, KeyStatus, LlmProvider, LlmSettings } from '@/api/types'
 
-type Tab = 'sources' | 'ai' | 'users' | 'sso' | 'embed' | 'database' | 'general' | 'about'
+type Tab = 'sources' | 'ai' | 'users' | 'sso' | 'embed' | 'database' | 'branding' | 'general' | 'about'
 
 const app = useAppStore()
 const route = useRoute()
@@ -198,6 +199,7 @@ const openAiModels = [
       <button :class="{ on: tab === 'sso' }" @click="tab = 'sso'"><Icon name="key" /> 登入方式</button>
       <button :class="{ on: tab === 'embed' }" @click="tab = 'embed'"><Icon name="focus" /> 嵌入</button>
       <button :class="{ on: tab === 'database' }" @click="tab = 'database'"><Icon name="table" /> 資料庫</button>
+      <button :class="{ on: tab === 'branding' }" @click="tab = 'branding'"><Icon name="palette" /> 品牌</button>
       <button :class="{ on: tab === 'about' }" @click="tab = 'about'"><Icon name="info" /> 關於</button>
     </nav>
 
@@ -221,6 +223,8 @@ const openAiModels = [
             <div v-else class="muted small mono">
               {{ s.id }} ·
               <template v-if="s.kind === 'mock'">data/{{ s.sampleDataPath }}</template>
+              <template v-else-if="s.kind === 'database'">{{ s.database?.engine === 'oracle' ? 'Oracle' : 'SQL Server' }} {{ s.database?.host }}</template>
+              <template v-else-if="s.kind === 'openApi'">REST API {{ s.openApi?.baseUrl || s.openApi?.specUrl || '（上傳的規格檔）' }} · {{ s.openApi?.operations.length ?? 0 }} 個端點</template>
               <template v-else-if="s.transport === 'http'">HTTP {{ s.endpoint }}</template>
               <template v-else-if="s.transport === 'sse'">SSE {{ s.endpoint }}</template>
               <template v-else>stdio {{ s.command }} {{ s.args.join(' ') }}</template>
@@ -380,6 +384,7 @@ const openAiModels = [
       <LoginMethodSettings v-else-if="tab === 'sso'" />
       <EmbedSettings v-else-if="tab === 'embed'" />
       <DatabaseSettings v-else-if="tab === 'database'" />
+      <BrandingPanel v-else-if="tab === 'branding'" />
 
       <section v-else-if="tab === 'general'" class="narrow">
         <h2>一般</h2>

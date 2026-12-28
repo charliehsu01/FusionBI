@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { brand } from '@/utils/brand'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
@@ -21,6 +22,8 @@ onMounted(() => { if (!auth.user?.mustChangePassword) { void app.loadReports(); 
 const samples = computed(() => app.samples.filter(s => s.exists || auth.isAdmin))
 /** 「報表」清單不重複列出示範報表 */
 const myReports = computed(() => app.reports.filter(r => !app.isSample(r.id)))
+/** 自己建立的（清單 API 只回傳擁有者資訊給能管理的人） */
+const isMine = (r: { access?: { ownerId?: string | null } | null; ownerName?: string }) => !!auth.user && r.access?.ownerId === auth.user.id
 const restoring = ref<string>()
 const COLLAPSE_KEY = 'fusionbi.home.samples.collapsed'
 const samplesCollapsed = ref(readCollapsed())
@@ -82,7 +85,7 @@ async function remove(id: string, title: string) {
   <div class="home">
     <div class="hero">
       <div>
-        <h1>歡迎使用 FusionBI</h1>
+        <h1>歡迎使用 {{ brand.name }}</h1>
         <p>連接 Google MCP Toolbox、Tableau 等 MCP 資料來源，跨來源融合成報表；用自然語言提問或讓 AI 組合報表，存檔後每次固定產生。</p>
       </div>
     </div>
@@ -141,17 +144,21 @@ async function remove(id: string, title: string) {
       <section class="panel">
         <h2>報表</h2>
         <table v-if="myReports.length" class="list">
-          <thead><tr><th>名稱</th><th>頁面</th><th>視覺效果</th><th>更新</th><th /></tr></thead>
+          <thead><tr><th>名稱</th><th>擁有者</th><th>頁面</th><th>視覺效果</th><th>更新</th><th /></tr></thead>
           <tbody>
             <tr v-for="r in myReports" :key="r.id" @click="router.push({ name: 'report', params: { id: r.id } })">
-              <td><div class="name"><Icon name="report" class="ic" /><div><b>{{ r.title }}</b><div class="muted small">{{ r.description }}</div></div></div></td>
+              <td><div class="name"><Icon name="report" class="ic" /><div><b>{{ r.title }}</b>
+                <span v-if="r.myAccess === 'view'" class="perm view" title="分享給你的權限：只能看（可以另存副本來改）">只能看</span>
+                <span v-else-if="r.myAccess === 'edit'" class="perm edit" title="分享給你的權限：可以編輯（不能刪除、不能改分享）">可以編輯</span>
+                <span v-if="r.shared && r.myAccess === 'manage'" class="perm shared" title="已分享給其他人"><Icon name="share" :size="10" /> 已分享</span>
+                <div class="muted small">{{ r.description }}</div></div></div></td>
+              <td class="muted small">{{ isMine(r) ? '我' : r.ownerName }}</td>
               <td>{{ r.pageCount }}</td>
               <td>{{ r.visualCount }}</td>
               <td class="muted">{{ timeAgo(r.updatedAt) }}</td>
               <td class="acts">
-                <button class="btn-icon sm" title="常駐顯示（即時）" @click.stop="router.push({ name: 'view', params: { id: r.id } })"><Icon name="focus" :size="14" /></button>
                 <button class="btn-icon sm" title="複製報表" @click.stop="openCopy(r.id, r.title)"><Icon name="copy" :size="14" /></button>
-                <button class="btn-icon sm" title="刪除" @click.stop="remove(r.id, r.title)"><Icon name="trash" :size="14" /></button>
+                <button v-if="r.myAccess === 'manage'" class="btn-icon sm" title="刪除" @click.stop="remove(r.id, r.title)"><Icon name="trash" :size="14" /></button>
               </td>
             </tr>
           </tbody>
@@ -193,6 +200,10 @@ async function remove(id: string, title: string) {
 </template>
 
 <style scoped>
+.perm { font-size: 10.5px; font-weight: 600; border-radius: 8px; padding: 0 6px; margin-left: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; vertical-align: 1px; }
+.perm.view { background: #F2F4F7; color: #475467; }
+.perm.edit { background: #EFF8FF; color: #175CD3; }
+.perm.shared { background: #ECFDF3; color: #027A48; }
 .home { flex: 1; overflow: auto; padding: 28px 36px; background: #FAF9F8; }
 .hero h1 { margin: 0; font-size: 26px; font-weight: 600; }
 .hero p { margin: 8px 0 0; color: var(--fg-2); max-width: 760px; line-height: 1.6; }

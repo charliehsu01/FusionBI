@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { setPageTitle } from '@/utils/brand'
 import { BASE } from '@/utils/base'
 import HomeView from '@/views/HomeView.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -40,5 +41,5 @@ router.beforeEach(async to => {
 })
 
 router.afterEach(to => {
-  document.title = `${(to.meta.title as string) ?? ''} · FusionBI`
+  setPageTitle((to.meta.title as string) ?? '')
 })

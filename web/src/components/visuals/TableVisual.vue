@@ -7,7 +7,7 @@ import { buildTableModel, cellClass, cellInnerHtml, TABLE_CSS } from '@/visuals/
 const props = defineProps<{ widget: WidgetSpec; result: VisualResult; highlight?: { value: Scalar } }>()
 const emit = defineEmits<{ pick: [value: Scalar]; point: [p: PointEvent] }>()
 
-// 表格樣式只需要載入一次（和匯出的獨立 HTML 共用同一份）
+// 表格樣式只需要載入一次
 if (typeof document !== 'undefined' && !document.getElementById('fbt-css')) {
   const el = document.createElement('style')
   el.id = 'fbt-css'

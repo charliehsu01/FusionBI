@@ -8,7 +8,7 @@ import type {
   VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
   AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, LoginMethod, LoginSettings, SampleReportInfo, CompanySsoSettings, CompanySsoProbe, CompanySsoProbeResult, CompanySsoCookieCheck, EmbedApp, EmbedSettings, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
-  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme } from './types'
+  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme, BrandingSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing } from './types'
 
 /** 後端回傳的 RFC 7807 ProblemDetails。 */
 export class ApiError extends Error {
@@ -114,7 +114,7 @@ export interface RunPayload {
 }
 
 export const api = {
-  me: () => get<{ needsSetup: boolean; openLogin?: boolean; demoMode?: boolean; demoAccount?: { username: string; password: string } | null; entra?: { enabled: boolean; buttonText: string; mode?: EntraLoginMode }; companySso?: { enabled: boolean; buttonText: string }; login?: { method: LoginMethod; allowMemberPassword: boolean; autoRedirect: boolean }; user?: UserInfo | null }>('/api/auth/me'),
+  me: () => get<{ branding?: import('@/utils/brand').Branding; needsSetup: boolean; openLogin?: boolean; demoMode?: boolean; demoAccount?: { username: string; password: string } | null; entra?: { enabled: boolean; buttonText: string; mode?: EntraLoginMode }; companySso?: { enabled: boolean; buttonText: string }; login?: { method: LoginMethod; allowMemberPassword: boolean; autoRedirect: boolean }; user?: UserInfo | null }>('/api/auth/me'),
   login: (username: string, password: string) => post<UserInfo>('/api/auth/login', { username, password }),
   setup: (username: string, displayName: string, password: string) => post<UserInfo>('/api/auth/setup', { username, displayName, password }),
   /** redirect：用公司帳號登入時，要再轉到公司登出頁 */
@@ -159,6 +159,9 @@ export const api = {
   /** 資料庫直接連線：預覽資料表或還沒存檔的查詢（前 50 列） */
   dbPreview: (source: DataSourceConnection, target: { table?: string; query?: DatabaseQuery }, args?: Record<string, string>) =>
     post<DatabasePreview>('/api/sources/db-preview', { source, ...target, args }),
+  openApiInspect: (c: DataSourceConnection) => post<OpenApiSpecInfo>('/api/sources/openapi-inspect', c),
+  openApiPreview: (source: DataSourceConnection, operation: OpenApiOperation, args?: Record<string, string>) =>
+    post<DatabasePreview>('/api/sources/openapi-preview', { source, operation, args }),
   sourceTools: (id: string) => get<McpToolInfo[]>(`/api/sources/${enc(id)}/tools`),
   preview: (source: string, tool: string, args: Record<string, Json>, sql?: string, dataPath?: string | null) =>
     post<QueryResponse>('/api/sources/preview', { source, tool, args, sql, dataPath: dataPath || null }),
@@ -194,12 +197,17 @@ export const api = {
   report: (id: string) => get<ReportSpec>(`/api/reports/${enc(id)}`),
   saveReport: (spec: ReportSpec, force = false) => put<ReportSpec>(`/api/reports/${enc(spec.id)}${force ? '?force=true' : ''}`, spec),
   deleteReport: (id: string) => del(`/api/reports/${enc(id)}`),
+  /** 分享：只有擁有者與系統管理員可以修改 */
+  saveReportSharing: (id: string, b: { everyone: ReportPermission; users: ReportShare[] }) =>
+    put<{ access: ReportSharing; owner: string }>(`/api/reports/${enc(id)}/sharing`, b),
   /** 複製報表：伺服器挑不重複的識別碼；spec 選填（複製畫面上含未儲存修改的內容） */
   sampleReports: () => get<SampleReportInfo[]>('/api/samples/reports'),
   restoreSample: (id: string) => post<void>(`/api/samples/reports/${enc(id)}/restore`),
   duplicateReport: (id: string, body: { title?: string; spec?: ReportSpec }) => post<ReportSpec>(`/api/reports/${enc(id)}/duplicate`, body),
   // ── 嵌入：其他系統用 iframe 嵌入報表 ──
   saveEmbed: (s: Omit<EmbedSettings, 'apps'>) => put<EmbedSettings>('/api/settings/embed', s),
+  saveBranding: (b: BrandingSettings) => put<BrandingSettings>('/api/settings/branding', b),
+  removeBrandingLogo: () => request<BrandingSettings>('DELETE', '/api/settings/branding/logo'),
   createEmbedApp: (a: Partial<EmbedApp>) => post<{ app: EmbedApp; key: string }>('/api/settings/embed/apps', a),
   updateEmbedApp: (a: EmbedApp) => put<EmbedApp>(`/api/settings/embed/apps/${enc(a.id)}`, a),
   regenerateEmbedKey: (id: string) => post<{ app: EmbedApp; key: string }>(`/api/settings/embed/apps/${enc(id)}/key`),
@@ -211,6 +219,10 @@ export const api = {
   embedReport: (reportId: string) => get<ReportSpec>(`/api/embed/${enc(reportId)}/report`),
   embedSnapshot: (reportId: string) => get<ReportSnapshot>(`/api/embed/${enc(reportId)}/snapshot`),
   embedRun: (reportId: string, p: RunPayload, signal?: AbortSignal) => post<RunResult>(`/api/embed/${enc(reportId)}/run`, p, signal),
+  /** 嵌入 / 常駐畫面的唯讀 Copilot：只能問這份報表的資料；snapshot = 根據快照回答 */
+  embedCopilot: (reportId: string) => get<{ available: boolean; perHour: number }>(`/api/embed/${enc(reportId)}/copilot`),
+  embedAsk: (reportId: string, b: { question: string; history: ChatTurn[]; focus?: AskFocus; parameters?: Record<string, Scalar>; snapshot?: boolean }, signal?: AbortSignal) =>
+    post<AskResponse>(`/api/embed/${enc(reportId)}/ask`, b, signal),
   runSaved: (id: string, p: RunPayload, signal?: AbortSignal) => post<RunResult>(`/api/reports/${enc(id)}/run`, p, signal),
   runDraft: (spec: ReportSpec, p: RunPayload, signal?: AbortSignal) => post<RunResult>('/api/reports/run-draft', { spec, ...p }, signal),
   query: (datasets: DatasetSpec[], sql: string, parameters?: Record<string, Scalar>, views?: DerivedTable[]) =>
@@ -219,7 +231,6 @@ export const api = {
   // 發佈 / 常駐顯示
   publish: (id: string) => post<{ id: string; publishedAt: string; pages: number }>(`/api/reports/${enc(id)}/publish`),
   snapshot: (id: string) => get<ReportSnapshot>(`/api/reports/${enc(id)}/snapshot`),
-  exportHtmlUrl: (id: string, refresh = false) => withBase(`/api/reports/${enc(id)}/export.html${refresh ? '?refresh=true' : ''}`),
 
   renderHtml: (html: string, rows: unknown[], theme?: ReportTheme | null) =>
     post<{ html: string; warnings: string[] }>('/api/reports/render-html', { html, rows, theme }),

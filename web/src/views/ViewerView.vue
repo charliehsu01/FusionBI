@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import BrandLogo from '@/components/common/BrandLogo.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import ReportCanvas from '@/components/report/ReportCanvas.vue'
+import FilterBar from '@/components/report/FilterBar.vue'
+import PublishedCopilot from '@/components/copilot/PublishedCopilot.vue'
 import { useReportStore } from '@/stores/report'
 import { api, ApiError, errorMessage } from '@/api/client'
 
@@ -96,7 +99,7 @@ const updated = computed(() => {
 <template>
   <div class="viewer">
     <header v-if="report.spec">
-      <svg width="18" height="18" viewBox="0 0 16 16"><rect x="1" y="8" width="3.5" height="7" rx=".6" fill="#F2C811" /><rect x="6.2" y="4" width="3.5" height="11" rx=".6" fill="#F2C811" opacity=".85" /><rect x="11.4" y="1" width="3.5" height="14" rx=".6" fill="#F2C811" opacity=".7" /></svg>
+      <BrandLogo :size="18" />
       <h1>{{ report.spec?.title }}</h1>
       <nav v-if="(report.spec?.pages.length ?? 0) > 1">
         <button v-for="p in report.spec!.pages" :key="p.id" :class="{ on: report.page?.id === p.id }" @click="report.pageId = p.id">{{ p.name }}</button>
@@ -111,8 +114,10 @@ const updated = computed(() => {
       <button class="hb" title="立即更新" :disabled="snapshotMode" @click="report.run(true)"><Icon name="refresh" /></button>
       <button class="hb" title="全螢幕" @click="fullscreen"><Icon name="focus" /></button>
           </header>
+    <FilterBar v-if="!error && report.spec && !snapshotMode" viewer />
     <div v-if="error" class="error"><Icon name="warning" /> {{ error }}</div>
     <ReportCanvas v-else-if="report.spec" />
+    <PublishedCopilot v-if="!error && report.spec" />
   </div>
 </template>
 

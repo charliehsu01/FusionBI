@@ -43,6 +43,9 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, AllowAutoRedirect = true, MaxAutomaticRedirections = 3 });
         services.AddSingleton<McpResultReader>();
         services.AddHttpClient("llm", c => c.Timeout = TimeSpan.FromMinutes(5));
+        // REST API（OpenAPI）：逾時由每個連線自己控制；不跟著轉址（避免被導到別的主機）
+        services.AddHttpClient(Connectors.OpenApiConnector.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddHttpClient("entra", c => c.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<Auth.EntraIdClient>();
         services.AddHttpClient(Auth.CompanySsoClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(130));
@@ -69,6 +72,9 @@ public static class DependencyInjection
         services.AddSingleton<DatabaseConnector>();
         services.AddSingleton<IDataSourceConnector>(sp => sp.GetRequiredService<DatabaseConnector>());
         services.AddSingleton<IDatabaseBrowser>(sp => sp.GetRequiredService<DatabaseConnector>());
+        services.AddSingleton<OpenApiConnector>();
+        services.AddSingleton<IDataSourceConnector>(sp => sp.GetRequiredService<OpenApiConnector>());
+        services.AddSingleton<IOpenApiBrowser>(sp => sp.GetRequiredService<OpenApiConnector>());
         services.AddSingleton<IConnectorRegistry, ConnectorRegistry>();
 
         // 融合引擎與 LLM

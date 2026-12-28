@@ -80,7 +80,7 @@ flowchart LR
 
 - **編輯**：每個視覺效果都是一段 DuckDB SQL（手寫或由 Copilot 產生），再對應 X / Y / 圖例或組件的欄位角色。
 - **閱讀**：篩選列、報表參數、點選圖表交叉篩選、匯出 CSV。
-- **發佈**：常駐儀表板（定時重新取資料）、快照（固定結果）、獨立 HTML（離線可開）。
+- **發佈**：常駐儀表板（定時重新取資料）、快照（固定結果），都用 token 開啟，也可以用 iframe 嵌入其他系統。
 - 報表就是一份 JSON 規格，每次開啟都依規格重新取資料、重新計算，**不經過 AI，結果可重現**。
 - **內建組件**（熱力圖、甘特圖）：有自己專屬欄位角色與設定的視覺效果，規格用 `roles`（角色 → SQL 輸出欄位）和 `options` 描述：
 
@@ -93,7 +93,7 @@ flowchart LR
   | 放在哪裡 | 做什麼 |
   |---|---|
   | `FusionBI.Domain/Reports/VisualComponents.cs` | 組件登錄表：角色、設定、預設值、範圍。驗證規格、給 AI 的說明、`GET /api/visuals` 都由它產生 |
-  | `web/src/visuals/*.ts` | 繪圖（規格 + 查詢結果 → ECharts 設定），不依賴 Vue；建置時另外打包成 `vendor/fusion-visuals.js` 給匯出的 HTML 用 |
+  | `web/src/visuals/*.ts` | 繪圖（規格 + 查詢結果 → ECharts 設定），不依賴 Vue |
   | `ComponentRoles` / `ComponentOptions` | 查詢結果欄位對應到組件角色、格式設定：都依登錄表自動產生 |
 
   新增一種組件：在登錄表加一筆定義、在 `web/src/visuals` 寫一個繪圖函式並登記，屬性面板、驗證、AI 與匯出就都有了。

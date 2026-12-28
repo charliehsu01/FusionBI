@@ -50,6 +50,7 @@ export const kindLabel: Record<string, string> = {
   mock: '本機檔案',
   upload: '自訂資料集',
   database: '資料庫直接連線',
+  openApi: 'REST API（OpenAPI）',
 }
 
 export const kindIcon: Record<string, string> = {
@@ -59,4 +60,5 @@ export const kindIcon: Record<string, string> = {
   mock: 'database',
   upload: 'upload',
   database: 'database',
+  openApi: 'braces',
 }

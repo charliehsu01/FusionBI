@@ -1,5 +1,5 @@
 // 內建組件的共用工具。這個資料夾的程式不依賴 Vue，也不 import echarts：
-// 報表畫面直接使用，匯出「獨立 HTML」時也會打包成 vendor/fusion-visuals.js 內嵌使用，兩邊畫出來一模一樣。
+// 報表畫面、常駐畫面與嵌入畫面都用這一份，畫出來一模一樣。
 
 export type Cell = string | number | boolean | null
 export type DataRow = Record<string, Cell>

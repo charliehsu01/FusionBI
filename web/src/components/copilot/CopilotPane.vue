@@ -38,8 +38,11 @@ const auth = useAuthStore()
  */
 type Mode = 'agent' | 'ask'
 const readMode = (): Mode => { try { return localStorage.getItem('fb.copilotMode') === 'ask' ? 'ask' : 'agent' } catch { return 'agent' } }
-const mode = ref<Mode>(readMode())
-watch(mode, m => { try { localStorage.setItem('fb.copilotMode', m) } catch { /* 無痕模式等：不記住 */ } })
+const userMode = ref<Mode>(readMode())
+watch(userMode, m => { try { localStorage.setItem('fb.copilotMode', m) } catch { /* 無痕模式等：不記住 */ } })
+/** 閱讀模式、快照、用 token 開的常駐 / 嵌入畫面：只能問資料，不能修改報表 */
+const askOnly = computed(() => report.mode === 'read' || report.embed || !!report.snapshot)
+const mode = computed<Mode>({ get: () => (askOnly.value ? 'ask' : userMode.value), set: v => { userMode.value = v } })
 const input = ref('')
 const busy = ref(false)
 const copilot = useCopilotStore()
@@ -55,7 +58,13 @@ function push(m: Message): Message {
 const list = ref<HTMLDivElement>()
 let abort: AbortController | undefined
 
-const configured = computed(() => app.status?.llm.configured)
+/** 嵌入 / 常駐畫面：沒有登入，改問這個畫面能不能用 Copilot */
+const embedAvailable = ref<boolean>()
+watch(() => (report.embed ? report.spec?.id : undefined), async id => {
+  if (!id) return
+  try { embedAvailable.value = (await api.embedCopilot(id)).available } catch { embedAvailable.value = false }
+}, { immediate: true })
+const configured = computed(() => (report.embed ? embedAvailable.value : app.status?.llm.configured))
 
 // ── 附加圖片（參考的報表樣式、想對照的圖表）：貼上、拖曳或選擇檔案 ──
 const images = ref<string[]>([])
@@ -76,6 +85,7 @@ async function addImages(files: File[]) {
   inputEl.value?.focus()
 }
 function onPaste(e: ClipboardEvent) {
+  if (askOnly.value) return
   const files = imagesFrom(e.clipboardData)
   if (!files.length) return
   e.preventDefault()
@@ -83,6 +93,7 @@ function onPaste(e: ClipboardEvent) {
 }
 function onDrop(e: DragEvent) {
   dragging.value = false
+  if (askOnly.value) return
   const files = imagesFrom(e.dataTransfer)
   if (files.length) void addImages(files)
 }
@@ -296,7 +307,9 @@ async function send(text = input.value) {
 
   try {
     abort = new AbortController()
-    const r = await api.ask(q, history, report.spec, abort.signal, report.buildFocus(), report.params, attached.length ? attached : undefined, mode.value === 'agent')
+    const r = report.embed && report.spec
+      ? await api.embedAsk(report.spec.id, { question: q, history, focus: report.buildFocus(), parameters: report.params, snapshot: !!report.snapshot }, abort.signal)
+      : await api.ask(q, history, report.spec, abort.signal, report.buildFocus(), report.params, attached.length ? attached : undefined, mode.value === 'agent')
     abort = undefined
     if (r.answer.trim() || r.visual || !r.editInstruction) {
       push({
@@ -405,7 +418,8 @@ function pin(m: Message) {
     </div>
 
     <div ref="list" class="messages">
-      <div v-if="!configured" class="notice">
+      <div v-if="report.embed && embedAvailable === false" class="notice"><Icon name="info" /> 這個畫面目前沒有開放 Copilot（系統還沒有設定 AI 模型）。</div>
+      <div v-else-if="!configured && !report.embed" class="notice">
         <Icon name="key" /> 尚未設定 AI 模型。
         <template v-if="auth.isAdmin">
           <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'ai' } })">前往設定</a>
@@ -417,11 +431,12 @@ function pin(m: Message) {
       <div v-if="!messages.length" class="welcome">
         <div class="logo"><Icon name="sparkle" :size="28" /></div>
         <p>
-          用自然語言詢問資料，我會附上可以釘選到報表的圖表。
+          用自然語言詢問資料，我會附上{{ askOnly ? '圖表說明' : '可以釘選到報表的圖表' }}。
           <template v-if="reportSourceNames.length">主要使用<span :title="reportSourceNames.join('\n')">這份報表的資料</span>，需要時也會查詢其他已開放的資料來源並跨來源融合。</template>
           <template v-else>資料來自系統管理員開放的 <b :title="enabledSources.map(s => s.name).join('\n')">{{ enabledSources.length }} 個資料來源</b>，需要時跨來源融合後回答。</template>
         </p>
-        <p v-if="mode === 'agent'" class="mode-note">
+        <p v-if="askOnly" class="mode-note"><b>Ask 模式</b>：{{ report.snapshot ? `根據 ${new Date(report.snapshot.publishedAt).toLocaleString('zh-TW')} 發佈的快照回答，` : '只查詢這份報表的資料，' }}不會修改報表。</p>
+        <p v-else-if="mode === 'agent'" class="mode-note">
           <b>Agent 模式</b>：也可以直接說「加一張…的圖」「把這張改成…」，我會修改報表並先試跑驗證{{ hasData ? `（只使用這份報表的 ${report.spec?.datasets.length} 個資料集）` : '；還沒選資料集時會先請你選擇' }}。
         </p>
         <p v-else class="mode-note"><b>Ask 模式</b>：只回答問題，不會修改報表。</p>
@@ -447,7 +462,7 @@ function pin(m: Message) {
           </details>
           <div v-if="m.visual" class="visual-card">
             <VisualHost :widget="m.visual.widget" :result="m.visual.result" class="mini" />
-            <button class="btn sm" :disabled="m.pinned || !report.spec" @click="pin(m)">
+            <button v-if="!askOnly" class="btn sm" :disabled="m.pinned || !report.spec" @click="pin(m)">
               <Icon :name="m.pinned ? 'check' : 'pin'" :size="12" /> {{ m.pinned ? '已釘選' : '釘選到目前頁面' }}
             </button>
           </div>
@@ -516,8 +531,9 @@ function pin(m: Message) {
       />
       <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onPick" />
       <div class="toolbar">
-        <button class="attach" :disabled="!configured || busy || images.length >= MAX_IMAGES" title="附加圖片（也可以直接貼上或拖曳）" @click="fileInput?.click()"><Icon name="image" /></button>
-        <select v-model="mode" class="mode-select" :disabled="busy" :title="mode === 'agent' ? 'Agent：可以問資料，也可以直接建立 / 修改報表' : 'Ask：只回答問題，不會修改報表'">
+        <button v-if="!askOnly" class="attach" :disabled="!configured || busy || images.length >= MAX_IMAGES" title="附加圖片（也可以直接貼上或拖曳）" @click="fileInput?.click()"><Icon name="image" /></button>
+        <span v-if="askOnly" class="ask-only"><Icon name="eye" :size="12" /> Ask 模式</span>
+        <select v-else v-model="mode" class="mode-select" :disabled="busy" :title="mode === 'agent' ? 'Agent：可以問資料，也可以直接建立 / 修改報表' : 'Ask：只回答問題，不會修改報表'">
           <option value="agent">Agent</option>
           <option value="ask">Ask</option>
         </select>
@@ -525,7 +541,7 @@ function pin(m: Message) {
         <button class="send" :disabled="!configured || busy || (!input.trim() && !(images.length && mode === 'agent'))" title="送出（Enter）" @click="send()"><Icon name="send" /></button>
       </div>
     </div>
-    <div class="disclaimer">AI 產生的內容可能有誤，數字皆來自實際查詢結果。Shift+Enter 換行，可直接貼上截圖當作樣式參考。</div>
+    <div class="disclaimer">AI 產生的內容可能有誤，數字皆來自{{ report.snapshot ? '快照的結果' : '實際查詢結果' }}。Shift+Enter 換行{{ askOnly ? '。' : '，可直接貼上截圖當作樣式參考。' }}</div>
   </div>
 </template>
 
@@ -576,6 +592,7 @@ function pin(m: Message) {
 .mode-select { font: inherit; font-size: 12px; border: 1px solid transparent; background: #F3F2F1; border-radius: 10px; padding: 2px 6px; cursor: pointer; color: var(--fg-1); }
 .mode-select:hover:not(:disabled) { border-color: #C8C6C4; }
 .mode-note { font-size: 12px; color: var(--fg-2); }
+.ask-only { font-size: 12px; color: var(--fg-2); background: #F3F2F1; border-radius: 10px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 4px; }
 .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .composer textarea { flex: 1; border: none; outline: none; resize: none; font: inherit; font-size: 13px; padding: 8px 10px; background: transparent; }
 .attach { border: none; background: none; color: var(--fg-2); padding: 6px; cursor: pointer; display: flex; }

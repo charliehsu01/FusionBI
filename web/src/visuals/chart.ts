@@ -1,6 +1,5 @@
 // 一般圖表（長條、橫條、堆疊、折線、面積、圓餅、甜甜圈、散佈）的 ECharts 設定。
-// 報表畫面（ChartVisual）與匯出的獨立 HTML（FusionVisuals.chart）共用這一份，
-// 「樣式」窗格的設定（配色、圖例、座標軸標題、資料標籤、格線、平滑）在兩邊的效果一樣。
+// 由 ChartVisual 使用；「樣式」窗格的設定（配色、圖例、座標軸標題、資料標籤、格線、平滑）都在這裡轉成 ECharts 設定。
 import type { EChartsOption } from 'echarts'
 import type { Scalar, VisualResult, VisualStyle, WidgetSpec } from '@/api/types'
 

@@ -23,6 +23,7 @@ builder.Services.ConfigureHttpJsonOptions(o => FusionJson.Configure(o.Serializer
 builder.Services.AddProblemDetails();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<FusionBI.Application.Uploads.IUserContext, FusionBI.Api.Infrastructure.HttpUserContext>();
+builder.Services.AddSingleton<FusionBI.Api.Endpoints.ReportGuard>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddHealthChecks().AddCheck<StorageHealthCheck>("storage");
 

@@ -17,6 +17,9 @@ public sealed class AppSettings
 
     /// <summary>讓其他系統用 iframe 嵌入報表（API 金鑰換短效 token）。</summary>
     public EmbedSettings Embed { get; set; } = new();
+
+    /// <summary>網站名稱與圖示（舊版設定沒有這一段時用預設的 FusionBI）。</summary>
+    public BrandingSettings Branding { get; set; } = new();
 }
 
 /// <summary>

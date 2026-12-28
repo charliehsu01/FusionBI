@@ -6,7 +6,7 @@ import { formatValue } from '@/utils/format'
 import { chartColors, THEME_KEY } from '@/utils/theme'
 import { buildComponent } from '@/visuals'
 
-/** 內建組件（熱力圖、甘特圖…）：繪圖邏輯在 src/visuals，匯出的獨立 HTML 也用同一份。 */
+/** 內建組件（熱力圖、甘特圖…）：繪圖邏輯在 src/visuals。 */
 const props = defineProps<{ widget: WidgetSpec; result: VisualResult; highlight?: { value: Scalar } }>()
 const emit = defineEmits<{ pick: [value: Scalar]; point: [p: PointEvent] }>()
 const theme = inject(THEME_KEY, undefined)

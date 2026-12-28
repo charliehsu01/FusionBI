@@ -103,6 +103,9 @@ public sealed class SettingsStore : ISettingsStore
         // 資料庫直接連線的密碼（${ENV} 佔位符不是機密，但加密也沒關係，讀回來一樣）
         foreach (var db in s.Sources.Select(src => src.Database).OfType<DatabaseSourceSettings>())
             db.Password = f(db.Password);
+        // REST API（OpenAPI）的金鑰 / token / 密碼
+        foreach (var auth in s.Sources.Select(src => src.OpenApi?.Auth).OfType<OpenApiAuth>())
+            auth.Secret = f(auth.Secret);
         return s;
     }
 
@@ -253,7 +256,7 @@ public sealed class ReportRepository(IDocumentStorage docs, ILogger<ReportReposi
                 var spec = JsonSerializer.Deserialize<ReportSpec>(doc.Content, FusionJson.Options);
                 if (spec is not null)
                     list.Add(new ReportSummary(spec.Id, spec.Title, spec.Description,
-                        spec.Pages.Count, spec.AllWidgets.Count(), doc.UpdatedAt));
+                        spec.Pages.Count, spec.AllWidgets.Count(), doc.UpdatedAt, spec.Access));
             }
             catch (JsonException ex)
             {
@@ -266,8 +269,12 @@ public sealed class ReportRepository(IDocumentStorage docs, ILogger<ReportReposi
     public async Task<ReportSpec?> GetAsync(string id, CancellationToken ct) =>
         Valid(id) ? await docs.ReadAsync<ReportSpec>(DocKinds.Report, id, ct) : null;
 
-    public Task SaveAsync(ReportSpec spec, CancellationToken ct) =>
-        Valid(spec.Id) ? docs.WriteAsync(DocKinds.Report, spec.Id, spec, ct) : throw new ArgumentException("報表 id 不合法");
+    public Task SaveAsync(ReportSpec spec, CancellationToken ct)
+    {
+        if (!Valid(spec.Id)) throw new ArgumentException("報表 id 不合法");
+        spec.MyAccess = null; // 只在回應裡出現，不存檔
+        return docs.WriteAsync(DocKinds.Report, spec.Id, spec, ct);
+    }
 
     public Task<bool> DeleteAsync(string id, CancellationToken ct) =>
         Valid(id) ? docs.DeleteAsync(DocKinds.Report, id, ct) : Task.FromResult(false);

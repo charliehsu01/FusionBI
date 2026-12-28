@@ -313,8 +313,15 @@ export const useReportStore = defineStore('report', () => {
 
   // ---------------- 篩選 ----------------
 
+  /** 快照是發佈當時的固定結果：沒有資料可以重新查詢，篩選不會有作用 */
+  function snapshotBlocks() {
+    if (!snapshot.value || snapshot.value.spec.id !== spec.value?.id) return false
+    app.notify('info', '快照是發佈當時的固定結果，不能篩選；要篩選請改用「即時常駐」網址', 5000)
+    return true
+  }
+
   function toggleCrossFilter(widget: WidgetSpec, value: Scalar) {
-    if (!widget.field) return
+    if (!widget.field || snapshotBlocks()) return
     const same = crossFilter.value?.widgetId === widget.id && crossFilter.value.value === value
     crossFilter.value = same ? undefined : { widgetId: widget.id, field: widget.field, value }
     // 來源視覺效果保持原樣並反白選取值（Power BI 的行為）
@@ -322,6 +329,7 @@ export const useReportStore = defineStore('report', () => {
   }
 
   function setSlicer(field: string, values: Scalar[]) {
+    if (snapshotBlocks()) return
     slicers.value = { ...slicers.value, [field]: values }
     void run()
   }

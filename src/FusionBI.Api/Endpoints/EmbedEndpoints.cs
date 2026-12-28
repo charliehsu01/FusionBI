@@ -14,6 +14,14 @@ public sealed record EmbedTokenRequest(string? ReportId, string? User);
 
 public sealed record EmbedSessionRequest(string Token);
 
+public sealed record EmbedAskRequest(
+    string? Question,
+    IReadOnlyList<FusionBI.Application.Ai.ChatTurn>? History,
+    FusionBI.Application.Ai.AskFocus? Focus,
+    IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonNode?>? Parameters,
+    /// <summary>快照畫面：根據發佈當時的結果回答</summary>
+    bool? Snapshot);
+
 /// <summary>
 /// 讓其他系統用 iframe 嵌入報表：
 /// 1. 其他系統的後端：POST /api/embed/token（X-Api-Key，不用帶內容）→ 短效、只能用一次的 token。
@@ -220,6 +228,70 @@ public static class EmbedEndpoints
             // 一律執行已儲存的報表規格（不接受前端送來的規格或 SQL），篩選條件是結構化的欄位 / 值
             return Results.Ok(await exec.RunAsync(spec, new RunOptions(body?.Parameters, body?.Filters, body?.PageId, body?.Refresh ?? false), ct));
         });
+
+        // 這個畫面能不能用 Copilot（系統有沒有設定 AI）
+        g.MapGet("/{reportId}/copilot", async (string reportId, HttpContext http, ISettingsStore settings, IDataProtectionProvider dp,
+            ILlmClientFactory llm, CancellationToken ct) =>
+        {
+            var (s, _, error) = await ReadSessionAsync(http, reportId, settings, dp, ct);
+            if (s is null) return Denied(error!);
+            return Results.Ok(new { available = await llm.CreateAsync(ct) is not null, perHour = AskQuota.PerHour });
+        });
+
+        // 唯讀 Copilot：只能問這份報表的資料（不能修改）；快照畫面只根據發佈當時的結果回答
+        g.MapPost("/{reportId}/ask", async (string reportId, EmbedAskRequest body, HttpContext http, ISettingsStore settings, IDataProtectionProvider dp,
+            IReportRepository reports, ISnapshotStore snapshots, FusionBI.Application.Ai.AskService ask, CancellationToken ct) =>
+        {
+            var (s, _, error) = await ReadSessionAsync(http, reportId, settings, dp, ct);
+            if (s is null) return Denied(error!);
+            var question = body.Question?.Trim() ?? "";
+            if (question.Length == 0) return FusionBI.Api.Infrastructure.Validation.Problem(["請輸入問題。"]);
+            if (question.Length > MaxQuestionLength) return FusionBI.Api.Infrastructure.Validation.Problem([$"問題太長了（最多 {MaxQuestionLength} 字）。"]);
+            if (!AskQuota.TryTake($"{s.AppId}|{http.Connection.RemoteIpAddress}", out var retry))
+                return Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "提問次數太多",
+                    detail: $"這個畫面每小時最多問 {AskQuota.PerHour} 次，請 {Math.Max(1, (int)Math.Ceiling(retry.TotalMinutes))} 分鐘後再試。");
+
+            var spec = await reports.GetAsync(reportId, ct);
+            if (spec is null) return Results.NotFound();
+            spec.Brief = null;
+            spec.Access = null;
+            ReportSnapshot? snap = null;
+            if (body.Snapshot == true && (snap = await snapshots.GetAsync(reportId, ct)) is null)
+                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "找不到快照", detail: "這份報表還沒有發佈快照。");
+
+            var history = (body.History ?? []).TakeLast(12)
+                .Select(t => t with { Content = t.Content.Length > 4000 ? t.Content[..4000] : t.Content })
+                .ToList();
+            var request = new FusionBI.Application.Ai.AskRequest(question, history, spec, body.Focus, body.Parameters);
+            return Results.Ok(await ask.AskAsync(request, ct, new FusionBI.Application.Ai.AskLock(snap?.Spec ?? spec, snap)));
+        });
+    }
+
+    private const int MaxQuestionLength = 1000;
+
+    /// <summary>沒有登入的畫面也能用 Copilot：每個系統 + 來源位址每小時最多問 30 次（AI 用量算在系統上）。</summary>
+    private static class AskQuota
+    {
+        public const int PerHour = 30;
+        private static readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> Calls = new();
+
+        public static bool TryTake(string key, out TimeSpan retryAfter)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var q = Calls.GetOrAdd(key, _ => new Queue<DateTimeOffset>());
+            lock (q)
+            {
+                while (q.Count > 0 && now - q.Peek() > TimeSpan.FromHours(1)) q.Dequeue();
+                if (q.Count >= PerHour)
+                {
+                    retryAfter = q.Peek().AddHours(1) - now;
+                    return false;
+                }
+                q.Enqueue(now);
+                retryAfter = TimeSpan.Zero;
+                return true;
+            }
+        }
     }
 
     /// <summary>呼叫端是否在允許的位址：IP、IP 範圍，或主機名稱（解析成 IP 比對，結果快取 5 分鐘）。</summary>

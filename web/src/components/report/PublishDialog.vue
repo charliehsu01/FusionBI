@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { brand } from '@/utils/brand'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -131,7 +132,7 @@ async function copy(text: string) {
   <Modal title="發佈與常駐顯示" width="680px" @close="emit('close')">
     <div v-if="!canPublish" class="warn"><Icon name="warning" /> 請先儲存報表，再進行發佈。</div>
     <template v-else>
-      <p class="muted">以下的常駐畫面和嵌入網址<b>都要帶 token 才看得到，不用登入 FusionBI</b>；沒有 token 的人（包括已登入 FusionBI 的人）直接打開網址都看不到報表。</p>
+      <p class="muted">以下的常駐畫面和嵌入網址<b>都要帶 token 才看得到，不用登入 {{ brand.name }}</b>；沒有 token 的人（包括已登入的人）直接打開網址都看不到報表。</p>
 
       <section class="opt token">
         <h3><Icon name="key" /> token</h3>
@@ -193,15 +194,6 @@ async function copy(text: string) {
           </template>
           <button v-else class="btn sm" @click="copy(snapUrl + '&token=')"><Icon name="copy" :size="12" /> 複製</button>
           <a class="btn sm" :href="withBase(`api/reports/${id}/snapshot`)" target="_blank">JSON</a>
-        </div>
-      </section>
-
-      <section class="opt">
-        <h3><Icon name="download" /> 獨立 HTML 檔</h3>
-        <p class="muted small">單一 HTML 檔，資料以 JSON 內嵌，不需要後端即可開啟（圖表需能連到 CDN）。可放到內部網站或寄給同事。</p>
-        <div class="row">
-          <a class="btn sm" :href="api.exportHtmlUrl(id)" download><Icon name="download" :size="12" /> 下載（使用最新快照）</a>
-          <a class="btn sm" :href="api.exportHtmlUrl(id, true)" download><Icon name="refresh" :size="12" /> 重新查詢後下載</a>
         </div>
       </section>
 

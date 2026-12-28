@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using FusionBI.Api.Export;
 using FusionBI.Api.Infrastructure;
 using FusionBI.Application.Abstractions;
 using FusionBI.Application.Ai;
@@ -184,6 +183,10 @@ public static class SettingsEndpoints
             }
         });
 
+        // 品牌：網站名稱與圖示
+        g.MapPut("/branding", (BrandingSettings body, SettingsService s, CancellationToken ct) => s.UpdateBrandingAsync(body, ct));
+        g.MapDelete("/branding/logo", (SettingsService s, CancellationToken ct) => s.RemoveBrandingLogoAsync(ct));
+
         // 嵌入：其他系統用 iframe 嵌入報表（API 金鑰只在新增 / 重新產生時回傳一次）
         g.MapPut("/embed", (EmbedSettings body, SettingsService s, CancellationToken ct) => s.UpdateEmbedAsync(body, ct));
         g.MapPost("/embed/apps", async (EmbedApp body, SettingsService s, CancellationToken ct) =>
@@ -308,6 +311,36 @@ public static class SourceEndpoints
             }
         }).RequireAuthorization(Policies.Admin);
 
+        // REST API（OpenAPI，管理員）：讀規格，列出可以開放的 GET 端點（用畫面上還沒存檔的設定，金鑰沿用已存的）
+        g.MapPost("/openapi-inspect", async (DataSourceConnection body, SettingsService s, IOpenApiBrowser openApi, CancellationToken ct) =>
+        {
+            if (body.Kind != DataSourceKind.OpenApi || body.OpenApi is null) return Validation.Problem(["請先填寫 REST API 的設定。"]);
+            if (string.IsNullOrWhiteSpace(body.OpenApi.SpecText) && string.IsNullOrWhiteSpace(body.OpenApi.SpecUrl))
+                return Validation.Problem(["請填寫規格檔網址，或上傳規格檔。"]);
+            try
+            {
+                return Results.Ok(await openApi.InspectAsync(await s.MergeSourceAsync(body, ct), ct));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or ArgumentException or InvalidOperationException or FormatException)
+            {
+                return Validation.Problem([$"讀取規格失敗：{ex.Message}"]);
+            }
+        }).RequireAuthorization(Policies.Admin);
+
+        // REST API（OpenAPI，管理員）：預覽一個端點（前 50 列）
+        g.MapPost("/openapi-preview", async (OpenApiPreviewRequest body, SettingsService s, IOpenApiBrowser openApi, CancellationToken ct) =>
+        {
+            if (body.Source.Kind != DataSourceKind.OpenApi || body.Source.OpenApi is null) return Validation.Problem(["請先填寫 REST API 的設定。"]);
+            try
+            {
+                return Results.Ok(await openApi.PreviewAsync(await s.MergeSourceAsync(body.Source, ct), body.Operation, body.Args ?? new JsonObject(), 50, ct));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or ArgumentException or InvalidOperationException or FormatException or KeyNotFoundException)
+            {
+                return Validation.Problem([ex.Message]);
+            }
+        }).RequireAuthorization(Policies.Admin);
+
         // 一般員工也可以：用管理員定義好的連線預覽資料
 
         // 資料位置：回傳內容的結構，讓使用者像選資料夾一樣挑要用哪一層
@@ -351,6 +384,10 @@ public static class CatalogEndpoints
 /// <summary>預覽資料庫的資料表（Table）或自訂查詢（Query，二選一）；Args 是查詢參數。</summary>
 public sealed record DatabasePreviewRequest(DataSourceConnection Source, string? Table, DatabaseQuery? Query, JsonObject? Args);
 
+public sealed record ReportSharingRequest(ReportPermission Everyone, List<ReportShare>? Users);
+
+public sealed record OpenApiPreviewRequest(DataSourceConnection Source, OpenApiOperation Operation, JsonObject? Args);
+
 /// <summary>複製報表：title 留空 =「原名（副本）」；spec 選填（複製畫面上含未儲存修改的內容）。</summary>
 public sealed record DuplicateReportRequest(string? Title, ReportSpec? Spec);
 
@@ -363,21 +400,47 @@ public static class ReportEndpoints
         // 內建組件（熱力圖、甘特圖…）的欄位角色與設定：前端依此自動產生屬性面板
         api.MapGet("/visuals", () => VisualComponents.All).WithTags("Reports");
 
-        g.MapGet("/", (IReportRepository repo, CancellationToken ct) => repo.ListAsync(ct));
+        // 每個人只看得到自己能存取的報表（管理員看得到全部）
+        g.MapGet("/", async (IReportRepository repo, ReportGuard guard, CancellationToken ct) => guard.Filter(await repo.ListAsync(ct)));
 
         // 首頁「示範報表」：內建範例，標出被刪掉或改過的，並可以還原成內建版本
         api.MapGet("/samples/reports", (FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) => samples.ListAsync(ct)).WithTags("Reports");
         api.MapPost("/samples/reports/{id}/restore", async (string id, FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) =>
             await samples.RestoreAsync(id, ct) ? Results.NoContent() : Results.NotFound()).WithTags("Reports").RequireAuthorization(Policies.Admin);
 
-        g.MapGet("/{id}", async (string id, IReportRepository repo, CancellationToken ct) =>
-            await repo.GetAsync(id, ct) is { } spec ? Results.Ok(spec) : Results.NotFound());
+        g.MapGet("/{id}", async (string id, ReportGuard guard, CancellationToken ct) =>
+        {
+            var (spec, _, error) = await guard.LoadAsync(id, ReportAccessLevel.View, ct);
+            return error ?? Results.Ok(spec);
+        });
+
+        // 分享：只有擁有者與系統管理員可以修改（可以分享給多個人，各自選「只能看」或「可以編輯」，也可以分享給所有人）
+        g.MapPut("/{id}/sharing", async (string id, ReportSharingRequest body, ReportGuard guard, IReportRepository repo,
+            FusionBI.Application.Users.IUserStore users, CancellationToken ct) =>
+        {
+            var (spec, _, error) = await guard.LoadAsync(id, ReportAccessLevel.Manage, ct);
+            if (error is not null) return error;
+            var access = spec!.Access ?? new ReportSharing();
+            var known = (await users.ListAsync(ct)).Where(u => !u.Disabled).Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
+            var shares = ReportAccessRules.Normalize(body.Users, access.OwnerId);
+            var unknown = shares.Where(s => !known.Contains(s.UserId)).ToList();
+            if (unknown.Count > 0) return Validation.Problem([$"找不到 {unknown.Count} 位要分享的使用者（可能已停用或刪除），請重新選擇。"]);
+            if (shares.Count > ReportAccessRules.MaxShares) return Validation.Problem([$"最多分享給 {ReportAccessRules.MaxShares} 人；要給更多人請用「所有人」。"]);
+            access.Users = shares;
+            access.Everyone = body.Everyone;
+            spec.Access = access;
+            await repo.SaveAsync(spec, ct);
+            return Results.Ok(new { access, owner = ReportGuard.Owner(access) });
+        });
 
         // 複製報表：伺服器挑一個不重複的識別碼（不會覆蓋現有報表）。
         // 有傳 spec（例如報表畫面上含未儲存的修改）就複製它，否則複製已儲存的版本。
-        g.MapPost("/{id}/duplicate", async (string id, DuplicateReportRequest? body, IReportRepository repo, ISettingsStore settings, CancellationToken ct) =>
+        g.MapPost("/{id}/duplicate", async (string id, DuplicateReportRequest? body, IReportRepository repo, ISettingsStore settings, ReportGuard guard, CancellationToken ct) =>
         {
-            var source = body?.Spec ?? await repo.GetAsync(id, ct);
+            // 看得到就能另存副本；副本是自己的（不帶原本的分享）
+            var (saved, _, error) = await guard.LoadAsync(id, ReportAccessLevel.View, ct);
+            if (error is not null) return error;
+            var source = body?.Spec ?? saved;
             if (source is null) return Results.NotFound();
             var copy = FusionJson.Clone(source)!;
             copy.Id = await ReportCopies.NewIdAsync(id, async x => await repo.GetAsync(x, ct) is not null);
@@ -385,17 +448,19 @@ public static class ReportEndpoints
             copy.Title = string.IsNullOrEmpty(title) ? ReportCopies.DefaultTitle(source.Title) : title;
             if (copy.Title.Length > ReportCopies.MaxTitleLength) return Validation.Problem([$"報表名稱最多 {ReportCopies.MaxTitleLength} 字。"]);
             copy.Version = ReportSpec.CurrentVersion;
+            copy.Access = guard.NewOwner();
             copy.Brief?.ClipPrompt();
             var sources = (await settings.GetAsync(ct)).Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
             var errors = SpecValidator.Validate(copy, sources);
             if (errors.Count > 0) return Validation.Problem(errors);
             copy.SavedAt = DateTimeOffset.UtcNow;
             await repo.SaveAsync(copy, ct);
+            copy.MyAccess = ReportAccessLevel.Manage;
             return Results.Ok(copy);
         });
 
         g.MapPut("/{id}", async (string id, ReportSpec spec, bool? force, IReportRepository repo, ISettingsStore settings,
-            FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) =>
+            FusionBI.Infrastructure.Persistence.SampleReports samples, ReportGuard guard, CancellationToken ct) =>
         {
             // 示範報表是大家共用的範例：不能修改，只能「另存副本」複製一份再改
             if (samples.IsSample(id))
@@ -408,56 +473,70 @@ public static class ReportEndpoints
             var errors = SpecValidator.Validate(spec, sources);
             if (errors.Count > 0) return Validation.Problem(errors);
 
+            // 已存在：要有編輯權限；擁有者與分享沿用已存的（不採用前端送來的）。新報表：擁有者是自己
+            var existing = await repo.GetAsync(id, ct);
+            ReportAccessLevel level;
+            if (existing is not null)
+            {
+                level = guard.LevelOf(id, existing.Access);
+                if (level < ReportAccessLevel.Edit)
+                    return level == ReportAccessLevel.None
+                        ? Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "報表識別碼已被使用", detail: $"識別碼「{id}」已經被別人的報表使用，請換一個名稱或識別碼。")
+                        : (await guard.LoadAsync(id, ReportAccessLevel.Edit, ct)).Error!;
+                spec.Access = existing.Access;
+            }
+            else
+            {
+                level = ReportAccessLevel.Manage;
+                spec.Access = guard.NewOwner();
+            }
+
             // 開啟之後別人已經存過：不要默默覆蓋，讓使用者決定
-            if (force != true && spec.SavedAt is { } mine && await repo.GetAsync(id, ct) is { SavedAt: { } theirs } && theirs != mine)
+            if (force != true && spec.SavedAt is { } mine && existing is { SavedAt: { } theirs } && theirs != mine)
                 return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "報表已被修改",
                     detail: $"這份報表在你開啟之後，已經在 {theirs.ToLocalTime():yyyy-MM-dd HH:mm} 被修改過。");
 
             spec.SavedAt = DateTimeOffset.UtcNow;
             await repo.SaveAsync(spec, ct);
+            spec.MyAccess = level;
             return Results.Ok(spec);
         });
 
-        g.MapDelete("/{id}", async (string id, HttpContext http, IReportRepository repo, FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) =>
+        g.MapDelete("/{id}", async (string id, HttpContext http, IReportRepository repo, FusionBI.Infrastructure.Persistence.SampleReports samples, ReportGuard guard, CancellationToken ct) =>
         {
+            // 只有擁有者與系統管理員可以刪除（被分享「可以編輯」的人也不行）
+            if (!samples.IsSample(id) && (await guard.LoadAsync(id, ReportAccessLevel.Manage, ct)).Error is { } denied) return denied;
             // 示範報表只有系統管理員能移除（之後也能在首頁還原）
             if (samples.IsSample(id) && !http.User.IsInRole(nameof(FusionBI.Domain.Users.UserRole.Admin)))
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "示範報表不能刪除", detail: "示範報表只有系統管理員能移除。");
             return await repo.DeleteAsync(id, ct) ? Results.NoContent() : Results.NotFound();
         });
 
-        g.MapPost("/{id}/run", async (string id, RunReportRequest? body, IReportRepository repo, ReportExecutionService exec, CancellationToken ct) =>
+        g.MapPost("/{id}/run", async (string id, RunReportRequest? body, ReportGuard guard, ReportExecutionService exec, CancellationToken ct) =>
         {
-            var spec = await repo.GetAsync(id, ct);
-            if (spec is null) return Results.NotFound();
+            var (spec, _, error) = await guard.LoadAsync(id, ReportAccessLevel.View, ct);
+            if (error is not null) return error;
             return Results.Ok(await exec.RunAsync(spec, new RunOptions(body?.Parameters, body?.Filters, body?.PageId, body?.Refresh ?? false), ct));
         });
 
-        // ---------- 發佈：快照 JSON、常駐顯示、獨立 HTML ----------
-        g.MapPost("/{id}/publish", async (string id, PublishService publish, CancellationToken ct) =>
+        // ---------- 發佈：快照 JSON、常駐顯示 ----------
+        g.MapPost("/{id}/publish", async (string id, PublishService publish, ReportGuard guard, CancellationToken ct) =>
         {
+            if ((await guard.LoadAsync(id, ReportAccessLevel.Edit, ct)).Error is { } denied) return denied;
             var snap = await publish.PublishAsync(id, ct);
             return Results.Ok(new { id, snap.PublishedAt, pages = snap.Pages.Count });
         });
 
-        g.MapGet("/{id}/snapshot", async (string id, ISnapshotStore store, CancellationToken ct) =>
-            await store.GetAsync(id, ct) is { } snap ? Results.Ok(snap) : Results.NotFound());
-
-        g.MapGet("/snapshots", (ISnapshotStore store, CancellationToken ct) => store.ListAsync(ct));
-
-        g.MapGet("/{id}/export.html", async (string id, bool? refresh, ISnapshotStore store, PublishService publish, IWebHostEnvironment env, CancellationToken ct) =>
+        g.MapGet("/{id}/snapshot", async (string id, ISnapshotStore store, ReportGuard guard, CancellationToken ct) =>
         {
-            var snap = refresh == true ? await publish.PublishAsync(id, ct) : await store.GetAsync(id, ct) ?? await publish.PublishAsync(id, ct);
-            async Task<string?> Vendor(string name)
-            {
-                var file = env.WebRootFileProvider.GetFileInfo("vendor/" + name);
-                if (!file.Exists) return null;
-                await using var stream = file.CreateReadStream();
-                using var reader = new StreamReader(stream);
-                return await reader.ReadToEndAsync(ct);
-            }
-            var html = StandaloneHtml.Render(snap, await Vendor("echarts.min.js"), await Vendor("fusion-visuals.js"));
-            return Results.File(System.Text.Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8", $"{id}.html");
+            if ((await guard.LoadAsync(id, ReportAccessLevel.View, ct)).Error is { } denied) return denied;
+            return await store.GetAsync(id, ct) is { } snap ? Results.Ok(snap) : Results.NotFound();
+        });
+
+        g.MapGet("/snapshots", async (ISnapshotStore store, IReportRepository repo, ReportGuard guard, CancellationToken ct) =>
+        {
+            var visible = guard.Filter(await repo.ListAsync(ct)).Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+            return (await store.ListAsync(ct)).Where(s => visible.Contains(s.Id)).ToList();
         });
 
         // 執行尚未存檔的規格（編輯中 / AI 草稿預覽）

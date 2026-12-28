@@ -52,6 +52,12 @@ public sealed record AgentStep(string Tool, string Summary, bool IsError, long E
 /// <summary>AI 回答附帶的視覺效果：可直接「釘選到報表」。</summary>
 public sealed record AskVisual(WidgetSpec Widget, IReadOnlyList<DatasetSpec> Datasets, VisualResult Result);
 
+/// <summary>
+/// 鎖定在一份報表上的問答（用 token 開的常駐 / 嵌入畫面）：只能查這份報表已有的資料集、不能修改報表；
+/// 有 Snapshot 時只根據發佈當時的固定結果回答，不再查詢。
+/// </summary>
+public sealed record AskLock(ReportSpec Report, Reports.ReportSnapshot? Snapshot = null);
+
 /// <param name="EditInstruction">Agent 模式下 AI 決定要修改報表時的完整需求；前端接著呼叫報表設計（generate-report）。</param>
 public sealed record AskResponse(string Answer, AskVisual? Visual, IReadOnlyList<AgentStep> Steps, string Model, int InputTokens, int OutputTokens, string? EditInstruction = null);
 
@@ -69,14 +75,28 @@ public sealed class AskService(
 {
     private const int RowsToModel = 40;
 
-    public async Task<AskResponse> AskAsync(AskRequest request, CancellationToken ct)
+    public async Task<AskResponse> AskAsync(AskRequest request, CancellationToken ct, AskLock? locked = null)
     {
+        if (locked is not null)
+        {
+            // 鎖定：報表、參數一律以伺服器的為準；只能問，不能改，也不收圖片
+            var allowed = locked.Report.Parameters.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+            request = request with
+            {
+                Report = locked.Report,
+                AllowEdit = false,
+                Images = null,
+                Parameters = request.Parameters?.Where(kv => allowed.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value),
+            };
+        }
         var images = LlmImage.Parse(request.Images);
         var llm = await llmFactory.CreateAsync(ct) ?? throw new LlmNotConfiguredException();
         var settings = await settingsStore.GetAsync(ct);
         var catalog = await catalogService.GetAsync(false, ct);
+        if (locked is not null) catalog = OnlyReportDatasets(catalog, locked.Report);
 
-        var system = BuildSystemPrompt(catalog, request.Report, request.Focus, request.Parameters) + (request.AllowEdit ? EditRules : "");
+        var system = BuildSystemPrompt(catalog, request.Report, request.Focus, request.Parameters) + (request.AllowEdit ? EditRules : "")
+                     + (locked is null ? "" : LockedRules(locked));
         var messages = new List<LlmMessage>();
         foreach (var turn in (request.History ?? []).TakeLast(12))
             messages.Add(turn.Role == "assistant" ? LlmMessage.Assistant(turn.Content) : LlmMessage.User(turn.Content));
@@ -84,7 +104,7 @@ public sealed class AskService(
             ? request.Question + $"\n\n（附上 {images.Count} 張圖片供參考。圖片中的數字只是參考，回答的數字一律以查詢結果為準。）"
             : request.Question, images));
 
-        var tools = Tools(request.AllowEdit);
+        IReadOnlyList<LlmToolDefinition> tools = locked?.Snapshot is not null ? [] : Tools(request.AllowEdit);
         var steps = new List<AgentStep>();
         AskVisual? visual = null;
         int inTokens = 0, outTokens = 0;
@@ -123,15 +143,15 @@ public sealed class AskService(
                 var isError = false;
                 try
                 {
-                    (result, var shown) = await ExecuteToolAsync(call, catalog, request, settings.General.MaxRowsPerVisual, ct);
+                    (result, var shown) = await ExecuteToolAsync(call, catalog, request, settings.General.MaxRowsPerVisual, ct, locked);
                     if (shown is not null) visual = shown;
-                    steps.Add(new AgentStep(call.Name, Summarize(call), false, sw.ElapsedMilliseconds));
+                    steps.Add(new AgentStep(call.Name, StepSummary(call, locked), false, sw.ElapsedMilliseconds));
                 }
                 catch (Exception ex) when (ex is ToolInputException or JsonException or KeyNotFoundException)
                 {
                     isError = true;
                     result = "錯誤：" + ex.Message;
-                    steps.Add(new AgentStep(call.Name, Summarize(call) + " → " + ex.Message, true, sw.ElapsedMilliseconds));
+                    steps.Add(new AgentStep(call.Name, StepSummary(call, locked) + " → " + ex.Message, true, sw.ElapsedMilliseconds));
                 }
                 messages.Add(LlmMessage.ToolResult(call.Id, FusionJson.Truncate(result, 12_000), isError));
             }
@@ -144,8 +164,10 @@ public sealed class AskService(
             inTokens + (final.Usage?.InputTokens ?? 0), outTokens + (final.Usage?.OutputTokens ?? 0));
     }
 
-    private async Task<(string Result, AskVisual? Visual)> ExecuteToolAsync(LlmToolCall call, Abstractions.Catalog catalog, AskRequest request, int maxRows, CancellationToken ct)
+    private async Task<(string Result, AskVisual? Visual)> ExecuteToolAsync(LlmToolCall call, Abstractions.Catalog catalog, AskRequest request, int maxRows, CancellationToken ct, AskLock? locked = null)
     {
+        // 鎖定時一律用報表自己的資料集（模型給的 datasets 不採用），不能查報表以外的資料
+        List<DatasetSpec> Datasets(JsonObject a) => locked is null ? ParseDatasets(a) : [.. locked.Report.Datasets];
         var args = call.Arguments;
         // 沿用報表目前的參數值與衍生表，讓追問的查詢和畫面上看到的是同一份資料
         var views = request.Report?.Views ?? [];
@@ -167,7 +189,7 @@ public sealed class AskService(
 
             case "run_query":
             {
-                var datasets = ParseDatasets(args);
+                var datasets = Datasets(args);
                 var sql = Required(args, "sql");
                 if (!SqlGuard.IsSingleSelect(sql)) throw new ToolInputException("sql 只能是單一 SELECT / WITH。");
                 var (result, infos) = await executor.QueryAsync(new AdHocQuery(datasets, sql, request.Parameters, views), maxRows, ct);
@@ -185,7 +207,7 @@ public sealed class AskService(
 
             case "show_visual":
             {
-                var datasets = ParseDatasets(args);
+                var datasets = Datasets(args);
                 var widget = FusionJson.Deserialize<WidgetSpec>(args["visual"])
                              ?? throw new ToolInputException("缺少 visual。");
                 if (string.IsNullOrWhiteSpace(widget.Id)) widget.Id = "qa-" + Guid.NewGuid().ToString("N")[..6];
@@ -234,6 +256,10 @@ public sealed class AskService(
 
     private static string Required(JsonObject args, string name) =>
         args[name]?.GetValue<string>() is { Length: > 0 } v ? v : throw new ToolInputException($"缺少參數 {name}。");
+
+    /// <summary>鎖定時 datasets 一律是報表自己的：步驟不顯示模型要求的來源，以免誤會查了別的資料。</summary>
+    private static string StepSummary(LlmToolCall call, AskLock? locked) =>
+        locked is not null && call.Name is "run_query" or "show_visual" ? (call.Name == "run_query" ? "查詢這份報表的資料" : "製作圖表（這份報表的資料）") : Summarize(call);
 
     private static string Summarize(LlmToolCall call) => call.Name switch
     {
@@ -305,6 +331,52 @@ public sealed class AskService(
 {{{CatalogService.Describe(catalog, includeSamples: true)}}}
 {{{reportContext}}}
 """;
+    }
+
+    /// <summary>目錄只留這份報表用到的資料集（來源 + 工具相同）。</summary>
+    private static Abstractions.Catalog OnlyReportDatasets(Abstractions.Catalog catalog, ReportSpec report)
+    {
+        var used = report.Datasets.Select(d => (d.Source, d.Tool)).ToHashSet();
+        var sources = catalog.Sources
+            .Select(s => s with { Datasets = s.Datasets.Where(d => used.Contains((d.Source, d.FetchTool))).ToList() })
+            .Where(s => s.Datasets.Count > 0)
+            .ToList();
+        return catalog with { Sources = sources };
+    }
+
+    private const int SnapshotRowsPerVisual = 30;
+    private const int SnapshotContextChars = 40_000;
+
+    private static string LockedRules(AskLock locked)
+    {
+        var names = string.Join("、", locked.Report.Datasets.Select(d => d.Name));
+        var rules =
+            "\n\n# 唯讀問答（這次只能回答問題）\n" +
+            $"- 使用者正在看已發佈的報表「{locked.Report.Title}」，只能回答和這份報表資料有關的問題，不能修改報表。\n" +
+            $"- 只能使用這份報表的資料集：{names}。查詢時 datasets 一律照報表裡的設定（名稱、來源、工具、參數都不要改），SQL 只能查這些資料表與衍生表。\n" +
+            "- 和這份報表無關的問題（其他系統的資料、一般知識、程式碼…）請禮貌說明只能回答這份報表的資料。\n";
+        if (locked.Snapshot is not { } snap) return rules;
+
+        // 快照：給模型發佈當時的結果，不能再查詢
+        var widgets = locked.Report.AllWidgets.GroupBy(w => w.Id).ToDictionary(g => g.Key, g => g.First());
+        var sb = new System.Text.StringBuilder();
+        foreach (var (pageId, run) in snap.Pages)
+        {
+            var page = locked.Report.Pages.FirstOrDefault(p => p.Id == pageId);
+            foreach (var v in run.Visuals)
+            {
+                if (v.Error is not null || v.Rows.Count == 0) continue;
+                var title = widgets.TryGetValue(v.Id, out var w) ? w.Title ?? w.Id : v.Id;
+                sb.Append($"\n## {page?.Name ?? pageId} / {title}（{v.Rows.Count} 列{(v.Rows.Count > SnapshotRowsPerVisual ? $"，只列前 {SnapshotRowsPerVisual} 列" : "")}）\n");
+                sb.Append(string.Join(", ", v.Columns.Select(c => c.Name))).Append('\n');
+                foreach (var row in v.Rows.Take(SnapshotRowsPerVisual)) sb.Append(row.ToJsonString()).Append('\n');
+                if (sb.Length > SnapshotContextChars) break;
+            }
+            if (sb.Length > SnapshotContextChars) break;
+        }
+        return rules +
+            $"- 這是 {snap.PublishedAt.ToLocalTime():yyyy-MM-dd HH:mm} 發佈的快照（固定結果），沒有查詢工具：只能根據下面的資料回答，資料裡沒有的就說明快照裡沒有。\n\n# 快照資料\n" +
+            FusionJson.Truncate(sb.ToString(), SnapshotContextChars);
     }
 
     private const string EditTool = "edit_report";

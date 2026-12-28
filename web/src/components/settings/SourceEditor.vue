@@ -3,8 +3,9 @@ import { computed, ref, watch } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
 import DatabaseSourceForm from './DatabaseSourceForm.vue'
+import OpenApiSourceForm from './OpenApiSourceForm.vue'
 import { api, errorMessage } from '@/api/client'
-import type { ConnectionTestResult, DataSourceConnection, DataSourceKind, DatabaseSourceSettings, McpTransportKind, SecretPair } from '@/api/types'
+import type { ConnectionTestResult, DataSourceConnection, DataSourceKind, DatabaseSourceSettings, McpTransportKind, OpenApiSourceSettings, SecretPair } from '@/api/types'
 
 const props = defineProps<{ source?: DataSourceConnection }>()
 const emit = defineEmits<{ close: []; saved: [s: DataSourceConnection] }>()
@@ -23,11 +24,22 @@ const blankDatabase = (): DatabaseSourceSettings => ({
   maxRows: 100000, tables: [], queries: [],
 })
 
+/** REST API（OpenAPI）的預設值 */
+const blankOpenApi = (): OpenApiSourceSettings => ({
+  specUrl: '', specText: null, baseUrl: '', auth: { type: 'none', in: 'header', name: 'X-Api-Key', username: '', secret: '' },
+  maxRows: 100000, operations: [],
+})
+
 const presets: Preset[] = [
   {
     key: 'database', title: '資料庫直接連線（SQL Server / Oracle）', icon: 'database',
     desc: '直接連公司的 SQL Server 或 Oracle。由管理員勾選開放的資料表、或寫好查詢（只能 SELECT），員工只看得到開放的部分。',
     make: () => ({ name: '公司資料庫', kind: 'database', timeoutSeconds: 120, database: blankDatabase() }),
+  },
+  {
+    key: 'openApi', title: 'REST API（OpenAPI / Swagger）', icon: 'braces',
+    desc: '公司內部系統有 Swagger 文件（例如 /swagger/v1/swagger.json）就能直接接。由管理員勾選要開放的 GET 端點，每個端點就是一個資料集；金鑰加密存放。',
+    make: () => ({ name: 'REST API', kind: 'openApi', timeoutSeconds: 60, openApi: blankOpenApi() }),
   },
   {
     key: 'toolbox', title: 'Google MCP Toolbox', icon: 'google',
@@ -98,12 +110,17 @@ const kinds: { value: DataSourceKind; label: string }[] = [
   { value: 'genericMcp', label: '其他 MCP Server' },
   { value: 'mock', label: '本機檔案（CSV / JSON）' },
   { value: 'database', label: '資料庫直接連線（SQL Server / Oracle）' },
+  { value: 'openApi', label: 'REST API（OpenAPI / Swagger）' },
 ]
 
 const isMock = computed(() => form.value.kind === 'mock')
 const isDb = computed(() => form.value.kind === 'database')
+const isOpenApi = computed(() => form.value.kind === 'openApi')
 // 改成資料庫類型時補上預設的連線設定
-watch(() => form.value.kind, k => { if (k === 'database' && !form.value.database) form.value.database = blankDatabase() }, { immediate: true })
+watch(() => form.value.kind, k => {
+  if (k === 'database' && !form.value.database) form.value.database = blankDatabase()
+  if (k === 'openApi' && !form.value.openApi) form.value.openApi = blankOpenApi()
+}, { immediate: true })
 
 function usePreset(p: Preset) {
   form.value = { ...blank(), ...p.make() } as DataSourceConnection
@@ -151,7 +168,7 @@ function setTransport(t: McpTransportKind) {
 </script>
 
 <template>
-  <Modal :title="source ? '編輯資料來源' : '新增資料來源'" :width="isDb && step === 'form' ? '900px' : '720px'" @close="emit('close')">
+  <Modal :title="source ? '編輯資料來源' : '新增資料來源'" :width="(isDb || isOpenApi) && step === 'form' ? '900px' : '720px'" @close="emit('close')">
     <div v-if="step === 'preset'" class="presets">
       <button v-for="p in presets" :key="p.key" class="preset" @click="usePreset(p)">
         <Icon :name="p.icon" :size="26" />
@@ -173,6 +190,11 @@ function setTransport(t: McpTransportKind) {
 
       <template v-else-if="isDb && form.database">
         <DatabaseSourceForm :source="form" :current="current" />
+        <label class="field"><span>識別碼（報表引用，留空自動產生）</span><input v-model="form.id" :disabled="!!source" placeholder="自動" /></label>
+      </template>
+
+      <template v-else-if="isOpenApi && form.openApi">
+        <OpenApiSourceForm :source="form" :current="current" />
         <label class="field"><span>識別碼（報表引用，留空自動產生）</span><input v-model="form.id" :disabled="!!source" placeholder="自動" /></label>
       </template>
 
@@ -230,7 +252,7 @@ function setTransport(t: McpTransportKind) {
 
       <div v-if="test" class="test" :class="test.ok ? 'ok' : 'bad'">
         <template v-if="test.ok">
-          <Icon name="check" /> 連線成功（{{ test.elapsedMs }} ms），{{ isDb ? `目前開放 ${test.toolCount} 個資料表 / 查詢` : `共 ${test.toolCount} 個 tools` }}：
+          <Icon name="check" /> 連線成功（{{ test.elapsedMs }} ms），{{ isDb ? `目前開放 ${test.toolCount} 個資料表 / 查詢` : isOpenApi ? `規格讀取成功，目前開放 ${test.toolCount} 個端點` : `共 ${test.toolCount} 個 tools` }}：
           <div class="tools"><code v-for="t in test.tools.slice(0, 40)" :key="t">{{ t }}</code></div>
         </template>
         <template v-else><Icon name="warning" /> 連線失敗：{{ test.error }}</template>

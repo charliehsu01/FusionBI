@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import BrandLogo from '@/components/common/BrandLogo.vue'
+import { brand } from '@/utils/brand'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -92,12 +94,12 @@ async function submit() {
   <div class="login">
     <form class="card" @submit.prevent="submit">
       <div class="brand">
-        <svg width="26" height="26" viewBox="0 0 16 16"><rect x="1" y="8" width="3.5" height="7" rx=".6" fill="#F2C811" /><rect x="6.2" y="4" width="3.5" height="11" rx=".6" fill="#F2C811" opacity=".85" /><rect x="11.4" y="1" width="3.5" height="14" rx=".6" fill="#F2C811" opacity=".7" /></svg>
-        <b>FusionBI</b>
+        <BrandLogo :size="26" />
+        <b>{{ brand.name }}</b>
       </div>
 
       <div v-if="auth.backendIssue" class="issue">
-        <b>{{ auth.backendIssue === 'outdated' ? '後端還是舊版本（沒有登入功能）' : '連不上 FusionBI 後端' }}</b>
+        <b>{{ auth.backendIssue === 'outdated' ? '後端還是舊版本（沒有登入功能）' : '連不上後端服務' }}</b>
         <ol>
           <li>在專案資料夾執行 <code>bash restart.sh</code></li>
           <li>確認終端機沒有 <code>error CS…</code> 編譯錯誤，並出現 <code>Now listening on: http://localhost:5080</code></li>

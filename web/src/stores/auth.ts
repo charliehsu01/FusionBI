@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { applyBrand } from '@/utils/brand'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import type { LoginMethod, UserInfo } from '@/api/types'
@@ -59,6 +60,7 @@ export const useAuthStore = defineStore('auth', () => {
         entra.value = r.entra ?? { enabled: false, buttonText: '' }
         companySso.value = r.companySso ?? { enabled: false, buttonText: '' }
         login.value = r.login ?? { method: 'local', allowMemberPassword: true, autoRedirect: false }
+        applyBrand(r.branding)
       })
       .catch(() => {
         // 後端沒啟動：當作未登入，登入頁會顯示連線問題
