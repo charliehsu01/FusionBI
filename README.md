@@ -19,31 +19,19 @@ Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP 
 
 **分工**：MCP 負責取資料（每個資料集 = 一張資料表）→ DuckDB 在記憶體中負責跨來源融合與計算 → 報表負責呈現；LLM 只輔助寫 SQL 與選圖，不設定 AI 也能完整使用。完整說明見 **[docs/architecture.md](docs/architecture.md)**。
 
-## 功能
+## 重點功能
 
-| 區域 | 功能 |
-|---|---|
-| 報表畫布 | 多頁面、12 欄格線、15 種視覺效果（直條 / 堆疊 / 橫條 / 折線 / 區域 / 圓形 / 環圈 / 散佈 / 熱力圖 / 甘特圖 / 卡片 / 資料表 / 交叉分析篩選器 / **HTML 區塊**：用範本自由排版 KPI 卡片、排行榜、直條、進度條、熱度格子、時間軸等，在沙箱中顯示、不能執行 script / **文字方塊**：自訂文字的標題、標籤、註解，可調字級、粗體、對齊、顏色與背景，畫布上雙擊直接修改，可用 `{{start_date}}` 帶入參數）、焦點模式、匯出 CSV、閱讀 / 編輯模式 |
-| 自訂資料集 | 每個使用者都能上傳 **CSV / Excel（.xlsx）** 當資料集：自動判斷編碼（UTF-8 / Big5）、分隔符號、標題在哪一列；Excel 可選工作表，日期格式會正確轉換。匯入前先預覽，可改欄位名稱、型別（文字 / 數字 / 日期 / 是非）或不匯入；前導 0 的代碼（員編、郵遞區號）保持文字，民國日期、千分位、金額符號、百分比自動辨識。之後可以「取代」或「附加」新資料。權限：預設只有自己（和管理員）看得到，可以分享給指定的人；管理員可以設成全體共用。上傳的資料集和 MCP 來源一樣可以融合、做報表、給 Copilot 用；沒有權限的人執行報表時會看到清楚的提示。單檔上限與每人空間在「設定 → 一般」調整（預設 50 MB / 500 MB） |
-| REST API（OpenAPI） | 公司內部系統有 Swagger 文件就能直接當資料來源：**設定 → 資料來源 → REST API（OpenAPI / Swagger）**，填規格檔網址（例如 `/swagger/v1/swagger.json`，要回傳 JSON）或上傳 JSON / YAML 檔，按「讀取規格」後勾選要開放的 **GET** 端點，每個端點就是一個資料集；端點的路徑與查詢參數變成報表參數（型別、必填、預設值、選項都從規格帶入），回應欄位從規格先帶出來。驗證支援 API Key（標頭或網址參數）、Bearer token、Basic，金鑰加密存檔、畫面遮罩，也可以寫 `${環境變數}`。支援頁碼 / 位移 / 游標分頁（自動讀完所有頁，有列數與頁數上限）、資料位置（例如 `/data/items`）、單一端點預覽。安全：只呼叫 GET；網址一律是 API 伺服器 + 規格路徑，參數會編碼、只放規格宣告過的參數；不跟著轉址；回應上限 50 MB；金鑰不會送到瀏覽器、AI 或 log |
-| 資料位置 | MCP tool 回傳的 JSON 有好幾層（例如 `{"data":{"data":[...]}}`、`{"result":"<JSON 文字>"}`）時，系統會自動找出資料列；回傳裡有好幾組資料、自動拿錯時，可以在「工具」頁、加入資料集的預覽，或報表「資料」窗格按 **資料位置 → 變更**，像選資料夾一樣挑要用哪一層（物件是資料夾、清單是表格），右邊即時預覽。存成 dataset 的 `dataPath`（JSON Pointer，例如 `/data/data`）；包成 JSON 文字的層會自動解開 |
-| 內建組件 | **熱力圖**（列 × 欄 × 值，單色漸層或正負兩色、自訂顏色與範圍、依合計排序、點格子交叉篩選）與**甘特圖**（工作起訖、分組泳道、進度、狀態上色、里程碑、前置工作箭頭、今天線、日 / 週 / 月 / 季刻度、上下捲動與縮放）。每個組件有自己的欄位角色與專屬設定，屬性面板由後端的組件登錄表（`VisualComponents`）自動產生，AI 也依同一份定義產生；繪圖程式在 `web/src/visuals`。範例報表「組件示範：熱力圖與甘特圖」 |
-| 報表主題 | 「常用 → 主題」打開浮動面板（不佔右側窗格，改了立刻看到）：預設組合（深色、海洋、森林、暖陽、極簡）、頁面 / 卡片背景、文字、強調色、圖表配色、卡片圓角；即時套用，隨報表儲存，發佈的常駐畫面與嵌入畫面也會套用。HTML 區塊可用 `var(--fb-accent)` 等主題變數 |
-| 篩選 | 報表參數、報表層級篩選、交叉分析篩選器、**點選圖表交叉篩選**，篩選會沿模型關聯傳遞（一 → 多） |
-| 嵌入其他系統 | 讓 ERP、入口網站等系統用 iframe 嵌入報表：管理員在 **設定 → 嵌入** 新增系統、取得 API 金鑰（只顯示一次，只存雜湊），設定**可以來換 token 的位址**（對方後端的 IP、IP 範圍或主機名稱）和 **token 有效時間**。對方系統的後端只要帶金鑰呼叫 `POST /api/embed/token`（不用帶內容）就拿到一個只能用一次的 token，iframe 打開 `/embed/{報表}?token=…` 後換成只能看這份報表的唯讀連線，可以一直開著、持續更新（閒置太久或超過最長時間才失效）。可以嵌入全部報表；直接打開網址看不到報表。串接說明見 [docs/embed.md](docs/embed.md) |
-| 視覺效果窗格 | 上方切換類型；下面分兩頁：**資料欄位**（要顯示哪些資料：DuckDB SQL 查詢、X / Y / 圖例、組件的欄位角色、交叉篩選欄位）和 **樣式**（怎麼顯示：標題與副標題、隱藏標題列、卡片底色；圖表的每個系列顏色、圖例位置、資料標籤、X / Y 軸標題、格線、平滑或直線；卡片 / 表格 / 篩選器 / 組件的專屬樣式；數值格式；寬高與順序）。樣式只影響這張圖（存在 `style`），整份報表的風格請用「主題」。 |
-| 資料窗格 | 報表資料表與欄位、tool 參數、報表參數、從 MCP 目錄加入資料（同一個資料集可換參數加入多次） |
-| 引導建立報表 | 建立報表或新增頁面時，先填 **報告對象、報告目的、報告說明**，再挑 **版面風格**（選填）：經營總覽、趨勢追蹤、排行比較、交叉分析、專案進度、精簡摘要，右邊即時預覽版面縮圖；不選就由 AI 自動編排。選好資料後 AI 會先做 **提示詞優化**——對照實際欄位整理成「要回答的問題、關鍵指標、每張圖放什麼」的製作指示，你可以直接修改再產生。指定版面時視覺效果依位置排好寬高並套用建議配色；AI 自由編排時，伺服器會整理版面（每列排滿 12 欄、同列等高）。產生的視覺效果都可以再編輯；「常用 → 整理版面」可隨時重新對齊 |
-| 報表設計規範 | AI 產生報表時遵守的設計規範（版面、圖表選擇、標題寫法、數字格式），等同系統內建的「報表設計 skill」。管理員可在 **設定 → AI 模型 → 報表設計規範** 改成公司自己的規範（存在資料庫）；留空使用內建規範 |
-| 精緻風格 | 預設的報表樣式：淺色柔和背景、圓角卡片與柔和陰影、標題下的灰色副標題、平滑曲線與漸層面積、圓角漸層長條、甜甜圈中間顯示合計、柔和底色的標題列（textStyle.background = `soft`）。**KPI 卡片**可顯示圖示、漲跌幅與趨勢小圖：KPI 填 x（期間欄位）且 SQL 依期間回傳多列，最後一列是目前的值（設定在「樣式 → 卡片」）。新增 **儀表**（gauge：比率對目標）與 **排行條**（barlist：名稱 + 數值 + 細進度條）兩種組件。想要樸素的樣式可在「主題 → 整體風格」改成經典。內建範例報表「精緻風格範例：銷售營運總覽」示範所有元素 |
-| 美化檢查 | 從「建立報表 / 新增頁面」產生時，規格通過驗證後 AI 會再以設計師角度檢查一次（標題寫重點、每張圖有副標題、KPI 樣式、數字格式、圖表類型、配色），並參考實際試跑的資料調整；美化後的版本有問題時會自動改回通過驗證的版本。會多花一些時間，Copilot 會顯示目前進度，完成後視覺效果依序淡入 |
-| Copilot | **焦點詢問**：從圖表的 ✨、資料點右鍵或反白文字帶入聚焦內容再提問。**問資料**：AI 自行查目錄 → 向多個 MCP 來源取資料 → DuckDB 融合 → 回答並附圖表，可釘選到報表。**建立 / 修改報表**（Agent 模式）：產生規格並自動試跑、修正；新增的內容放在你目前所在的頁面，完成後停在有變動的那一頁。進入報表時預設打開 Copilot。**參考圖片**：貼上、拖曳或選擇截圖（最多 4 張），AI 會照圖片的版面、圖表類型與配色設計報表（需要能看圖的模型，例如 GPT-4o / GPT-4.1 / GPT-5 或 Claude；圖片只用於當次對話，不會存檔） |
-| 工具 | 瀏覽所有 MCP 資料集、依參數表單填寫 tool 參數、預覽資料、在結果上跑 SQL |
-| 治理 | 圖形化顯示資料集與跨來源關聯、設定欄位說明與指標定義（AI 會讀取）；**匯入定義**（Excel / CSV 資料字典、FusionBI YAML、dbt schema.yml、Toolbox tools.yaml，先預覽差異再合併或覆蓋）、匯出 Excel 範本 / YAML |
-| 設定 | 資料來源（Streamable HTTP / 舊版 SSE / stdio、測試連線）、AI 模型（OpenAI / Azure OpenAI / Azure AI Foundry / Claude，測試連線含工具呼叫檢查）、快取與上限 |
-| 品牌 | **設定 → 品牌**：換成公司自己的網站名稱與圖示（6 種內建圖示，或上傳 PNG / JPEG / WebP / SVG logo，200 KB 以下）。存檔後立即生效：登入頁、標題列、瀏覽器分頁與小圖示、常駐畫面。設定存在後台資料庫，同一份程式部署到不同地方可以各自設定 |
-| 報表權限與分享 | 每個人只看得到自己建立的報表、別人分享給自己的報表與內建示範報表；系統管理員看得到全部（這個功能上線前就存在的報表歸系統管理員）。報表的「常用 → 分享」可以分享給多個人，各自選「只能看」或「可以編輯」，也可以分享給「所有人」。「只能看」的人打開就是閱讀模式（可以問 Copilot、另存副本）；「可以編輯」的人能修改內容，但只有擁有者與管理員能刪除報表、修改分享對象。權限一律由後端檢查，存檔時不採用前端送來的擁有者 / 分享設定 |
-| 唯讀 Copilot | 閱讀模式、只能看的報表、常駐畫面、快照與 iframe 嵌入都可以問 Copilot，但只有 Ask 模式：回答問題、附上臨時圖表，不會修改報表。用 token 開的畫面只能查這份報表已有的資料集（不能查其他來源），快照畫面只根據發佈當時的結果回答；每個系統 + 來源位址每小時最多問 30 次。嵌入網址加 `&copilot=0` 可以不顯示 |
+- **多種資料來源，在 DuckDB 裡融合**：MCP server（Google MCP Toolbox、Tableau MCP 等）、REST API（OpenAPI / Swagger）、SQL Server / Oracle 直接連線、上傳 CSV / Excel；不同來源的資料可以 JOIN 在同一張圖裡。
+- **Power BI 風格的報表編輯器**：多頁面、15 種視覺效果（含熱力圖、甘特圖、HTML 區塊、KPI 卡片）、主題、交叉篩選、閱讀 / 編輯模式；視覺效果用 DuckDB SQL 設定。
+- **AI Copilot（選用）**：用自然語言問資料、產生或修改報表、參考截圖設計版面；產生後會自動試跑與美化檢查。存檔後的報表依規格固定產生，不再經過 AI，不設定 AI 也能完整使用。
+- **資料治理**：跨來源關聯、欄位說明與指標定義（AI 會讀取），可匯入 Excel 資料字典、dbt、Toolbox 的定義。
+- **權限與分享**：每份報表有擁有者，可分享給多人或所有人（只能看 / 可以編輯）；一般員工看不到連線設定與金鑰。
+- **發佈與嵌入**：即時常駐畫面、快照（可設保存期限）、iframe 嵌入其他系統，一律用一次性 token 開啟；畫面上的 Copilot 只有 Ask 模式，只能查那份報表的資料。
+- **登入**：本機帳號、Microsoft Entra ID、公司內部登入；系統管理員固定用帳號密碼，避免被鎖在外面。
+- **品牌**：網站名稱與圖示可以在後台換成自己的。
+- **部署**：同一個站台提供 API 與前端，支援 IIS（含虛擬目錄）與 Docker；後台資料存 SQLite 或 SQL Server，覆蓋更新不會動到資料。
+
+每個功能的完整說明見 **[docs/features.md](docs/features.md)**。
 
 ## 快速開始
 
@@ -74,19 +62,12 @@ Windows 可雙擊 `restart.bat`，停止本專案的舊程序並重新啟動前�
 | **一般員工** | 從管理員設定好的連線挑資料集、建立 / 編輯 / 發佈報表、使用 Copilot、編輯資料模型；看不到連線網址、參數與金鑰，也進不了設定頁 |
 
 - 管理員在「設定 → 使用者」新增員工帳號（可自動產生初始密碼），員工第一次登入時會被要求改成自己的密碼；之後也可以從右上角選單「修改密碼」。
-- 帳號存在 `data/users.json`（只存 PBKDF2 雜湊，已列入 .gitignore）。停用帳號、調整角色或重設密碼會立即讓對方的登入失效。
+- 帳號存在後台資料庫（只存 PBKDF2 雜湊，資料庫檔不進版控）。停用帳號、調整角色或重設密碼會立即讓對方的登入失效。
 - 連續登入失敗 5 次會鎖定 5 分鐘。系統至少會保留一位啟用中的管理員。
-- 忘記管理員密碼：停止服務後刪除 `data/users.json`，重新啟動會重新建立預設管理員 `admin` / `FusionBI@admin`（報表與設定不受影響）。
-- **登入方式**：管理員在「設定 → 登入方式」選擇一般員工用**本機帳號密碼**、**Microsoft Entra ID** 或**公司內部登入**，按「套用登入方式」立即生效。使用單一登入時可以選擇是否仍允許一般員工用帳號密碼、是否打開登入頁就直接轉過去。**系統管理員一律用帳號密碼登入**，入口固定是 **`/admin-login`**（「登入方式」頁最上方有完整網址可以複製，建議加入書籤），單一登入設定錯了也不會被鎖在外面。舊版有啟用 Entra ID 的設定會自動當作「Entra ID，並允許帳號密碼」。
-- **Microsoft Entra ID**：填入 Azure 應用程式註冊的租用戶 / 用戶端識別碼（預設 SPA 模式，不需要用戶端密碼；也可切換成需要密碼的 Web 模式）。可設定自動建立帳號、限制 email 網域。完整步驟見 [docs/entra-id.md](docs/entra-id.md)。
-- **公司內部登入**（自訂 token 驗證，給公司自己建置的登入中心）：
-  1. 員工按「使用公司帳號登入」→ 轉到公司登入頁，網址帶上 FusionBI 的回傳網址（參數名稱可設定，例如 `returnUrl`、`service`；也可以在網址裡寫 `{returnUrl}` 指定位置）。
-  2. 登入中心把 token 放在 **cookie**（名稱可設定，要和 FusionBI 在同一個上層網域，例如 `.company.com`；已經登入的人按登入會直接進來），或放在導回網址的**參數 / 表單欄位**。
-  3. FusionBI 後端用 token 呼叫公司的**驗證 API**：GET / POST、網址、標頭、內容都可以設定，寫 `{token}`、`{ip}`、`${環境變數}`（例如 `Authorization: Bearer {token}`、`X-Api-Key: ${SSO_API_KEY}`）。標記為機密的標頭加密儲存。
-  4. 從回傳的 JSON 取出帳號、姓名、email（欄位用 `data.user.empNo` 這種路徑指定），也可以設定「成功欄位 = 值」（例如 `code = 0`）與錯誤訊息欄位。
-  5. 第一次登入自動建立一般員工帳號（或只允許管理員事先建立、帳號名稱等於公司帳號的人）；可設定公司登出頁，員工登出時一併登出。
-  
-  設定頁有兩種測試：**貼一個 token 測試**（看驗證 API 實際回傳什麼、點一下就能把欄位設成帳號欄位），以及**實際登入測試**（真的走一次公司登入頁再導回設定頁，顯示收到的 token 與回應，不會用那個身分登入）。登入成功後 FusionBI 發自己的登入 cookie（7 天滑動到期），之後不再呼叫驗證 API。
+- 忘記管理員密碼：其他管理員可以在「設定 → 使用者」幫你重設。沒有其他管理員時，停止服務、**先備份資料庫**，再刪除帳號資料（SQLite：`sqlite3 data/fusionbi.db "DELETE FROM fb_documents WHERE kind='users';"`，正式環境的路徑是 `App_Data/fusionbi.db`；SQL Server 對自己 schema 的 `fb_documents` 執行同樣的語法），重新啟動會建立預設管理員 `admin` / `FusionBI@admin`。這會刪掉**所有帳號**（報表、設定與資料來源不受影響），員工帳號要重新建立。
+- **登入方式**：一般員工可以用本機帳號密碼、Microsoft Entra ID 或公司內部登入（自訂 token 驗證）；**系統管理員一律用帳號密碼登入**，入口固定是 `/admin-login`，單一登入設定錯了也不會被鎖在外面。設定步驟見 [docs/login.md](docs/login.md)。
+
+## 使用資料
 
 ### 內建的範例資料來源（demo 用）
 
@@ -131,16 +112,7 @@ AI 只是輔助，所有融合都能手動完成：
 - **Google MCP Toolbox**：用「Google MCP Toolbox（本機啟動）」範本指向你的 `tools.yaml`，或用 HTTP 範本連到 `http://127.0.0.1:5000/mcp`。
 - **資料模型**：在「治理」頁把不同來源的資料集用欄位連起來，並寫下指標定義（AI 會讀取）。
 
-## 敏感資料與環境變數
-
-- 設定頁中的金鑰、PAT 會加密後存到後台資料庫 `data/fusionbi.db`（**已列入 .gitignore**，金鑰環也在裡面）。
-- 更建議的做法：把密碼放在專案根目錄的 **`.env`**（已 ignore，範本見 `.env.example`），設定頁只填 **`${變數名稱}`**，例如 Tableau 的 `PAT_VALUE` 填 `${TABLEAU_PAT_VALUE}`。
-- AI 金鑰留空時會自動讀取 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` / `AZURE_OPENAI_DEPLOYMENT`。
-- **OpenAI**：填 platform.openai.com 的 API 金鑰與模型（預設 `gpt-6.2-sol`；也可以選 `gpt-6.3-astra`、`gpt-6.1-terra`、`gpt-6-luna` 或自行輸入）。API 位址可改成相容 OpenAI 的內部閘道；組織 / 專案識別碼選填。環境變數 `OPENAI_API_KEY` / `OPENAI_MODEL` / `OPENAI_BASE_URL`。
-- **Azure AI Foundry**：端點貼 Foundry 資源網址（`https://{資源}.services.ai.azure.com`），選模型類型（GPT / DeepSeek / Llama 等走 OpenAI 相容，Claude 走 Anthropic）與部署名稱。驗證可用 API 金鑰，或 Microsoft Entra ID（服務主體，或在 Azure 上執行時用受控識別），環境變數 `AZURE_FOUNDRY_ENDPOINT` / `AZURE_FOUNDRY_API_KEY` / `AZURE_FOUNDRY_MODEL`、`AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET`。
-- MCP 參數中的 `{dataDir}` 代表 data 資料夾的絕對路徑。
-
-## 發佈與常駐顯示
+## 發佈、快照與嵌入
 
 報表本身就是一份 JSON 規格（存在後台資料庫；`data/reports/` 裡的是範例），存檔後每次開啟都依規格固定產生。在報表功能區按「**發佈 / 常駐**」：
 
@@ -148,6 +120,8 @@ AI 只是輔助，所有融合都能手動完成：
 |---|---|---|
 | 即時常駐儀表板 | `/view/{id}?refresh=300&token=…` | 全螢幕唯讀，每 300 秒重新向 MCP 取資料，適合電視牆。一律要帶 token（token 的取得方式同嵌入），不看是否登入；管理員在「發佈」視窗選一個系統，按「開啟 / 複製」就會自動帶上 token |
 | 快照（固定結果） | `/view/{id}?mode=snapshot&token=…`、`/api/reports/{id}/snapshot` | 發佈時把所有頁面的結果存進後台資料庫，之後不再查詢。可選保存 1 / 7 / 30 / 90 天或不過期（預設 7 天）；過期後畫面顯示「快照已過期」，擁有者重新發佈即可（網址不變） |
+
+要讓其他系統（ERP、入口網站）用 iframe 嵌入報表，見 [docs/embed.md](docs/embed.md)：管理員在「設定 → 嵌入」新增系統、取得 API 金鑰，對方後端換 token 後打開嵌入網址。
 
 ## 運作方式
 
@@ -192,6 +166,27 @@ LLM（選用）：讀目錄與資料模型 → 產生 SQL、圖表類型、X / Y
 
 `field` 設定後，點選圖表上的類別就會以 `customers.segment` 篩選整份報表。
 
+## 安全
+
+- **機密加密**：AI 金鑰、Tableau PAT、HTTP 標頭中標記為機密的值，以 ASP.NET Core Data Protection 加密後寫入後台資料庫；API 只回傳遮罩值。正式環境建議把金鑰環改存 Azure Key Vault / 憑證（`DependencyInjection.cs`）。
+- **SQL 沙箱**：視覺效果 SQL 只允許單一 SELECT / WITH，並在關閉外部存取、鎖定設定的記憶體內 DuckDB 執行，碰不到檔案系統、網路或原始資料庫。
+- **最小權限**：真正存取資料庫的只有 tools.yaml 中預先定義的 tool（建議 Toolbox 用唯讀帳號）；Tableau 用 `INCLUDE_TOOLS` 只開放讀取 tool。
+- **資料庫直接連線**：密碼以 Data Protection 加密後存檔、API 只回傳遮罩（也可以寫 `${環境變數}`）；只執行管理員開放的資料表與自訂查詢，資料表一律 `SELECT`（名稱加引號），自訂查詢存檔與執行前都檢查是單一 `SELECT` / `WITH`（擋下 INSERT / UPDATE / DELETE / MERGE / DDL / EXEC / SELECT INTO / FOR UPDATE / OPENROWSET / DBMS_ 等）；參數一律用驅動的參數綁定，不拼接進 SQL；每次最多取回設定的列數並有逾時。這是第二道防線——**請用唯讀帳號連線**。列出資料表與預覽查詢只有管理員能用。
+- **資料量上限**：每次 tool 呼叫的列數上限、每個視覺效果的列數上限可在設定調整。
+- **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。Microsoft Entra ID 登入使用 OpenID Connect 授權碼 + PKCE，ID token 以 Microsoft 公開金鑰驗證簽章、issuer、audience、nonce 與有效期限（`src/FusionBI.Infrastructure/Auth/EntraIdClient.cs`）。公司內部登入的驗證 API 只由後端呼叫，預設必須是 https（測試時可以在設定中允許 http）；導回 FusionBI 的位置只接受站內路徑（不會被拿來轉址到外部網站）；用網址參數帶 token 時，登入必須從 FusionBI 出發（防止別人把自己的 token 做成連結讓你登入成他的帳號），導回後 token 不會留在網址上（`src/FusionBI.Infrastructure/Auth/CompanySsoClient.cs`）。
+- **報表權限**：每份報表有擁有者，只能看到自己的、別人分享的與示範報表；所有報表 API 都在後端檢查權限，沒有權限的報表回 404（不透露存在與否）。
+- **嵌入與發佈畫面**：一律用一次性 token 開啟，換成只能看那一份報表的唯讀連線；畫面上的 Copilot 只能詢問（Ask 模式），只查那份報表已有的資料集，並有每小時次數上限；快照過期後就不能再看。
+- 一般員工可以呼叫管理員設定好的連線上的任何 tool；若某個 MCP server 含有會寫入資料的 tool，請在 MCP 端（例如 tools.yaml、Tableau `INCLUDE_TOOLS`）只開放唯讀 tool。
+
+## 敏感資料與環境變數
+
+- 設定頁中的金鑰、PAT 會加密後存到後台資料庫 `data/fusionbi.db`（**已列入 .gitignore**，金鑰環也在裡面）。
+- 更建議的做法：把密碼放在專案根目錄的 **`.env`**（已 ignore，範本見 `.env.example`），設定頁只填 **`${變數名稱}`**，例如 Tableau 的 `PAT_VALUE` 填 `${TABLEAU_PAT_VALUE}`。
+- AI 金鑰留空時會自動讀取 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` / `AZURE_OPENAI_DEPLOYMENT`。
+- **OpenAI**：填 platform.openai.com 的 API 金鑰與模型（預設 `gpt-6.2-sol`；也可以選 `gpt-6.3-astra`、`gpt-6.1-terra`、`gpt-6-luna` 或自行輸入）。API 位址可改成相容 OpenAI 的內部閘道；組織 / 專案識別碼選填。環境變數 `OPENAI_API_KEY` / `OPENAI_MODEL` / `OPENAI_BASE_URL`。
+- **Azure AI Foundry**：端點貼 Foundry 資源網址（`https://{資源}.services.ai.azure.com`），選模型類型（GPT / DeepSeek / Llama 等走 OpenAI 相容，Claude 走 Anthropic）與部署名稱。驗證可用 API 金鑰，或 Microsoft Entra ID（服務主體，或在 Azure 上執行時用受控識別），環境變數 `AZURE_FOUNDRY_ENDPOINT` / `AZURE_FOUNDRY_API_KEY` / `AZURE_FOUNDRY_MODEL`、`AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET`。
+- MCP 參數中的 `{dataDir}` 代表 data 資料夾的絕對路徑。
+
 ## 專案結構（Clean Architecture）
 
 ```
@@ -217,18 +212,6 @@ FusionBI.sln
 
 相依方向：`Api → Infrastructure → Application → Domain`。新增資料來源類型 = 實作 `IDataSourceConnector` 並在 `Infrastructure/DependencyInjection.cs` 註冊；新增 LLM 供應商 = 實作 `ILlmClient`。
 
-## 安全
-
-- **機密加密**：AI 金鑰、Tableau PAT、HTTP 標頭中標記為機密的值，以 ASP.NET Core Data Protection 加密後寫入後台資料庫；API 只回傳遮罩值。正式環境建議把金鑰環改存 Azure Key Vault / 憑證（`DependencyInjection.cs`）。
-- **SQL 沙箱**：視覺效果 SQL 只允許單一 SELECT / WITH，並在關閉外部存取、鎖定設定的記憶體內 DuckDB 執行，碰不到檔案系統、網路或原始資料庫。
-- **最小權限**：真正存取資料庫的只有 tools.yaml 中預先定義的 tool（建議 Toolbox 用唯讀帳號）；Tableau 用 `INCLUDE_TOOLS` 只開放讀取 tool。
-- **資料庫直接連線**：密碼以 Data Protection 加密後存檔、API 只回傳遮罩（也可以寫 `${環境變數}`）；只執行管理員開放的資料表與自訂查詢，資料表一律 `SELECT`（名稱加引號），自訂查詢存檔與執行前都檢查是單一 `SELECT` / `WITH`（擋下 INSERT / UPDATE / DELETE / MERGE / DDL / EXEC / SELECT INTO / FOR UPDATE / OPENROWSET / DBMS_ 等）；參數一律用驅動的參數綁定，不拼接進 SQL；每次最多取回設定的列數並有逾時。這是第二道防線——**請用唯讀帳號連線**。列出資料表與預覽查詢只有管理員能用。
-- **資料量上限**：每次 tool 呼叫的列數上限、每個視覺效果的列數上限可在設定調整。
-- **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。Microsoft Entra ID 登入使用 OpenID Connect 授權碼 + PKCE，ID token 以 Microsoft 公開金鑰驗證簽章、issuer、audience、nonce 與有效期限（`src/FusionBI.Infrastructure/Auth/EntraIdClient.cs`）。公司內部登入的驗證 API 只由後端呼叫，預設必須是 https（測試時可以在設定中允許 http）；導回 FusionBI 的位置只接受站內路徑（不會被拿來轉址到外部網站）；用網址參數帶 token 時，登入必須從 FusionBI 出發（防止別人把自己的 token 做成連結讓你登入成他的帳號），導回後 token 不會留在網址上（`src/FusionBI.Infrastructure/Auth/CompanySsoClient.cs`）。
-- **報表權限**：每份報表有擁有者，只能看到自己的、別人分享的與示範報表；所有報表 API 都在後端檢查權限，沒有權限的報表回 404（不透露存在與否）。
-- **嵌入與發佈畫面**：一律用一次性 token 開啟，換成只能看那一份報表的唯讀連線；畫面上的 Copilot 只能詢問（Ask 模式），只查那份報表已有的資料集，並有每小時次數上限；快照過期後就不能再看。
-- 一般員工可以呼叫管理員設定好的連線上的任何 tool；若某個 MCP server 含有會寫入資料的 tool，請在 MCP 端（例如 tools.yaml、Tableau `INCLUDE_TOOLS`）只開放唯讀 tool。
-
 ## 開發
 
 ```bash
@@ -237,7 +220,7 @@ dotnet test FusionBI.sln
 cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwroot
 ```
 
-## 部署
+## 部署與更新版本
 
 前端與後端**同一個站台**部署：ASP.NET Core 同時提供 API 與前端畫面（同網域，登入 cookie 直接可用、不需要 CORS）。
 同一份部署包可以放在站台根目錄或 IIS 虛擬目錄（例如 `/FusionBI/`），不用重新建置。
@@ -249,43 +232,20 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 
 資料位置：本機開發用專案的 `data/`；正式環境（IIS）預設是**站台資料夾裡的 `App_Data`**（`appsettings.Production.json`，IIS 預設禁止從網址存取）。部署包不含 `App_Data`，覆蓋更新不會動到報表、設定與帳號；第一次啟動時資料夾若是空的，會自動放入範例資料；之後更新版本時，內建範例（`samples/` 底下的範例資料與範例報表）會自動換成新版，不需要手動複製檔案——資料庫裡的範例報表只有在沒被修改過時才會更新，改過的保留。
 
-## API
+**更新版本**：先備份 `App_Data`（重點是 `fusionbi.db`），再用 `publish-iis.ps1 -Deploy "D:\FusionBI"` 或手動放 `app_offline.htm` 後覆蓋。不要刪除站台資料夾、`.env` 或 `App_Data`；在伺服器上改過的 `appsettings.Production.json`、`web.config` 會被覆蓋，建議把設定改放 `.env` 或應用程式集區環境變數。啟動時資料庫結構與舊版設定會自動轉換。詳見 [docs/iis-deploy.md](docs/iis-deploy.md#六更新版本)。
 
-| 方法 | 路徑 | 說明 |
-|---|---|---|
-| GET | `/healthz` | 健康檢查（不需登入） |
-| GET / POST | `/api/auth/me`、`/api/auth/login`、`/api/auth/logout`、`/api/auth/setup` | 登入狀態、登入登出、第一次建立管理員 |
-| POST | `/api/auth/password` | 修改自己的密碼 |
-| POST | `/api/auth/entra/spa/start`、`/api/auth/entra/spa/complete` | Microsoft Entra ID 登入（SPA 模式：瀏覽器 PKCE，後端驗證 ID token） |
-| GET | `/api/auth/entra/login`、`/api/auth/entra/callback` | Microsoft Entra ID 登入（Web 模式：後端以用戶端密碼換取） |
-| PUT / POST | `/api/settings/entra`、`/api/settings/entra/test` | 單一登入設定與測試（管理員） |
-| GET / POST | `/api/auth/sso/login`、`/api/auth/sso/callback` | 公司內部登入：轉到公司登入頁、登入中心導回 |
-| GET / POST | `/api/samples/reports`、`/api/samples/reports/{id}/restore` | 首頁示範報表清單、還原成內建版本 |
-| POST | `/api/embed/token` | 其他系統的後端用 API 金鑰換嵌入 token（標頭 X-Api-Key，不用帶內容） |
-| POST / GET / POST | `/api/embed/{id}/session`、`/api/embed/{id}/report`、`/api/embed/{id}/run` | 嵌入畫面：token 換連線、讀報表、執行（只限這份報表、唯讀） |
-| PUT / POST / PUT / POST / DELETE | `/api/settings/embed`、`/api/settings/embed/apps`、`…/apps/{id}`、`…/apps/{id}/key`、`…/apps/{id}` | 嵌入設定與系統管理（管理員） |
-| PUT | `/api/settings/login` | 登入方式（管理員） |
-| PUT / POST / GET | `/api/settings/company-sso`、`/api/settings/company-sso/test`、`/api/settings/company-sso/probe/{id}` | 公司內部登入設定、用 token 測試、實際登入測試的結果（管理員） |
-| GET / POST / PUT / DELETE | `/api/users/…` | 使用者管理（管理員） |
-| GET | `/api/status` | 版本、AI 模型、資料來源 |
-| GET | `/api/settings/` | 設定（機密已遮罩，管理員） |
-| PUT / POST | `/api/settings/llm`、`/api/settings/llm/test` | 儲存 / 測試 AI 模型 |
-| POST / PUT / DELETE | `/api/sources/…` | 資料來源 CRUD；`POST /api/sources/test` 測試連線；`POST /api/sources/preview` 預覽資料 |
-| GET | `/api/catalog?refresh=` | 所有資料來源的資料集與欄位 |
-| GET / PUT | `/api/model` | 語意模型（關聯、說明、指標定義） |
-| GET / PUT / DELETE | `/api/reports/{id}` | 報表規格 |
-| POST | `/api/reports/{id}/run`、`/api/reports/run-draft` | 執行報表（參數、篩選、頁面） |
-| POST | `/api/reports/query` | 單次 SQL 查詢 |
-| POST | `/api/ai/ask` | 自然語言問答 |
-| POST | `/api/ai/generate-report` | 自然語言產生 / 修改報表 |
-| POST | `/api/reports/{id}/publish` | 發佈快照（內容 `{"keepDays": 7}`：1、7、30、90，0 = 不過期） |
-| GET | `/api/reports/{id}/snapshot` | 快照 JSON（過期回 410） |
-| GET | `/api/reports/{id}/snapshot-info` | 快照狀態：發佈時間、到期時間、是否過期 |
-| PUT | `/api/reports/{id}/sharing` | 修改分享對象（擁有者或管理員） |
-| GET / POST | `/api/embed/{id}/snapshot`、`/api/embed/{id}/copilot`、`/api/embed/{id}/ask` | 嵌入畫面的快照、Copilot 是否可用、唯讀提問 |
-| PUT / DELETE | `/api/settings/branding`、`/api/settings/branding/logo` | 品牌設定（管理員） |
-| GET | `/api/auth/logo`、`/api/auth/favicon` | 品牌 logo、分頁小圖示（不需登入） |
-| POST | `/api/sources/openapi-inspect`、`/api/sources/openapi-preview` | 讀取 OpenAPI 規格、預覽端點資料（管理員） |
+## 文件
+
+| 文件 | 內容 |
+|---|---|
+| [docs/features.md](docs/features.md) | 每個功能的完整說明 |
+| [docs/architecture.md](docs/architecture.md) | 架構、資料流程、各層職責與設計取捨 |
+| [docs/embed.md](docs/embed.md) | 嵌入其他系統（iframe、token 流程、網址參數） |
+| [docs/login.md](docs/login.md) | 登入方式：Entra ID、公司內部登入、管理員入口 |
+| [docs/entra-id.md](docs/entra-id.md) | Microsoft Entra ID 設定步驟 |
+| [docs/iis-deploy.md](docs/iis-deploy.md) | IIS 部署與更新版本 |
+| [docs/tableau-setup.md](docs/tableau-setup.md) | 練習 Tableau MCP |
+| [docs/api.md](docs/api.md) | API 端點列表 |
 
 ## 授權
 
