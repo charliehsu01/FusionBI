@@ -65,6 +65,20 @@ public static class AuthEndpoints
             return Results.File(logo.Bytes, logo.ContentType);
         }).AllowAnonymous();
 
+        // 分頁小圖示：內建圖示回傳 PNG（Safari 不吃 SVG favicon）；上傳的 logo 原樣回傳（SVG 的話 Safari 仍會顯示字母）
+        g.MapGet("/favicon", async (HttpContext http, ISettingsStore settings, CancellationToken ct) =>
+        {
+            var b = (await settings.GetAsync(ct)).Branding;
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            http.Response.Headers.CacheControl = "no-cache";
+            if (b?.Icon == BrandingRules.Custom && BrandingRules.Decode(b.CustomLogo) is { } logo)
+            {
+                http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+                return Results.File(logo.Bytes, logo.ContentType);
+            }
+            return Results.File(FusionBI.Api.Infrastructure.BrandFavicons.Preset(b?.Icon), "image/png");
+        }).AllowAnonymous();
+
         g.MapPost("/login", async (LoginRequest body, HttpContext http, UserService users, ISettingsStore settings, CancellationToken ct) =>
         {
             var all = await settings.GetAsync(ct);

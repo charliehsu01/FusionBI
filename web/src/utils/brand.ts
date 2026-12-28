@@ -60,6 +60,14 @@ export function brandIconUrl(b: Branding = brand) {
   return 'data:image/svg+xml,' + encodeURIComponent(presetSvg(b.icon))
 }
 
+/**
+ * 分頁小圖示（favicon）網址：由後端回傳 PNG，因為 Safari 不支援 SVG 的分頁圖示（會改顯示網址第一個字母）。
+ * 版本號跟著圖示改變，換圖示後瀏覽器會重新抓。上傳的 logo 原樣回傳（SVG 在 Safari 仍會顯示字母，建議上傳 PNG）。
+ */
+export function brandFaviconUrl(b: Branding = brand) {
+  return withBase(`api/auth/favicon?v=${encodeURIComponent(b.icon === 'custom' ? `custom-${b.logoVersion ?? ''}` : b.icon)}`)
+}
+
 let pageTitle = ''
 
 /** 瀏覽器分頁標題：「頁面 · 網站名稱」 */
@@ -71,12 +79,15 @@ export function setPageTitle(title?: string) {
 /** 套用品牌：名稱、分頁標題、分頁小圖示（favicon） */
 export function applyBrand(b?: Partial<Branding> | null) {
   if (b) Object.assign(brand, { name: b.name || 'FusionBI', icon: b.icon || 'bars', logoVersion: b.logoVersion ?? null, hasCustomLogo: !!b.hasCustomLogo })
-  let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-  if (!link) {
-    link = document.createElement('link')
-    link.rel = 'icon'
-    document.head.appendChild(link)
+  for (const rel of ['icon', 'apple-touch-icon']) {
+    let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)
+    if (!link) {
+      link = document.createElement('link')
+      link.rel = rel
+      document.head.appendChild(link)
+    }
+    link.removeAttribute('type')
+    link.href = brandFaviconUrl()
   }
-  link.href = brandIconUrl()
   setPageTitle()
 }
