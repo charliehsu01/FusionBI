@@ -1,5 +1,18 @@
 # FusionBI
 
+> 這是我的個人 side project，用來練習 **.NET 10（Clean Architecture、Minimal API）**、**Vue 3 + TypeScript**、**DuckDB**、**MCP（Model Context Protocol）** 與 **LLM 應用**的整合。歡迎參考、fork 或提出建議；不保證可以直接用在正式環境，使用前請自行評估安全性與穩定性。
+
+**English summary** — FusionBI is a hobby project: a Power BI–style reporting tool that pulls data from **MCP servers**, REST APIs (OpenAPI / Swagger), databases and uploaded CSV / Excel files, joins them across sources in an in-memory **DuckDB**, and lets you build reports by hand or with an **AI Copilot** (OpenAI, Azure OpenAI, Azure AI Foundry or Anthropic Claude). Saved reports run deterministically without AI. It also covers sharing with per-user permissions, token-based iframe embedding, read-only "Ask" Copilot on published views, and snapshots with an expiry. Backend: C# / .NET 10; frontend: Vue 3 + Vite; deploys to IIS or Docker. The UI and docs are in Traditional Chinese. Licensed under MIT.
+
+| 技術 | 用在哪裡 |
+|---|---|
+| C# / .NET 10、ASP.NET Core Minimal API | 後端 API、Clean Architecture 分層（Domain / Application / Infrastructure / Api） |
+| Vue 3、TypeScript、Vite、Pinia、ECharts | 前端報表編輯器與視覺效果 |
+| DuckDB（記憶體內） | 跨來源融合、SQL 計算（沙箱：只允許 SELECT，碰不到檔案與網路） |
+| MCP（Streamable HTTP / SSE / stdio） | 取資料：每個 MCP tool = 一個資料集 |
+| SQLite / SQL Server | 後台資料（報表、設定、帳號、快照） |
+| OpenAI / Azure / Claude | Copilot：問資料、產生與修改報表 |
+
 Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP Toolbox for Databases、Tableau MCP、其他 MCP server），在 **DuckDB** 中跨來源融合；用自然語言**問答**或讓 AI **組合報表**（OpenAI、Azure OpenAI、Azure AI Foundry 或 Anthropic Claude）。報表存檔後依規格**固定產生**，不再經過 AI。
 
 ![架構](docs/architecture.svg)
@@ -28,7 +41,7 @@ Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP 
 | 工具 | 瀏覽所有 MCP 資料集、依參數表單填寫 tool 參數、預覽資料、在結果上跑 SQL |
 | 治理 | 圖形化顯示資料集與跨來源關聯、設定欄位說明與指標定義（AI 會讀取）；**匯入定義**（Excel / CSV 資料字典、FusionBI YAML、dbt schema.yml、Toolbox tools.yaml，先預覽差異再合併或覆蓋）、匯出 Excel 範本 / YAML |
 | 設定 | 資料來源（Streamable HTTP / 舊版 SSE / stdio、測試連線）、AI 模型（OpenAI / Azure OpenAI / Azure AI Foundry / Claude，測試連線含工具呼叫檢查）、快取與上限 |
-| 品牌 | **設定 → 品牌**：換成公司自己的網站名稱與圖示（6 種內建圖示，或上傳 PNG / JPEG / WebP / SVG logo，200 KB 以下）。存檔後立即生效：登入頁、標題列、瀏覽器分頁與小圖示、常駐畫面。設定存在 `data/`，同一份程式部署到不同公司各自設定即可 |
+| 品牌 | **設定 → 品牌**：換成公司自己的網站名稱與圖示（6 種內建圖示，或上傳 PNG / JPEG / WebP / SVG logo，200 KB 以下）。存檔後立即生效：登入頁、標題列、瀏覽器分頁與小圖示、常駐畫面。設定存在後台資料庫，同一份程式部署到不同地方可以各自設定 |
 | 報表權限與分享 | 每個人只看得到自己建立的報表、別人分享給自己的報表與內建示範報表；系統管理員看得到全部（這個功能上線前就存在的報表歸系統管理員）。報表的「常用 → 分享」可以分享給多個人，各自選「只能看」或「可以編輯」，也可以分享給「所有人」。「只能看」的人打開就是閱讀模式（可以問 Copilot、另存副本）；「可以編輯」的人能修改內容，但只有擁有者與管理員能刪除報表、修改分享對象。權限一律由後端檢查，存檔時不採用前端送來的擁有者 / 分享設定 |
 | 唯讀 Copilot | 閱讀模式、只能看的報表、常駐畫面、快照與 iframe 嵌入都可以問 Copilot，但只有 Ask 模式：回答問題、附上臨時圖表，不會修改報表。用 token 開的畫面只能查這份報表已有的資料集（不能查其他來源），快照畫面只根據發佈當時的結果回答；每個系統 + 來源位址每小時最多問 30 次。嵌入網址加 `&copilot=0` 可以不顯示 |
 
@@ -206,12 +219,14 @@ FusionBI.sln
 
 ## 安全
 
-- **機密加密**：AI 金鑰、Tableau PAT、HTTP 標頭中標記為機密的值，以 ASP.NET Core Data Protection 加密後寫入 `data/settings.json`；API 只回傳遮罩值。正式環境建議把金鑰環改存 Azure Key Vault / 憑證（`DependencyInjection.cs`）。
+- **機密加密**：AI 金鑰、Tableau PAT、HTTP 標頭中標記為機密的值，以 ASP.NET Core Data Protection 加密後寫入後台資料庫；API 只回傳遮罩值。正式環境建議把金鑰環改存 Azure Key Vault / 憑證（`DependencyInjection.cs`）。
 - **SQL 沙箱**：視覺效果 SQL 只允許單一 SELECT / WITH，並在關閉外部存取、鎖定設定的記憶體內 DuckDB 執行，碰不到檔案系統、網路或原始資料庫。
 - **最小權限**：真正存取資料庫的只有 tools.yaml 中預先定義的 tool（建議 Toolbox 用唯讀帳號）；Tableau 用 `INCLUDE_TOOLS` 只開放讀取 tool。
 - **資料庫直接連線**：密碼以 Data Protection 加密後存檔、API 只回傳遮罩（也可以寫 `${環境變數}`）；只執行管理員開放的資料表與自訂查詢，資料表一律 `SELECT`（名稱加引號），自訂查詢存檔與執行前都檢查是單一 `SELECT` / `WITH`（擋下 INSERT / UPDATE / DELETE / MERGE / DDL / EXEC / SELECT INTO / FOR UPDATE / OPENROWSET / DBMS_ 等）；參數一律用驅動的參數綁定，不拼接進 SQL；每次最多取回設定的列數並有逾時。這是第二道防線——**請用唯讀帳號連線**。列出資料表與預覽查詢只有管理員能用。
 - **資料量上限**：每次 tool 呼叫的列數上限、每個視覺效果的列數上限可在設定調整。
-- **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。Microsoft Entra ID 登入使用 OpenID Connect 授權碼 + PKCE，ID token 以 Microsoft 公開金鑰驗證簽章、issuer、audience、nonce 與有效期限（`src/FusionBI.Infrastructure/Auth/EntraIdClient.cs`）。公司內部登入的驗證 API 只由後端呼叫且必須是 https；導回 FusionBI 的位置只接受站內路徑（不會被拿來轉址到外部網站）；用網址參數帶 token 時，登入必須從 FusionBI 出發（防止別人把自己的 token 做成連結讓你登入成他的帳號），導回後 token 不會留在網址上（`src/FusionBI.Infrastructure/Auth/CompanySsoClient.cs`）。
+- **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。Microsoft Entra ID 登入使用 OpenID Connect 授權碼 + PKCE，ID token 以 Microsoft 公開金鑰驗證簽章、issuer、audience、nonce 與有效期限（`src/FusionBI.Infrastructure/Auth/EntraIdClient.cs`）。公司內部登入的驗證 API 只由後端呼叫，預設必須是 https（測試時可以在設定中允許 http）；導回 FusionBI 的位置只接受站內路徑（不會被拿來轉址到外部網站）；用網址參數帶 token 時，登入必須從 FusionBI 出發（防止別人把自己的 token 做成連結讓你登入成他的帳號），導回後 token 不會留在網址上（`src/FusionBI.Infrastructure/Auth/CompanySsoClient.cs`）。
+- **報表權限**：每份報表有擁有者，只能看到自己的、別人分享的與示範報表；所有報表 API 都在後端檢查權限，沒有權限的報表回 404（不透露存在與否）。
+- **嵌入與發佈畫面**：一律用一次性 token 開啟，換成只能看那一份報表的唯讀連線；畫面上的 Copilot 只能詢問（Ask 模式），只查那份報表已有的資料集，並有每小時次數上限；快照過期後就不能再看。
 - 一般員工可以呼叫管理員設定好的連線上的任何 tool；若某個 MCP server 含有會寫入資料的 tool，請在 MCP 端（例如 tools.yaml、Tableau `INCLUDE_TOOLS`）只開放唯讀 tool。
 
 ## 開發
@@ -266,3 +281,12 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 | POST | `/api/reports/{id}/publish` | 發佈快照（內容 `{"keepDays": 7}`：1、7、30、90，0 = 不過期） |
 | GET | `/api/reports/{id}/snapshot` | 快照 JSON（過期回 410） |
 | GET | `/api/reports/{id}/snapshot-info` | 快照狀態：發佈時間、到期時間、是否過期 |
+| PUT | `/api/reports/{id}/sharing` | 修改分享對象（擁有者或管理員） |
+| GET / POST | `/api/embed/{id}/snapshot`、`/api/embed/{id}/copilot`、`/api/embed/{id}/ask` | 嵌入畫面的快照、Copilot 是否可用、唯讀提問 |
+| PUT / DELETE | `/api/settings/branding`、`/api/settings/branding/logo` | 品牌設定（管理員） |
+| GET | `/api/auth/logo`、`/api/auth/favicon` | 品牌 logo、分頁小圖示（不需登入） |
+| POST | `/api/sources/openapi-inspect`、`/api/sources/openapi-preview` | 讀取 OpenAPI 規格、預覽端點資料（管理員） |
+
+## 授權
+
+[MIT](LICENSE)。這是個人練習專案，按現狀提供，不提供任何保證。
