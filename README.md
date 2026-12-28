@@ -30,7 +30,7 @@ Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP 
 | 設定 | 資料來源（Streamable HTTP / 舊版 SSE / stdio、測試連線）、AI 模型（OpenAI / Azure OpenAI / Azure AI Foundry / Claude，測試連線含工具呼叫檢查）、快取與上限 |
 | 品牌 | **設定 → 品牌**：換成公司自己的網站名稱與圖示（6 種內建圖示，或上傳 PNG / JPEG / WebP / SVG logo，200 KB 以下）。存檔後立即生效：登入頁、標題列、瀏覽器分頁與小圖示、常駐畫面。設定存在 `data/`，同一份程式部署到不同公司各自設定即可 |
 | 報表權限與分享 | 每個人只看得到自己建立的報表、別人分享給自己的報表與內建示範報表；系統管理員看得到全部（這個功能上線前就存在的報表歸系統管理員）。報表的「常用 → 分享」可以分享給多個人，各自選「只能看」或「可以編輯」，也可以分享給「所有人」。「只能看」的人打開就是閱讀模式（可以問 Copilot、另存副本）；「可以編輯」的人能修改內容，但只有擁有者與管理員能刪除報表、修改分享對象。權限一律由後端檢查，存檔時不採用前端送來的擁有者 / 分享設定 |
-| 唯讀 Copilot | 閱讀模式、只能看的報表、常駐畫面、快照與 iframe 嵌入都可以問 Copilot，但只有「只能詢問」：回答問題、附上臨時圖表，不會修改報表。用 token 開的畫面只能查這份報表已有的資料集（不能查其他來源），快照畫面只根據發佈當時的結果回答；每個系統 + 來源位址每小時最多問 30 次。嵌入網址加 `&copilot=0` 可以不顯示 |
+| 唯讀 Copilot | 閱讀模式、只能看的報表、常駐畫面、快照與 iframe 嵌入都可以問 Copilot，但只有 Ask 模式：回答問題、附上臨時圖表，不會修改報表。用 token 開的畫面只能查這份報表已有的資料集（不能查其他來源），快照畫面只根據發佈當時的結果回答；每個系統 + 來源位址每小時最多問 30 次。嵌入網址加 `&copilot=0` 可以不顯示 |
 
 ## 快速開始
 
@@ -134,7 +134,7 @@ AI 只是輔助，所有融合都能手動完成：
 | 方式 | 網址 / 檔案 | 說明 |
 |---|---|---|
 | 即時常駐儀表板 | `/view/{id}?refresh=300&token=…` | 全螢幕唯讀，每 300 秒重新向 MCP 取資料，適合電視牆。一律要帶 token（token 的取得方式同嵌入），不看是否登入；管理員在「發佈」視窗選一個系統，按「開啟 / 複製」就會自動帶上 token |
-| 快照（固定結果） | `/view/{id}?mode=snapshot&token=…`、`/api/reports/{id}/snapshot` | 發佈時把所有頁面的結果存成 `data/snapshots/{id}.json`，之後不再查詢 |
+| 快照（固定結果） | `/view/{id}?mode=snapshot&token=…`、`/api/reports/{id}/snapshot` | 發佈時把所有頁面的結果存進後台資料庫，之後不再查詢。可選保存 1 / 7 / 30 / 90 天或不過期（預設 7 天）；過期後畫面顯示「快照已過期」，擁有者重新發佈即可（網址不變） |
 
 ## 運作方式
 
@@ -263,5 +263,6 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 | POST | `/api/reports/query` | 單次 SQL 查詢 |
 | POST | `/api/ai/ask` | 自然語言問答 |
 | POST | `/api/ai/generate-report` | 自然語言產生 / 修改報表 |
-| POST | `/api/reports/{id}/publish` | 發佈快照 |
-| GET | `/api/reports/{id}/snapshot` | 快照 JSON |
+| POST | `/api/reports/{id}/publish` | 發佈快照（內容 `{"keepDays": 7}`：1、7、30、90，0 = 不過期） |
+| GET | `/api/reports/{id}/snapshot` | 快照 JSON（過期回 410） |
+| GET | `/api/reports/{id}/snapshot-info` | 快照狀態：發佈時間、到期時間、是否過期 |

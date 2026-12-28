@@ -214,6 +214,7 @@ public static class EmbedEndpoints
             var (s, _, error) = await ReadSessionAsync(http, reportId, settings, dp, ct);
             if (s is null) return Denied(error!);
             if (await snapshots.GetAsync(reportId, ct) is not { } snap) return Results.NotFound();
+            if (snap.IsExpired(DateTimeOffset.Now)) return SnapshotResults.Expired(snap);
             snap.Spec.Brief = null;
             return Results.Ok(snap);
         });
@@ -258,6 +259,7 @@ public static class EmbedEndpoints
             ReportSnapshot? snap = null;
             if (body.Snapshot == true && (snap = await snapshots.GetAsync(reportId, ct)) is null)
                 return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "找不到快照", detail: "這份報表還沒有發佈快照。");
+            if (snap?.IsExpired(DateTimeOffset.Now) == true) return SnapshotResults.Expired(snap);
 
             var history = (body.History ?? []).TakeLast(12)
                 .Select(t => t with { Content = t.Content.Length > 4000 ? t.Content[..4000] : t.Content })

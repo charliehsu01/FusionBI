@@ -15,6 +15,17 @@ using FusionBI.Domain.Sources;
 
 namespace FusionBI.Api.Endpoints;
 
+/// <param name="KeepDays">快照保存天數：1、7、30、90，0 = 不過期；省略 = 7 天</param>
+public sealed record PublishRequest(int? KeepDays);
+
+/// <summary>快照過期：410，說明要請擁有者重新發佈。</summary>
+public static class SnapshotResults
+{
+    public static IResult Expired(FusionBI.Application.Reports.ReportSnapshot snap) =>
+        Results.Problem(statusCode: StatusCodes.Status410Gone, title: "快照已過期",
+            detail: FusionBI.Application.Reports.SnapshotRetention.ExpiredMessage(snap.ExpiresAt!.Value));
+}
+
 public sealed record RunReportRequest(
     Dictionary<string, JsonNode?>? Parameters,
     List<FilterSpec>? Filters,
@@ -520,17 +531,29 @@ public static class ReportEndpoints
         });
 
         // ---------- 發佈：快照 JSON、常駐顯示 ----------
-        g.MapPost("/{id}/publish", async (string id, PublishService publish, ReportGuard guard, CancellationToken ct) =>
+        g.MapPost("/{id}/publish", async (string id, PublishRequest? body, PublishService publish, ReportGuard guard, CancellationToken ct) =>
         {
             if ((await guard.LoadAsync(id, ReportAccessLevel.Edit, ct)).Error is { } denied) return denied;
-            var snap = await publish.PublishAsync(id, ct);
-            return Results.Ok(new { id, snap.PublishedAt, pages = snap.Pages.Count });
+            var days = body?.KeepDays ?? SnapshotRetention.DefaultDays;
+            if (!SnapshotRetention.IsAllowed(days)) return Validation.Problem(["保存期限只能選 1、7、30、90 天或不過期。"]);
+            var snap = await publish.PublishAsync(id, ct, days);
+            return Results.Ok(new { id, snap.PublishedAt, snap.ExpiresAt, pages = snap.Pages.Count });
+        });
+
+        // 這份報表目前的快照狀態（發佈視窗用；不含查詢結果）
+        g.MapGet("/{id}/snapshot-info", async (string id, ISnapshotStore store, ReportGuard guard, TimeProvider clock, CancellationToken ct) =>
+        {
+            if ((await guard.LoadAsync(id, ReportAccessLevel.View, ct)).Error is { } denied) return denied;
+            var info = (await store.ListAsync(ct)).FirstOrDefault(s => s.Id == id);
+            return info is null ? Results.Ok(new { exists = false })
+                : Results.Ok(new { exists = true, info.PublishedAt, info.ExpiresAt, expired = info.ExpiresAt is { } e && clock.GetLocalNow() >= e });
         });
 
         g.MapGet("/{id}/snapshot", async (string id, ISnapshotStore store, ReportGuard guard, CancellationToken ct) =>
         {
             if ((await guard.LoadAsync(id, ReportAccessLevel.View, ct)).Error is { } denied) return denied;
-            return await store.GetAsync(id, ct) is { } snap ? Results.Ok(snap) : Results.NotFound();
+            if (await store.GetAsync(id, ct) is not { } snap) return Results.NotFound();
+            return snap.IsExpired(DateTimeOffset.Now) ? SnapshotResults.Expired(snap) : Results.Ok(snap);
         });
 
         g.MapGet("/snapshots", async (ISnapshotStore store, IReportRepository repo, ReportGuard guard, CancellationToken ct) =>

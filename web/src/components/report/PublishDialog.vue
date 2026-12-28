@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
 import { api, errorMessage } from '@/api/client'
-import type { EmbedApp } from '@/api/types'
+import type { EmbedApp, SnapshotStatus } from '@/api/types'
 import { absoluteUrl, withBase } from '@/utils/base'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
@@ -16,7 +16,17 @@ const app = useAppStore()
 const auth = useAuthStore()
 const router = useRouter()
 const busy = ref(false)
-const published = ref<string>()
+
+// ---- 快照保存期限：過期後快照畫面不能看，要重新發佈（網址不變） ----
+const KEEP = [{ days: 1, label: '1 天' }, { days: 7, label: '7 天' }, { days: 30, label: '30 天' }, { days: 90, label: '90 天' }, { days: 0, label: '不過期' }]
+const keepDays = ref(7)
+const status = ref<SnapshotStatus>()
+const fmt = (s: string) => new Date(s).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })
+const expired = computed(() => !!status.value?.expiresAt && new Date(status.value.expiresAt).getTime() <= now.value)
+async function loadStatus() {
+  try { status.value = await api.snapshotStatus(props.id) } catch { status.value = undefined }
+}
+onMounted(loadStatus)
 const minutes = ref(5)
 
 const liveUrl = computed(() => absoluteUrl(`view/${props.id}?refresh=${minutes.value * 60}`))
@@ -112,9 +122,9 @@ function toEmbedSettings() {
 async function publish() {
   busy.value = true
   try {
-    const r = await api.publish(props.id)
-    published.value = new Date(r.publishedAt).toLocaleString('zh-TW')
-    app.notify('success', '已發佈快照')
+    const r = await api.publish(props.id, keepDays.value)
+    status.value = { exists: true, publishedAt: r.publishedAt, expiresAt: r.expiresAt ?? null, expired: false }
+    app.notify('success', r.expiresAt ? `已發佈快照，${fmt(r.expiresAt)} 到期` : '已發佈快照（不過期）')
   } catch (e) {
     app.notify('error', '發佈失敗：' + errorMessage(e), 8000)
   } finally {
@@ -182,11 +192,20 @@ async function copy(text: string) {
 
       <section class="opt">
         <h3><span class="badge snap">快照</span> 固定結果（JSON）</h3>
-        <p class="muted small">把目前所有頁面的查詢結果存成 <code>data/snapshots/{{ id }}.json</code>。常駐畫面顯示這份固定結果，不再查詢資料來源。</p>
+        <p class="muted small">把目前所有頁面的查詢結果存起來，快照畫面只顯示這份固定結果，不再查詢資料來源。超過保存期限就不能再看，要重新發佈（網址不變）。</p>
         <div class="row">
-          <button class="btn primary sm" :disabled="busy" @click="publish"><span v-if="busy" class="spinner sm light" /> 發佈快照</button>
-          <span v-if="published" class="small ok">✓ 已於 {{ published }} 發佈</span>
+          <label class="small keep">保存
+            <select v-model.number="keepDays" class="input sm">
+              <option v-for="k in KEEP" :key="k.days" :value="k.days">{{ k.label }}</option>
+            </select>
+          </label>
+          <button class="btn primary sm" :disabled="busy" @click="publish"><span v-if="busy" class="spinner sm light" /> {{ status?.exists ? '重新發佈快照' : '發佈快照' }}</button>
         </div>
+        <p v-if="status?.exists" class="small snap-status" :class="{ bad: expired }">
+          <template v-if="expired"><Icon name="warning" :size="12" /> 已過期：{{ fmt(status.expiresAt!) }} 到期，快照畫面目前看不到，請重新發佈。</template>
+          <template v-else>✓ 目前的快照：{{ fmt(status.publishedAt!) }} 發佈，{{ status.expiresAt ? `${fmt(status.expiresAt)} 到期` : '不過期' }}</template>
+        </p>
+        <p v-else-if="status" class="small muted">還沒有發佈過快照。</p>
         <div class="url"><code>{{ snapUrl }}<span class="tk">&amp;token=…</span></code>
           <template v-if="auto">
             <button class="btn sm" @click="copyWithToken('快照網址', snapUrl)"><Icon name="copy" :size="12" /> 複製</button>
@@ -229,6 +248,10 @@ async function copy(text: string) {
 .badge.live { background: #107C10; color: #fff; }
 .badge.snap { background: #F2C811; color: #252423; }
 .ok { color: #107C10; }
+.keep { display: inline-flex; align-items: center; gap: 6px; color: var(--fg-2); }
+.keep select { width: auto; }
+.snap-status { margin: 0 0 8px; color: #107C10; display: flex; align-items: center; gap: 4px; }
+.snap-status.bad { color: var(--danger); }
 .steps { margin: 0 0 8px; padding-left: 20px; line-height: 1.8; }
 .steps code { font-size: 11.5px; }
 .code { position: relative; background: #252423; color: #F3F2F1; padding: 8px 10px; margin: 4px 0; }

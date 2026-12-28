@@ -872,7 +872,11 @@ export interface ReportSnapshot {
   spec: ReportSpec
   publishedAt: string
   pages: Record<string, RunResult>
+  /** 到期時間；過期後不能再看。null = 不過期 */
+  expiresAt?: string | null
 }
+
+export interface SnapshotStatus { exists: boolean; publishedAt?: string; expiresAt?: string | null; expired?: boolean }
 
 /** LLM 金鑰來源：settings = 設定頁、env = 環境變數 / .env、missing = ${VAR} 但變數不存在、none = 未設定 */
 export interface KeyStatus { source: 'settings' | 'env' | 'missing' | 'none'; envVar?: string; hint?: string; length: number }

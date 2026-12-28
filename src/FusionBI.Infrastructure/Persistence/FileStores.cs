@@ -292,7 +292,24 @@ public sealed class SnapshotStore(IDocumentStorage docs) : ISnapshotStore
         Valid(id) ? await docs.ReadAsync<ReportSnapshot>(DocKinds.Snapshot, id, ct) : null;
 
     public async Task<IReadOnlyList<SnapshotInfo>> ListAsync(CancellationToken ct) =>
-        (await docs.ListAsync(DocKinds.Snapshot, ct)).Select(d => new SnapshotInfo(d.Id, d.UpdatedAt)).ToList();
+        (await docs.ListAsync(DocKinds.Snapshot, ct)).Select(d => Info(d)).ToList();
+
+    /// <summary>只讀發佈時間與到期時間（不解析整份查詢結果）</summary>
+    private static SnapshotInfo Info(StoredDocument d)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(d.Content);
+            var root = json.RootElement;
+            DateTimeOffset? Read(string name) =>
+                root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.TryGetDateTimeOffset(out var t) ? t : null;
+            return new SnapshotInfo(d.Id, Read("publishedAt") ?? d.UpdatedAt, Read("expiresAt"));
+        }
+        catch (JsonException)
+        {
+            return new SnapshotInfo(d.Id, d.UpdatedAt);
+        }
+    }
 
     private static bool Valid(string id) => SpecValidator.Slug().IsMatch(id);
 }

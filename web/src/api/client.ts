@@ -8,7 +8,7 @@ import type {
   VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
   AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, LoginMethod, LoginSettings, SampleReportInfo, CompanySsoSettings, CompanySsoProbe, CompanySsoProbeResult, CompanySsoCookieCheck, EmbedApp, EmbedSettings, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
-  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme, BrandingSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing } from './types'
+  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme, BrandingSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing, SnapshotStatus } from './types'
 
 /** 後端回傳的 RFC 7807 ProblemDetails。 */
 export class ApiError extends Error {
@@ -229,7 +229,9 @@ export const api = {
     post<QueryResponse>('/api/reports/query', { datasets, sql, parameters, views }),
 
   // 發佈 / 常駐顯示
-  publish: (id: string) => post<{ id: string; publishedAt: string; pages: number }>(`/api/reports/${enc(id)}/publish`),
+  /** keepDays：1、7、30、90，0 = 不過期 */
+  publish: (id: string, keepDays: number) => post<{ id: string; publishedAt: string; expiresAt?: string | null; pages: number }>(`/api/reports/${enc(id)}/publish`, { keepDays }),
+  snapshotStatus: (id: string) => get<SnapshotStatus>(`/api/reports/${enc(id)}/snapshot-info`),
   snapshot: (id: string) => get<ReportSnapshot>(`/api/reports/${enc(id)}/snapshot`),
 
   renderHtml: (html: string, rows: unknown[], theme?: ReportTheme | null) =>

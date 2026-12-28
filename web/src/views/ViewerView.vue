@@ -39,7 +39,9 @@ async function load() {
       await router.replace({ query: rest })
     }
     if (snapshotMode.value) {
-      report.loadSnapshot(await api.embedSnapshot(id.value))
+      const snap = await api.embedSnapshot(id.value)
+      report.loadSnapshot(snap)
+      watchExpiry(snap.expiresAt)
     } else {
       await report.open(id.value)
       report.mode = 'read'
@@ -52,7 +54,19 @@ async function load() {
   }
 }
 
+/** 畫面開著時快照到期：改顯示過期說明（不再顯示舊資料） */
+let expiryTimer: number | undefined
+function watchExpiry(expiresAt?: string | null) {
+  window.clearTimeout(expiryTimer)
+  if (!expiresAt) return
+  const ms = new Date(expiresAt).getTime() - Date.now()
+  const show = () => { error.value = `這份快照已在 ${new Date(expiresAt).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })} 到期，請報表擁有者到報表的「發佈」重新發佈快照。`; report.pane = null }
+  if (ms <= 0) show()
+  else if (ms < 2_147_000_000) expiryTimer = window.setTimeout(show, ms)
+}
+
 function stop() {
+  window.clearTimeout(expiryTimer)
   window.clearInterval(timer)
   timer = undefined
 }
