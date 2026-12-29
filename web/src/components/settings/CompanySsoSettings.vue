@@ -446,4 +446,12 @@ textarea.code { font-family: var(--mono, ui-monospace, monospace); font-size: 12
 .chip:hover { border-color: #252423; }
 .chip.on { background: #252423; color: #fff; border-color: #252423; }
 .actions { display: flex; gap: 10px; align-items: center; }
+/* 窄螢幕：兩欄的欄位改成一欄 */
+@media (max-width: 700px) {
+  .grid, .modes { grid-template-columns: 1fr; }
+  .row { flex-wrap: wrap; }
+  .row .field, .row .grow { flex: 1 1 100%; }
+  .row.method .field:first-child { flex: 1 1 100%; }
+  .copyrow { flex-wrap: wrap; }
+}
 </style>

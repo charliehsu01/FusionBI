@@ -329,4 +329,9 @@ h4 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 6px; }
 .bad-box { background: #FEF3F2; color: #B42318; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; white-space: pre-wrap; }
 .warn { color: #B54708; margin: 0; }
 @media (max-width: 760px) { .grid2, .grid3k, .grid3o { grid-template-columns: 1fr; } }
+/* 窄螢幕：欄位改成一欄 */
+@media (max-width: 700px) {
+  .grid2, .grid3k, .grid3o { grid-template-columns: 1fr; }
+  .file-row { flex-wrap: wrap; }
+}
 </style>

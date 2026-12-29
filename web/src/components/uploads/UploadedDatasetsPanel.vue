@@ -155,7 +155,17 @@ const when = (s: string) => new Date(s).toLocaleString(dateLocale, { dateStyle: 
 .vis { font-size: 11px; padding: 0 7px; border-radius: 8px; background: #F3F2F1; color: var(--fg-2); }
 .vis.shared { background: #EBF3FC; color: #0F6CBD; }
 .vis.everyone { background: #DFF6DD; color: #107C10; }
+/* 窄螢幕：標題與按鈕上下排；每一筆的圖示與名稱留在同一列，按鈕換到下面 */
 @media (max-width: 800px) {
-  .head, .row { flex-direction: column; align-items: stretch; }
+  .head { flex-direction: column; align-items: stretch; }
+  .row { flex-wrap: wrap; }
+  .info { flex: 1 1 calc(100% - 60px); }
+  .actions { flex: 1 1 100%; flex-wrap: wrap; padding-left: 54px; }
+}
+@media (max-width: 480px) {
+  .actions { padding-left: 0; }
+  .filters { flex-wrap: wrap; }
+  .filters input { max-width: none; flex: 1 1 100%; }
+  .bar { width: 120px; }
 }
 </style>

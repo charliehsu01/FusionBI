@@ -99,7 +99,7 @@ function go(name: string) {
         <div v-if="auth.user" class="user">
           <button class="user-btn" @click="menuOpen = !menuOpen">
             <span class="avatar">{{ (auth.user.displayName || auth.user.username).slice(0, 1).toUpperCase() }}</span>
-            {{ auth.user.displayName || auth.user.username }}
+            <span class="uname">{{ auth.user.displayName || auth.user.username }}</span>
             <span class="role" :class="auth.user.role">{{ auth.isAdmin ? tr('管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : tr('員工') }}</span>
           </button>
           <div v-if="menuOpen" class="menu" @mouseleave="menuOpen = false">
@@ -189,6 +189,19 @@ function go(name: string) {
 .rail button { border: none; background: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; font-size: 10px; color: var(--fg-2); cursor: pointer; position: relative; }
 .rail button:hover { background: #F3F2F1; color: var(--fg-1); }
 .rail button.on { color: var(--fg-1); font-weight: 600; }
+/* 窄螢幕：上方只留必要的東西（狀態晶片在設定頁也看得到） */
+@media (max-width: 900px) {
+  .status .chip { display: none; }
+  .brand { width: auto; }
+}
+@media (max-width: 600px) {
+  .titlebar { gap: 10px; padding: 0 8px; }
+  .brand span { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crumb { display: none; }
+  .uname, .role { display: none; }
+  .rail { width: 56px; }
+  .rail button { font-size: 9.5px; }
+}
 .rail button.on::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; background: var(--brand); }
 .grow { flex: 1; }
 .toasts { position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 200; }

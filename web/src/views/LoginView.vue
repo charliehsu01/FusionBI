@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LanguageSwitch from '@/components/common/LanguageSwitch.vue'
 import { tr } from '@/i18n'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import { brand } from '@/utils/brand'
@@ -93,6 +94,8 @@ async function submit() {
 
 <template>
   <div class="login">
+    <!-- 登入前也能切換語言（系統管理員登入頁一樣） -->
+    <div class="lang-corner"><LanguageSwitch /></div>
     <form class="card" @submit.prevent="submit">
       <div class="brand">
         <BrandLogo :size="26" />
@@ -186,7 +189,8 @@ async function submit() {
 </template>
 
 <style scoped>
-.login { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #F3F2F1; }
+.login { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #F3F2F1; position: relative; }
+.lang-corner { position: absolute; top: 14px; right: 18px; color: var(--fg-2); }
 .card { width: 380px; background: #fff; border: 1px solid var(--line); border-top: 3px solid #F2C811; padding: 28px 30px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08); }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 18px; }
 h1 { margin: 10px 0 0; font-size: 20px; font-weight: 600; }

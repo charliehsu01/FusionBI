@@ -172,4 +172,5 @@ async function save() {
 .result.ok { background: #DFF6DD; color: #0B5A08; }
 .result.bad { background: #FDE7E9; color: #A4262C; }
 .actions { display: flex; gap: 8px; margin-bottom: 8px; }
+@media (max-width: 700px) { .modes { grid-template-columns: 1fr; } .actions { flex-wrap: wrap; } }
 </style>

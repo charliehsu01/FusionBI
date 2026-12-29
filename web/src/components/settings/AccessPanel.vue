@@ -6,6 +6,7 @@ import AccessImportDialog from '@/components/settings/AccessImportDialog.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { sourceKindIcon } from '@/utils/catalog'
+import { useCollapsed } from '@/utils/collapse'
 import type { AccessOverview, AccessRole, AccessSource, AccessUser, DataSourceKind } from '@/api/types'
 
 /**
@@ -85,6 +86,10 @@ function toggleMember(u: AccessUser) {
 // ---- 工具 ----
 const toolSearch = ref('')
 const toolSource = ref('')
+// 依資料來源折疊；搜尋或選了來源時一律展開
+const fold = useCollapsed('access-tools')
+const toolFiltering = computed(() => !!toolSearch.value.trim() || !!toolSource.value)
+const shownIds = computed(() => shownSources.value.map(s => s.id))
 const wholeSource = (s: AccessSource) => !!role.value?.tools.some(t => t.source === s.id && !t.tool)
 const hasTool = (s: AccessSource, tool: string) => wholeSource(s) || !!role.value?.tools.some(t => t.source === s.id && t.tool === tool)
 function toggleWhole(s: AccessSource) {
@@ -262,12 +267,18 @@ function discard() {
             </select>
             <button class="icon-btn" :title="tr('重新讀取各資料來源的工具清單')" :disabled="loading" @click="load(true)"><Icon name="refresh" :size="14" /></button>
           </div>
+          <div v-if="shownIds.length > 1 && !toolFiltering" class="fold-all small">
+            <a href="#" @click.prevent="fold.setAll(shownIds, fold.allClosed(shownIds))">{{ fold.allClosed(shownIds) ? tr('全部展開') : tr('全部收合') }}</a>
+          </div>
 
           <div class="sources">
             <section v-for="s in shownSources" :key="s.id" class="source" :class="{ whole: wholeSource(s) }">
-              <div class="source-head">
-                <Icon :name="sourceKindIcon(s.kind as DataSourceKind, s.id)" :size="16" />
-                <b>{{ s.name }}</b>
+              <div class="source-head" :class="{ folded: !fold.isOpen(s.id, toolFiltering) }">
+                <button class="fold-btn" :aria-expanded="fold.isOpen(s.id, toolFiltering)" :title="fold.isOpen(s.id, toolFiltering) ? tr('收合') : tr('展開')" @click="fold.toggle(s.id)">
+                  <Icon :name="fold.isOpen(s.id, toolFiltering) ? 'chevronDown' : 'chevronRight'" :size="13" />
+                  <Icon :name="sourceKindIcon(s.kind as DataSourceKind, s.id)" :size="16" />
+                  <b>{{ s.name }}</b>
+                </button>
                 <span class="muted small">{{ wholeSource(s) ? tr('全部開放') : tr('已開放 {0} / {1}', grantedIn(s), s.tools.length) }}</span>
                 <span class="grow" />
                 <label class="switch" :title="tr('開放整個來源，之後新增的工具也會自動開放')">
@@ -276,6 +287,7 @@ function discard() {
                   {{ tr('整個來源') }}
                 </label>
               </div>
+              <template v-if="fold.isOpen(s.id, toolFiltering)">
               <div v-if="s.loading" class="muted small tool-row"><span class="spinner sm" /> {{ tr('正在讀取工具清單…') }}</div>
               <div v-else-if="s.error && !s.tools.length" class="small tool-row bad">{{ tr('讀取工具清單失敗：{0}', s.error) }}</div>
               <label v-for="t in s.tools" :key="t.tool" class="tool-row" :class="{ on: hasTool(s, t.tool), locked: wholeSource(s) }">
@@ -285,6 +297,7 @@ function discard() {
                 <span v-if="t.datasets.length > 1" class="muted small" :title="t.datasets.join('、')">{{ tr('{0} 個資料集', t.datasets.length) }}</span>
                 <code v-if="!(t.datasets.length === 1 && t.datasets[0] === t.tool)" class="tool-id">{{ t.tool }}</code>
               </label>
+              </template>
             </section>
             <p v-if="!shownSources.length" class="muted small pad">{{ sources.length ? tr('沒有符合的工具。') : tr('還沒有資料來源。系統管理員在「設定 → 資料來源」新增後，就能在這裡開放給角色。') }}</p>
           </div>
@@ -401,6 +414,12 @@ function discard() {
 .source.whole { border-color: #8CBDEB; }
 .source-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #FAF9F8; border-bottom: 1px solid var(--line); }
 .source-head :deep(svg) { color: var(--fg-2); }
+.source-head.folded { border-bottom: none; }
+.fold-btn { display: inline-flex; align-items: center; gap: 8px; border: none; background: none; font: inherit; color: inherit; cursor: pointer; padding: 2px 4px; margin-left: -4px; border-radius: 4px; min-width: 0; text-align: left; }
+.fold-btn:hover { background: #F0EFEE; }
+.fold-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fold-btn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-all { text-align: right; margin: -4px 0 6px; }
 .tool-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 14px; border-bottom: 1px solid #F3F2F1; cursor: pointer; font-size: 13px; }
 .tool-row:last-child { border-bottom: none; }
 .tool-row:hover { background: #FAFAFA; }

@@ -10,6 +10,7 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { api, errorMessage } from '@/api/client'
 import { kindIcon } from '@/utils/catalog'
+import { useCollapsed } from '@/utils/collapse'
 import type { CatalogDataset, QueryResponse, UploadedDataset, UploadInfo, WidgetSpec } from '@/api/types'
 import UploadDialog from '@/components/uploads/UploadDialog.vue'
 import DataPathPicker from '@/components/common/DataPathPicker.vue'
@@ -17,6 +18,7 @@ import UploadSettingsDialog from '@/components/uploads/UploadSettingsDialog.vue'
 
 const app = useAppStore()
 const current = ref<CatalogDataset>()
+const fold = useCollapsed('tools')
 const argsText = ref('{}')
 const sql = ref('SELECT * FROM data LIMIT 500')
 const response = ref<QueryResponse>()
@@ -175,8 +177,16 @@ async function run() {
         <div v-if="filtering" class="muted small count">{{ tr('符合 {0} 個', matchCount) }} <a href="#" @click.prevent="search = ''; sourceFilter = ''">{{ tr('清除') }}</a></div>
       </div>
       <div v-if="app.catalogLoading" class="muted small pad"><span class="spinner sm" /> {{ tr('讀取中…') }}</div>
+      <div v-if="sources.length > 1 && !filtering" class="fold-all small">
+        <a href="#" @click.prevent="fold.setAll(sources.map(x => x.sourceId), fold.allClosed(sources.map(x => x.sourceId)))">{{ fold.allClosed(sources.map(x => x.sourceId)) ? tr('全部展開') : tr('全部收合') }}</a>
+      </div>
       <div v-for="s in sources" :key="s.sourceId" class="group">
-        <div class="src"><Icon :name="kindIcon[s.kind]" :size="14" /> {{ s.sourceName }}</div>
+        <button class="src" :aria-expanded="fold.isOpen(s.sourceId, filtering)" @click="fold.toggle(s.sourceId)">
+          <Icon :name="fold.isOpen(s.sourceId, filtering) ? 'chevronDown' : 'chevronRight'" :size="12" class="chev" />
+          <Icon :name="kindIcon[s.kind]" :size="14" /> <span class="src-name">{{ s.sourceName }}</span>
+          <span class="src-count">{{ s.datasets.length }}</span>
+        </button>
+        <template v-if="fold.isOpen(s.sourceId, filtering)">
         <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? tr('正在更新資料集清單…') : tr('正在讀取資料集（第一次會比較久，讀完會自動出現）…') }}</div>
             <ErrorHint v-else-if="s.error" :error="s.error" compact />
         <template v-for="(d, i) in s.datasets" :key="d.key">
@@ -188,6 +198,7 @@ async function run() {
         <div v-if="s.sourceId === 'uploads' && !s.datasets.length" class="muted small pad">
           {{ tr('還沒有自訂資料集。') }}<a href="#" @click.prevent="uploading = {}">{{ tr('上傳 CSV / Excel') }}</a>
         </div>
+        </template>
       </div>
       <div v-if="filtering && !matchCount" class="muted small pad">{{ tr('沒有符合的工具。') }}</div>
       <p v-if="!auth.canManageAccess" class="muted small pad role-hint">{{ tr('看不到需要的工具？工具依角色開放，請工具管理員把它加到你的角色。') }}</p>
@@ -321,7 +332,13 @@ async function run() {
 .filters .count { display: flex; gap: 8px; }
 .role-hint { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
 .group { margin-bottom: 8px; }
-.src { display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; }
+.src { display: flex; align-items: center; gap: 6px; padding: 7px 12px 7px 8px; font-size: 12px; font-weight: 600; width: 100%; border: none; background: none; font-family: inherit; color: inherit; cursor: pointer; text-align: left; border-radius: 4px; }
+.src:hover { background: #F3F2F1; }
+.src:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.src .chev { color: var(--fg-3); flex: none; }
+.src-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-count { font-weight: 400; font-size: 11px; color: var(--fg-3); background: #F3F2F1; border-radius: 8px; padding: 0 6px; }
+.fold-all { text-align: right; padding: 0 12px 4px; }
 .item { display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 30px; font-size: 12px; cursor: pointer; }
 .item:hover { background: #F3F2F1; }
 .item.on { background: #EDEBE9; font-weight: 600; }

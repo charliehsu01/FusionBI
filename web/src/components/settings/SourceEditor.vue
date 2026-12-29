@@ -319,4 +319,10 @@ function setTransport(t: McpTransportKind) {
 .tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .tools code { background: #fff; }
 .spacer { flex: 1; }
+/* 窄螢幕：範本一個一列；標頭 / 環境變數的列換行 */
+@media (max-width: 700px) {
+  .presets, .grid2 { grid-template-columns: 1fr; }
+  .pair { grid-template-columns: 1fr auto 24px; }
+  .pair > :first-child { grid-column: 1 / -1; }
+}
 </style>

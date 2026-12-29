@@ -471,6 +471,8 @@ const openAiModels = [
 .nav button:hover { background: #F3F2F1; }
 .nav button.on { background: #EDEBE9; font-weight: 600; box-shadow: inset 3px 0 0 var(--brand); }
 .content { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 32px; }
+/* 寬螢幕：設定內容限制寬度並置中，按鈕不會離文字太遠 */
+.content > * { max-width: 1240px; margin-left: auto; margin-right: auto; }
 .narrow { max-width: 760px; }
 h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 16px; }
@@ -523,4 +525,28 @@ h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .about { font-size: 13px; line-height: 1.7; }
 .about ul { margin: 0; padding-left: 20px; }
 .toolwarn { margin-top: 6px; color: #8A6100; background: #FFF4CE; padding: 6px 8px; font-size: 12px; }
+/* 平板以下：左側選單改成上方可左右滑動的一排；手機：卡片與表單改成一欄 */
+@media (max-width: 900px) {
+  .settings { flex-direction: column; }
+  .nav { width: auto; flex: none; flex-direction: row; overflow-x: auto; padding: 6px 8px; border-right: none; border-bottom: 1px solid var(--line); gap: 2px; scrollbar-width: thin; }
+  .nav h1 { display: none; }
+  .nav button { white-space: nowrap; flex: none; padding: 8px 12px; font-size: 13px; }
+  .nav button.on { box-shadow: inset 0 -3px 0 var(--brand); }
+  .content { padding: 18px 20px; }
+  .providers { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  .content { padding: 14px 12px; }
+  .head { flex-direction: column; align-items: stretch; gap: 12px; }
+  .subtabs { overflow-x: auto; }
+  .subtabs button { white-space: nowrap; flex: none; padding: 9px 12px; }
+  .src-filters { flex-wrap: wrap; }
+  .src-filters input { flex: 1 1 100%; }
+  .source { flex-wrap: wrap; padding: 12px; }
+  .source .info { flex: 1 1 calc(100% - 60px); }
+  .source .actions { flex: 1 1 100%; flex-wrap: wrap; }
+  .mono { white-space: normal; word-break: break-all; }
+  .providers, .sub-options, .grid2 { grid-template-columns: 1fr; }
+  .row { flex-wrap: wrap; }
+}
 </style>

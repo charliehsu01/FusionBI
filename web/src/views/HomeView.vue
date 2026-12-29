@@ -199,18 +199,18 @@ async function remove(id: string, title: string) {
       <section class="panel">
         <h2>{{ tr('報表') }}</h2>
         <table v-if="myReports.length" class="list">
-          <thead><tr><th>{{ tr('名稱') }}</th><th>{{ tr('擁有者') }}</th><th>{{ tr('頁面') }}</th><th>{{ tr('視覺效果') }}</th><th>{{ tr('更新') }}</th><th /></tr></thead>
+          <thead><tr><th>{{ tr('名稱') }}</th><th class="c-owner">{{ tr('擁有者') }}</th><th class="c-num">{{ tr('頁面') }}</th><th class="c-num">{{ tr('視覺效果') }}</th><th class="c-time">{{ tr('更新') }}</th><th /></tr></thead>
           <tbody>
             <tr v-for="r in myReports" :key="r.id" @click="router.push({ name: 'report', params: { id: r.id } })">
               <td><div class="name"><Icon name="report" class="ic" /><div><b>{{ r.title }}</b>
                 <span v-if="r.myAccess === 'view'" class="perm view" :title="tr('分享給你的權限：只能看（可以另存副本來改）')">{{ tr('只能看') }}</span>
                 <span v-else-if="r.myAccess === 'edit'" class="perm edit" :title="tr('分享給你的權限：可以編輯（不能刪除、不能改分享）')">{{ tr('可以編輯') }}</span>
                 <span v-if="r.shared && r.myAccess === 'manage'" class="perm shared" :title="tr('已分享給其他人')"><Icon name="share" :size="10" /> {{ tr('已分享') }}</span>
-                <div class="muted small">{{ r.description }}</div></div></div></td>
-              <td class="muted small">{{ isMine(r) ? tr('我') : r.ownerName }}</td>
-              <td>{{ r.pageCount }}</td>
-              <td>{{ r.visualCount }}</td>
-              <td class="muted">{{ timeAgo(r.updatedAt) }}</td>
+                <div class="muted small desc">{{ r.description }}</div></div></div></td>
+              <td class="muted small c-owner">{{ isMine(r) ? tr('我') : r.ownerName }}</td>
+              <td class="c-num">{{ r.pageCount }}</td>
+              <td class="c-num">{{ r.visualCount }}</td>
+              <td class="muted c-time nowrap">{{ timeAgo(r.updatedAt) }}</td>
               <td class="acts">
                 <button class="btn-icon sm" :title="tr('複製報表')" @click.stop="openCopy(r.id, r.title)"><Icon name="copy" :size="14" /></button>
                 <button v-if="r.myAccess === 'manage'" class="btn-icon sm" :title="tr('刪除')" @click.stop="remove(r.id, r.title)"><Icon name="trash" :size="14" /></button>
@@ -267,7 +267,8 @@ async function remove(id: string, title: string) {
 .perm.edit { background: #EFF8FF; color: #175CD3; }
 .perm.shared { background: #ECFDF3; color: #027A48; }
 .home { flex: 1; overflow: auto; padding: 28px 36px; background: #FAF9F8; }
-.home > section, .home > .hero { max-width: 1240px; }
+.home > section, .home > .hero { max-width: 1240px; margin-left: auto; margin-right: auto; }
+/* 寬螢幕：內容置中，不會全部擠在左邊 */
 .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 36px 40px; margin-bottom: 28px; }
 .hero h1 { margin: 0; font-size: 30px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; }
 /* 標題固定在「一份」後面換行，每一行內不再斷開 */
@@ -308,7 +309,7 @@ async function remove(id: string, title: string) {
 .dc-desc { font-size: 12px; color: var(--fg-2); line-height: 1.5; }
 .admin-links { margin: 10px 0 0; color: var(--fg-2); display: flex; gap: 14px; align-items: center; }
 
-.reports { margin-bottom: 24px; max-width: 1240px; }
+.reports { margin-bottom: 24px; max-width: 1240px; margin-left: auto; margin-right: auto; }
 .modal-intro { margin: 0 0 14px; line-height: 1.6; }
 .tutorials { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow: auto; }
 .tutorial { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
@@ -318,22 +319,39 @@ async function remove(id: string, title: string) {
 .t-body p { margin: 4px 0 0; font-size: 13px; color: var(--fg-2); line-height: 1.55; }
 .t-acts { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .nowrap { white-space: nowrap; }
+/* 報表說明最多兩行，清單才不會被長說明撐得很高 */
+.list .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
+.list .c-owner { white-space: nowrap; }
+/* 平板：資源卡兩欄；手機：一欄、縮小留白，報表清單只留名稱與更新時間 */
+@media (max-width: 1100px) {
+  .data-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1000px) {
   .hero { grid-template-columns: 1fr; padding: 28px 24px; gap: 24px; }
   .hero h1 { font-size: 24px; }
 }
-@media (max-width: 480px) {
-  .hero h1 .line { white-space: normal; }
-  .data-grid { grid-template-columns: 1fr 1fr; }
+@media (max-width: 900px) {
+  .list .c-num { display: none; }
 }
 @media (max-width: 600px) {
+  .home { padding: 16px 12px; }
+  .hero { padding: 20px 16px; border-radius: 10px; margin-bottom: 20px; }
+  .hero h1 { font-size: 21px; }
+  .hero h1 .line { white-space: normal; }
+  .hero-text p { font-size: 14px; }
+  .cta .btn.lg { flex: 1 1 100%; justify-content: center; }
   .data-grid { grid-template-columns: 1fr; }
+  .admin-links { flex-wrap: wrap; gap: 6px 14px; }
+  .panel { padding: 14px 12px; }
+  .list .c-owner { display: none; }
+  .list td { padding: 10px 6px; }
+  .list .desc { -webkit-line-clamp: 1; }
 }
 .panel { background: #fff; border: 1px solid var(--line); padding: 16px 20px; }
 .panel h2 { margin-bottom: 12px; }
 .mt { margin-top: 20px !important; }
 .list { width: 100%; border-collapse: collapse; font-size: 13px; }
-.list th { text-align: left; font-weight: 600; font-size: 12px; color: var(--fg-2); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.list th { white-space: nowrap; text-align: left; font-weight: 600; font-size: 12px; color: var(--fg-2); padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .list td { padding: 10px 8px; border-bottom: 1px solid #F3F2F1; }
 .list tbody tr { cursor: pointer; }
 .list tbody tr:hover { background: #F3F2F1; }

@@ -193,4 +193,5 @@ section > p { line-height: 1.7; }
 .mode input { margin-top: 4px; }
 .mode div { display: flex; flex-direction: column; }
 .mode span { color: var(--fg-2); font-size: 12px; }
+@media (max-width: 700px) { .modes { grid-template-columns: 1fr; } .copyrow, .actions { flex-wrap: wrap; } }
 </style>

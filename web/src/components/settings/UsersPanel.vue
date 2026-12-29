@@ -132,7 +132,7 @@ const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString(dateLocale, {
     </label>
 
     <div v-if="loading" class="muted small"><span class="spinner sm" /> {{ tr('讀取中…') }}</div>
-    <table v-else class="list">
+    <div v-else class="table-wrap"><table class="list">
       <thead><tr><th>{{ tr('帳號') }}</th><th>{{ tr('顯示名稱') }}</th><th>{{ tr('角色') }}</th><th>{{ tr('狀態') }}</th><th>{{ tr('最後登入') }}</th><th /></tr></thead>
       <tbody>
         <tr v-for="u in users" :key="u.id" :class="{ off: u.disabled }">
@@ -157,7 +157,7 @@ const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString(dateLocale, {
           </div></td>
         </tr>
       </tbody>
-    </table>
+    </table></div>
 
     <Modal v-if="creating" :title="tr('新增使用者')" width="440px" @close="creating = false">
       <form class="form" @submit.prevent="create">
@@ -222,4 +222,12 @@ tr.off td { color: var(--fg-3); }
 .pw { display: flex; gap: 6px; }
 .pw input { flex: 1; font-family: ui-monospace, Menlo, monospace; }
 .error { background: #FDE7E9; color: #A4262C; padding: 8px 10px; font-size: 13px; }
+/* 窄螢幕：說明與按鈕上下排，表格可以左右滑動 */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 900px) {
+  .list { min-width: 760px; }
+}
+@media (max-width: 600px) {
+  .head { flex-direction: column; align-items: stretch; }
+}
 </style>

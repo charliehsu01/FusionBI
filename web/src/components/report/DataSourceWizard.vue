@@ -14,6 +14,7 @@ import { useReportStore } from '@/stores/report'
 import { useAuthStore } from '@/stores/auth'
 import { api, errorMessage } from '@/api/client'
 import { datasetFromCatalog, sourceKindIcon, sourceKindLabel } from '@/utils/catalog'
+import { useCollapsed } from '@/utils/collapse'
 import UploadDialog from '@/components/uploads/UploadDialog.vue'
 import DataPathPicker from '@/components/common/DataPathPicker.vue'
 import type { UploadedDataset } from '@/api/types'
@@ -89,6 +90,12 @@ function ago(iso: string): string {
 const keyOf = (d: CatalogDataset) => `${d.source}|${d.key}`
 
 const sourceFilter = ref('')
+// 依資料來源折疊；搜尋或篩選時一律展開
+const fold = useCollapsed('wizard')
+const filteringList = computed(() => !!search.value.trim() || !!sourceFilter.value)
+/** 這個來源已勾選幾個（收合時也看得到） */
+const pickedIn = (s: { source?: string; sourceId: string }) =>
+  Object.keys(picked.value).filter(k => k.startsWith(s.sourceId + '|')).length
 const sources = computed(() => {
   const q = search.value.trim().toLowerCase()
   return (app.catalog?.sources ?? [])
@@ -319,7 +326,8 @@ async function onUploaded(ds: UploadedDataset) {
         <div v-if="noMatch" class="muted small">{{ tr('沒有符合的資料集。') }}<a href="#" @click.prevent="search = ''; sourceFilter = ''">{{ tr('清除篩選') }}</a></div>
         <div class="list">
           <div v-for="s in sources" :key="s.sourceId" class="src">
-            <div class="src-head"><Icon :name="sourceKindIcon(s.kind, s.sourceId)" :size="16" /><b>{{ s.sourceName }}</b><span class="tag">{{ sourceKindLabel(s.kind, s.sourceId) }}</span><span v-if="s.fetchedAt && !s.loading" class="muted small fetched" :title="tr('資料集清單有快取，按上方重新整理可立即更新')">{{ tr('{0}更新', ago(s.fetchedAt)) }}</span></div>
+            <div class="src-head" role="button" tabindex="0" :aria-expanded="fold.isOpen(s.sourceId, filteringList)" @click="fold.toggle(s.sourceId)" @keydown.enter.prevent="fold.toggle(s.sourceId)" @keydown.space.prevent="fold.toggle(s.sourceId)"><Icon :name="fold.isOpen(s.sourceId, filteringList) ? 'chevronDown' : 'chevronRight'" :size="12" class="chev" /><Icon :name="sourceKindIcon(s.kind, s.sourceId)" :size="16" /><b>{{ s.sourceName }}</b><span class="src-count">{{ s.datasets.length }}</span><span v-if="pickedIn(s) > 0" class="src-picked">{{ tr('已選 {0}', pickedIn(s)) }}</span><span class="tag">{{ sourceKindLabel(s.kind, s.sourceId) }}</span><span v-if="s.fetchedAt && !s.loading" class="muted small fetched" :title="tr('資料集清單有快取，按上方重新整理可立即更新')">{{ tr('{0}更新', ago(s.fetchedAt)) }}</span></div>
+            <template v-if="fold.isOpen(s.sourceId, filteringList)">
             <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? tr('正在更新資料集清單…') : tr('正在讀取資料集（第一次會比較久，讀完會自動出現）…') }}</div>
             <ErrorHint v-else-if="s.error" :error="s.error" compact />
             <template v-for="(d, i) in s.datasets" :key="d.key">
@@ -332,6 +340,7 @@ async function onUploaded(ds: UploadedDataset) {
                 <div class="muted small">{{ d.fields.length ? tr('{0} 個欄位', d.fields.length) : isParamNotice(d.error) ? tr('需要填參數，預覽時可以填寫') : tr('欄位未知') }}{{ d.error && !isParamNotice(d.error) ? ' · ⚠ ' + d.error : '' }}{{ isTableauSource(d) ? tr(' · 可用查詢建構器拆成多個資料集') : '' }}</div>
               </div>
             </div>
+            </template>
             </template>
           </div>
         </div>
@@ -439,7 +448,12 @@ async function onUploaded(ds: UploadedDataset) {
 .search-row input { flex: 1; }
 .search-row .src-filter { width: 140px; flex: none; }
 .list { flex: 1; overflow-y: auto; border: 1px solid var(--line); }
-.src-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #FAF9F8; border-bottom: 1px solid var(--line); font-size: 13px; position: sticky; top: 0; }
+.src-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #FAF9F8; border-bottom: 1px solid var(--line); font-size: 13px; position: sticky; top: 0; cursor: pointer; user-select: none; }
+.src-head:hover { background: #F3F2F1; }
+.src-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.src-head .chev { color: var(--fg-3); flex: none; }
+.src-count { font-size: 11px; color: var(--fg-3); background: #EDEBE9; border-radius: 8px; padding: 0 6px; }
+.src-picked { font-size: 11px; color: #0F6CBD; background: #EBF3FC; border-radius: 8px; padding: 0 6px; }
 .tag { font-size: 10px; background: #EDEBE9; padding: 1px 6px; border-radius: 8px; color: var(--fg-2); }
 .ds { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid #F3F2F1; cursor: pointer; }
 .ds:hover { background: #F3F2F1; }

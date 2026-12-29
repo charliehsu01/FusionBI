@@ -167,4 +167,7 @@ h3 { font-size: 15px; margin: 22px 0 6px; }
 .admin-url span { color: var(--fg-2); font-size: 12px; }
 .admin-url code { margin-top: 4px; font-size: 12px; word-break: break-all; }
 .apply { display: flex; gap: 10px; align-items: center; margin: 12px 0 4px; }
+/* 窄螢幕：登入方式一個一列 */
+@media (max-width: 900px) { .methods { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .admin-url { flex-wrap: wrap; } .apply { flex-wrap: wrap; } }
 </style>

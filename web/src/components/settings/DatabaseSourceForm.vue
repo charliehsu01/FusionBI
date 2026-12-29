@@ -290,4 +290,10 @@ h4 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 6px; }
 .warn { color: #B54708; margin: 0; }
 .check.sm { font-size: 12px; white-space: nowrap; }
 @media (max-width: 760px) { .grid2, .grid3, .grid3q { grid-template-columns: 1fr; } .param { grid-template-columns: 1fr 1fr; } }
+/* 窄螢幕：欄位改成一欄，參數列換行 */
+@media (max-width: 700px) {
+  .grid2, .grid3, .grid3q { grid-template-columns: 1fr; }
+  .param { grid-template-columns: 1fr 1fr; }
+  .manual { flex-wrap: wrap; }
+}
 </style>

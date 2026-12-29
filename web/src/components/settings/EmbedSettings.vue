@@ -280,4 +280,13 @@ h3 { font-size: 15px; margin: 22px 0 8px; }
 .key code { flex: 1; word-break: break-all; font-size: 13px; }
 .error { color: var(--danger); font-size: 12px; margin-bottom: 8px; }
 .pre { white-space: pre-line; }
+/* 窄螢幕：流程改成直排；系統的按鈕換到名稱下面 */
+@media (max-width: 700px) {
+  .flow { flex-direction: column; align-items: flex-start; }
+  .flow > :deep(svg) { transform: rotate(90deg); margin-left: 4px; }
+  .app { flex-wrap: wrap; }
+  .app-acts { flex: 1 1 100%; flex-wrap: wrap; }
+  .grid { grid-template-columns: 1fr; }
+  .key { flex-wrap: wrap; }
+}
 </style>
