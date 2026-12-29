@@ -28,7 +28,7 @@
   <text x="36" y="91" class="t">一般員工</text>
   <text x="112" y="91" class="s">從管理員設定好的連線挑資料集、建立報表、使用 Copilot</text>
   <text x="560" y="72" class="t">登入</text>
-  <text x="596" y="72" class="s">帳號密碼，或 Microsoft Entra ID（管理員一律用帳號密碼）</text>
+  <text x="596" y="72" class="s">帳號密碼、Microsoft Entra ID 或公司內部登入</text>
   <text x="560" y="91" class="t">部署</text>
   <text x="596" y="91" class="s">IIS 單一站台（前後端同站）或 Docker</text>
 

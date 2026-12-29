@@ -87,7 +87,7 @@ async function entraSaved() {
 <template>
   <section v-if="settings && draft && active" class="narrow">
     <h2>{{ tr('登入方式') }}</h2>
-    <p class="muted">{{ tr('選擇一般員工怎麼登入 FusionBI。') }}<b>{{ tr('系統管理員一律用帳號密碼登入') }}</b>{{ tr('，不受這裡的設定影響，所以單一登入設定錯了也不會被鎖在外面。') }}</p>
+    <p class="muted">{{ tr('選擇一般員工怎麼登入 FusionBI。') }}<b>{{ tr('有密碼的系統管理員隨時可以用帳號密碼登入') }}</b>{{ tr('，不受這裡的設定影響，所以單一登入設定錯了也不會被鎖在外面（系統會保留至少一位有密碼的管理員）。用單一登入的人被設成系統管理員後，也可以繼續用單一登入。') }}</p>
 
     <div class="admin-url">
       <Icon name="key" :size="16" />

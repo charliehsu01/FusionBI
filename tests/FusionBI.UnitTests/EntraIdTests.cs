@@ -113,25 +113,44 @@ public class EntraIdTests
     }
 
     [Fact]
-    public async Task Admins_cannot_sign_in_with_entra_and_need_a_password_before_promotion()
+    public async Task Sso_users_can_be_admins_but_local_admins_are_not_auto_linked()
     {
         var store = new MemoryUsers();
         var svc = new UserService(store, TimeProvider.System);
         var admin = await svc.SetupAsync(new SetupRequest("admin", "", "password123"), default);
 
-        // 帳號名稱等於 email 的管理員：不能用 Entra 登入，也不會被綁定
+        // 本機建立、帳號名稱等於 email 的管理員：不會被自動綁定，要用帳號密碼登入
         await svc.CreateAsync(new CreateUserRequest("amy@contoso.com", "Amy", "temp-pass-1", UserRole.Admin), default);
         Assert.Contains("帳號密碼登入", (await svc.ExternalLoginAsync(Amy, autoCreate: true, "", default)).Error);
         Assert.Null(store.Users.Single(u => u.Username == "amy@contoso.com").ExternalId);
 
-        // Entra 自動建立的帳號（沒有本機密碼）不能直接升為管理員
+        // SSO 自動建立的帳號（沒有本機密碼）可以直接升為管理員，之後繼續用 SSO 登入
         var bobId = new ExternalIdentity("entra", "tid-1:oid-b", "bob@contoso.com", "bob@contoso.com", "Bob");
         var (bob, _) = await svc.ExternalLoginAsync(bobId, autoCreate: true, "", default);
-        await Assert.ThrowsAsync<UserRuleException>(() => svc.UpdateAsync(bob!.Id, new UpdateUserRequest(null, UserRole.Admin, null, null), admin.Id, default));
-        // 設定密碼後可以升為管理員，之後就不能再用 Entra 登入
-        await svc.UpdateAsync(bob!.Id, new UpdateUserRequest(null, UserRole.Admin, null, "bob-pass-12"), admin.Id, default);
-        Assert.Contains("帳號密碼登入", (await svc.ExternalLoginAsync(bobId, autoCreate: true, "", default)).Error);
-        Assert.NotNull((await svc.LoginAsync(new LoginRequest("bob@contoso.com", "bob-pass-12"), default)).User);
+        await svc.UpdateAsync(bob!.Id, new UpdateUserRequest(null, UserRole.Admin, null, null), admin.Id, default);
+        var (again, error) = await svc.ExternalLoginAsync(bobId, autoCreate: true, "", default);
+        Assert.Null(error);
+        Assert.Equal(UserRole.Admin, again!.Role);
+        // 沒有本機密碼，不能用空密碼走帳號密碼登入
+        Assert.Null((await svc.LoginAsync(new LoginRequest("bob@contoso.com", ""), default)).User);
+    }
+
+    [Fact]
+    public async Task Keeps_at_least_one_admin_who_can_sign_in_with_a_password()
+    {
+        var store = new MemoryUsers();
+        var svc = new UserService(store, TimeProvider.System);
+        var admin = await svc.SetupAsync(new SetupRequest("admin", "", "password123"), default);
+        var bobId = new ExternalIdentity("entra", "tid-1:oid-b", "bob@contoso.com", "bob@contoso.com", "Bob");
+        var (bob, _) = await svc.ExternalLoginAsync(bobId, autoCreate: true, "", default);
+        await svc.UpdateAsync(bob!.Id, new UpdateUserRequest(null, UserRole.Admin, null, null), admin.Id, default);
+
+        // bob（只有 SSO）不能把唯一有密碼的管理員降級或刪除
+        await Assert.ThrowsAsync<UserRuleException>(() => svc.UpdateAsync(admin.Id, new UpdateUserRequest(null, UserRole.Member, null, null), bob.Id, default));
+        await Assert.ThrowsAsync<UserRuleException>(() => svc.DeleteAsync(admin.Id, bob.Id, default));
+        // bob 設了密碼之後就可以
+        await svc.UpdateAsync(bob.Id, new UpdateUserRequest(null, null, null, "bob-pass-12"), admin.Id, default);
+        await svc.UpdateAsync(admin.Id, new UpdateUserRequest(null, UserRole.Member, null, null), bob.Id, default);
     }
 
     [Fact]

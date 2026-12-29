@@ -2,7 +2,7 @@
 
 啟用後，登入頁會多一個「使用 Microsoft 帳號登入」按鈕，**一般員工**用公司的 Microsoft 365 帳號就能登入 FusionBI。
 
-**系統管理員一律用帳號密碼登入**，不能用 Microsoft 帳號登入。這樣即使 Entra ID 設定有誤、或公司帳號被盜用，也拿不到 FusionBI 的管理權限，管理員隨時都能登入修正。
+用 Microsoft 登入建立的帳號被設成系統管理員後，**也可以繼續用 Microsoft 帳號登入**。本機建立的系統管理員帳號不會自動和 Microsoft 帳號綁定（避免名稱相同就拿到管理權限）。系統會保留至少一位有本機密碼的管理員，Entra ID 設定有誤時仍能從 `/admin-login` 用帳號密碼登入修正。
 
 FusionBI 使用 OpenID Connect 授權碼流程 + PKCE：密碼只在 Microsoft 的登入頁輸入，FusionBI 拿不到；FusionBI 只取得登入者的姓名、email 與識別碼。
 

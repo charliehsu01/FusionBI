@@ -72,7 +72,14 @@ public static class PasswordHasher
 public sealed partial class UserService(IUserStore store, TimeProvider clock)
 {
     public const int MinPasswordLength = 8;
-    public const string AdminMustUsePassword = "系統管理員帳號請使用帳號密碼登入，不能用單一登入（Microsoft 或公司帳號）。";
+    /// <summary>
+    /// 系統管理員也可以用單一登入，但至少要保留一位「有本機密碼、啟用中」的管理員：
+    /// 單一登入設定錯了或外部服務壞掉時，還能從 /admin-login 用帳號密碼進來修正。
+    /// </summary>
+    public const string LastPasswordAdmin = "至少要保留一位可以用帳號密碼登入的系統管理員，單一登入出問題時才進得來。請先替其他管理員設定密碼。";
+    private static bool IsPasswordAdmin(AppUser u) => u.Role == UserRole.Admin && !u.Disabled && !string.IsNullOrEmpty(u.PasswordHash);
+    /// <summary>本機建立的系統管理員帳號不會自動和單一登入綁定（避免外部帳號名稱剛好相同就拿到管理員權限）。</summary>
+    public const string LocalAdminNotLinked = "這是本機建立的系統管理員帳號，請用帳號密碼登入（為了安全，不會自動和單一登入的帳號綁定）。";
     private const int MaxFailures = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 
@@ -195,7 +202,7 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
     /// 1. 已經綁定這個外部帳號的使用者；
     /// 2. 管理員事先建立、帳號名稱等於登入者 email / UPN 的一般員工帳號（第一次登入時自動綁定）；
     /// 3. 允許自動建立時，建立「一般員工」帳號（沒有本機密碼，只能用 Entra ID 登入）。
-    /// 對應到的帳號是系統管理員時拒絕登入，也不會綁定。
+    /// 已經綁定的帳號被設成系統管理員後，也可以繼續用單一登入；但本機建立的管理員帳號不會被自動綁定。
     /// </summary>
     public async Task<(AppUser? User, string? Error)> ExternalLoginAsync(ExternalIdentity id, bool autoCreate, string allowedDomains, CancellationToken ct)
     {
@@ -215,7 +222,7 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
                 var name = id.Username.Trim();
                 user = users.FirstOrDefault(u => u.ExternalId is null && string.Equals(u.Username, name, StringComparison.OrdinalIgnoreCase));
                 if (user is { Role: UserRole.Admin })
-                    return (null, AdminMustUsePassword);
+                    return (null, LocalAdminNotLinked);
                 if (user is not null)
                 {
                     user.ExternalProvider = id.Provider;
@@ -243,7 +250,6 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
                 users.Add(user);
             }
 
-            if (user.Role == UserRole.Admin) return (null, AdminMustUsePassword);
             if (user.Disabled) return (null, "這個帳號已被停用，請聯絡系統管理員。");
             user.Email = id.Email ?? user.Email;
             if (string.IsNullOrWhiteSpace(user.DisplayName) || user.DisplayName == user.Username) user.DisplayName = id.DisplayName;
@@ -320,10 +326,8 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
             throw new UserRuleException("系統至少需要一位啟用中的管理員，請先把其他人設為管理員。");
         if (id == actingUserId && (demote || disable))
             throw new UserRuleException("不能停用自己或移除自己的管理員權限，請由其他管理員操作。");
-
-        // 管理員一律用帳號密碼登入：沒有本機密碼的帳號（例如 Entra ID 自動建立的）要先設定密碼才能升為管理員
-        if (req.Role is UserRole.Admin && u.Role != UserRole.Admin && string.IsNullOrEmpty(u.PasswordHash) && string.IsNullOrEmpty(req.NewPassword))
-            throw new UserRuleException("系統管理員一律用帳號密碼登入。這個帳號還沒有本機密碼，請先按「重設密碼」設定密碼，再改成系統管理員。");
+        if ((demote || disable) && IsPasswordAdmin(u) && !users.Any(x => x.Id != u.Id && IsPasswordAdmin(x)))
+            throw new UserRuleException(LastPasswordAdmin);
 
         if (req.DisplayName is not null) u.DisplayName = req.DisplayName.Trim();
         if (req.Role is { } role && role != u.Role) { u.Role = role; u.SecurityStamp = NewStamp(); }
@@ -344,6 +348,8 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
         if (id == actingUserId) throw new UserRuleException("不能刪除自己的帳號。");
         if (u.Role == UserRole.Admin && !users.Any(x => x.Role == UserRole.Admin && !x.Disabled && x.Id != id))
             throw new UserRuleException("系統至少需要一位啟用中的管理員。");
+        if (IsPasswordAdmin(u) && !users.Any(x => x.Id != u.Id && IsPasswordAdmin(x)))
+            throw new UserRuleException(LastPasswordAdmin);
         users.Remove(u);
         return u;
     }, ct);

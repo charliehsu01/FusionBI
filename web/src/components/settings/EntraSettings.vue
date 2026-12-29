@@ -128,7 +128,7 @@ async function save() {
       <label class="field"><span>{{ tr('登入按鈕文字') }}</span>
         <input v-model="form.buttonText" />
       </label>
-      <p class="muted small">{{ tr('管理員事先建立、帳號名稱等於對方 email 的員工帳號，第一次用 Microsoft 登入時會自動綁定。') }}<b>{{ tr('系統管理員一律用帳號密碼登入') }}</b>{{ tr('，不能用 Microsoft 帳號登入。') }}</p>
+      <p class="muted small">{{ tr('管理員事先建立、帳號名稱等於對方 email 的員工帳號，第一次用 Microsoft 登入時會自動綁定。') }}{{ tr('用 Microsoft 登入建立的帳號被設成系統管理員後，也可以繼續用 Microsoft 登入；本機建立的系統管理員帳號不會自動綁定，仍用帳號密碼登入。') }}</p>
     </div>
 
     <button class="link small" @click="showAdvanced = !showAdvanced">{{ showAdvanced ? tr('收起進階設定') : tr('進階設定') }}</button>

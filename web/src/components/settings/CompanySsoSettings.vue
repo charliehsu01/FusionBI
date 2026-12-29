@@ -170,7 +170,7 @@ const pretty = (body?: string | null) => {
 <template>
   <section>
     <p class="muted">
-      {{ tr('給公司自己建置的登入中心：員工按「{0}」→ 到公司登入頁登入 → 登入中心把 token 交回來 → FusionBI 後端拿 token 呼叫公司的驗證 API，取得帳號與姓名後登入。系統管理員一律用帳號密碼登入。', form.buttonText || tr('使用公司帳號登入')) }}
+      {{ tr('給公司自己建置的登入中心：員工按「{0}」→ 到公司登入頁登入 → 登入中心把 token 交回來 → FusionBI 後端拿 token 呼叫公司的驗證 API，取得帳號與姓名後登入。用公司帳號登入的人被設成系統管理員後，也可以繼續用公司帳號登入。', form.buttonText || tr('使用公司帳號登入')) }}
     </p>
 
     <datalist id="sso-fields"><option v-for="f in fields" :key="f" :value="f" /></datalist>
