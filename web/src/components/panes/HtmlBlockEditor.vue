@@ -348,23 +348,23 @@ onBeforeUnmount(() => clearTimeout(timer))
 .head { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
 .tpl { font-size: 12px; min-width: 0; }
 .edit-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; flex-wrap: wrap; }
-.ai-hint { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: #8764B8; }
+.ai-hint { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: #8764B8; }
 .html-modal-box .tpl { max-width: 260px; }
-.html-modal-box .help { max-height: 30vh; overflow: auto; }
+.html-modal-box .help { max-height: calc(30 * var(--vh, 1vh)); overflow: auto; }
 .html-modal { position: fixed; inset: 0; z-index: 300; background: rgba(0, 0, 0, 0.4); display: flex; align-items: center; justify-content: center; }
-.html-modal-box { background: #fff; width: min(1400px, 94vw); max-height: 92vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+.html-modal-box { background: #fff; width: min(1400px, calc(94 * var(--vw, 1vw))); max-height: calc(92 * var(--vh, 1vh)); overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
 .html-modal-box header { display: flex; align-items: center; gap: 12px; }
 .html-modal-box h3 { margin: 0; font-size: 15px; flex: 1; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; }
 .preview { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); padding: 8px; background: var(--rt-card, #fff); min-height: 480px; }
 .preview > :last-child { flex: 1; }
 .fields { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.chip { font: inherit; font-size: 11px; border: 1px solid var(--line); background: #fff; padding: 1px 6px; cursor: pointer; border-radius: 2px; }
+.chip { font: inherit; font-size: 12px; border: 1px solid var(--line); background: #fff; padding: 1px 6px; cursor: pointer; border-radius: 2px; }
 .chip:hover { background: #F3F2F1; }
 .warn { color: #8A6100; margin: 0; padding-left: 16px; }
 .help { font-size: 12px; }
 .help summary { cursor: pointer; color: var(--fg-2); }
 .help table { border-collapse: collapse; margin: 6px 0; }
 .help td { padding: 3px 6px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
-.help code { font-size: 11px; white-space: nowrap; }
+.help code { font-size: 12px; white-space: nowrap; }
 </style>

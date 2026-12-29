@@ -251,7 +251,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
 .opt input, .inc input { width: auto; flex: none; margin: 0; }
 .note { background: #FFF4CE; padding: 4px 6px; }
 .data { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.grid-wrap { position: relative; overflow: auto; max-height: 52vh; border: 1px solid var(--line); }
+.grid-wrap { position: relative; overflow: auto; max-height: calc(52 * var(--vh, 1vh)); border: 1px solid var(--line); }
 .overlay { position: absolute; top: 40%; left: 50%; }
 .grid { border-collapse: collapse; font-size: 12px; min-width: 100%; }
 .grid th { position: sticky; top: 0; background: #FAF9F8; border-bottom: 1px solid var(--line); border-right: 1px solid #EDEBE9; padding: 4px; vertical-align: top; min-width: 120px; text-align: left; }
@@ -261,8 +261,8 @@ const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
 .grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .inc { display: inline-flex; vertical-align: middle; }
 .cname { width: calc(100% - 22px); font-size: 12px; padding: 2px 4px; font-weight: 600; }
-.ctype { width: 100%; font-size: 11px; padding: 1px 2px; margin-top: 3px; }
-.bad { color: #A4262C; font-size: 11px; font-weight: 400; margin-top: 2px; }
+.ctype { width: 100%; font-size: 12px; padding: 1px 2px; margin-top: 3px; }
+.bad { color: #A4262C; font-size: 12px; font-weight: 400; margin-top: 2px; }
 .warn { color: #8A6100; margin: 0; padding-left: 18px; }
 .err { color: var(--danger); }
 .error-box { margin-top: 10px; color: var(--danger); background: #FDE7E9; padding: 6px 8px; display: flex; gap: 6px; align-items: center; white-space: pre-wrap; }

@@ -418,8 +418,8 @@ function applyJson() {
 .sample-bar .btn { flex: none; }
 .ribbon-body { display: flex; align-items: stretch; height: 74px; padding: 4px 8px 0; overflow-x: auto; }
 .group { display: flex; align-items: flex-start; gap: 2px; padding: 0 8px; border-right: 1px solid #EDEBE9; position: relative; padding-bottom: 16px; }
-.group-label { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--fg-3); }
-.rb { border: 1px solid transparent; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 6px; font-size: 11px; color: var(--fg-1); min-width: 52px; border-radius: 2px; }
+.group-label { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--fg-3); }
+.rb { border: 1px solid transparent; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 6px; font-size: 12px; color: var(--fg-1); min-width: 52px; border-radius: 2px; }
 .rb:hover:not(:disabled) { background: #F3F2F1; border-color: #E1DFDD; }
 .rb:disabled { color: #A19F9D; cursor: default; }
 .rb.on { background: #EDEBE9; }
@@ -441,6 +441,6 @@ function applyJson() {
 .rail-right button.on { background: #EDEBE9; color: var(--fg-1); box-shadow: inset 2px 0 0 var(--brand); }
 .rail-right .ai { color: #744EC2; }
 .load-error { padding: 24px; color: var(--danger); display: flex; gap: 8px; }
-.json { width: 100%; height: 60vh; box-sizing: border-box; }
+.json { width: 100%; height: calc(60 * var(--vh, 1vh)); box-sizing: border-box; }
 .error { color: var(--danger); }
 </style>

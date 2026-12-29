@@ -150,10 +150,10 @@ h3 { font-size: 12px; font-weight: 600; margin: 16px 0 8px; display: flex; gap: 
 .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .looks button { border: 1px solid var(--line); background: #fff; padding: 6px 8px; text-align: left; cursor: pointer; font: inherit; display: flex; flex-direction: column; gap: 2px; border-radius: 6px; }
 .looks button b { font-size: 12px; }
-.looks button span { font-size: 11px; color: var(--fg-2); line-height: 1.4; }
+.looks button span { font-size: 12px; color: var(--fg-2); line-height: 1.4; }
 .looks button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.preset { border: 1px solid var(--line); background: #fff; padding: 4px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; font-size: 11px; }
+.preset { border: 1px solid var(--line); background: #fff; padding: 4px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; font-size: 12px; }
 .preset.on { border-color: #252423; box-shadow: 0 0 0 1px #252423; }
 .preset:disabled { cursor: default; opacity: 0.6; }
 .sample { height: 44px; display: flex; padding: 6px; }
@@ -164,7 +164,7 @@ h3 { font-size: 12px; font-weight: 600; margin: 16px 0 8px; display: flex; gap: 
 .hex { font-family: ui-monospace, monospace; font-size: 12px; padding: 3px 6px; min-width: 0; }
 .palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .swatch { position: relative; }
-.swatch .rm { position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; border-radius: 50%; border: none; background: #605E5C; color: #fff; font-size: 10px; line-height: 14px; padding: 0; cursor: pointer; display: none; }
+.swatch .rm { position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; border-radius: 50%; border: none; background: #605E5C; color: #fff; font-size: 11px; line-height: 14px; padding: 0; cursor: pointer; display: none; }
 .swatch:hover .rm { display: block; }
 .add { border: 1px dashed var(--line); width: 32px; height: 24px; }
 .link { border: none; background: none; color: var(--accent); padding: 0; margin-top: 6px; cursor: pointer; }

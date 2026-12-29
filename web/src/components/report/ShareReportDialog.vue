@@ -110,7 +110,7 @@ async function save() {
 .everyone { border: 1px solid var(--line); padding: 10px 12px; margin: 8px 0 14px; }
 .spacer { flex: 1; }
 h4 { font-size: 13px; margin: 0 0 6px; display: flex; align-items: center; gap: 6px; }
-.count { font-size: 11px; font-weight: 600; background: #F2F4F7; color: #475467; border-radius: 10px; padding: 0 7px; }
+.count { font-size: 12px; font-weight: 600; background: #F2F4F7; color: #475467; border-radius: 10px; padding: 0 7px; }
 .picker input { width: 100%; }
 .cands { border: 1px solid var(--line); border-top: none; max-height: 180px; overflow: auto; padding: 4px; display: flex; flex-direction: column; }
 .cand { display: flex; align-items: center; gap: 6px; border: none; background: none; text-align: left; padding: 5px 6px; font-size: 13px; cursor: pointer; }

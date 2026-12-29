@@ -189,7 +189,7 @@ async function submit() {
 </template>
 
 <style scoped>
-.login { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #F3F2F1; position: relative; }
+.login { min-height: calc(100 * var(--vh, 1vh)); display: flex; align-items: center; justify-content: center; background: #F3F2F1; position: relative; }
 .lang-corner { position: absolute; top: 14px; right: 18px; color: var(--fg-2); }
 .card { width: 380px; background: #fff; border: 1px solid var(--line); border-top: 3px solid #F2C811; padding: 28px 30px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08); }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 18px; }
@@ -208,7 +208,7 @@ p { margin: 0 0 6px; font-size: 13px; line-height: 1.6; }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .demo { border: 1px dashed #C8A600; background: #FFFBEA; padding: 8px 12px; font-size: 13px; }
 .demo-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 4px; }
-.tag { font-size: 10px; background: #F2C811; color: #252423; padding: 1px 6px; border-radius: 3px; letter-spacing: 0.5px; }
+.tag { font-size: 11px; background: #F2C811; color: #252423; padding: 1px 6px; border-radius: 3px; letter-spacing: 0.5px; }
 .cred { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .cred code { background: #fff; border: 1px solid #EDEBE9; padding: 1px 6px; font-size: 12px; }
 .cred .btn { margin: 0 0 0 auto; height: auto; }

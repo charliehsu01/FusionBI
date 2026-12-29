@@ -38,11 +38,11 @@ const askAdmin = computed(() => !!e.value.action && !canAct.value)
 .title { display: flex; gap: 6px; align-items: center; font-weight: 600; color: #A4262C; }
 .fix { margin: 4px 0 0; padding-left: 20px; }
 .foot { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; margin-top: 4px; }
-details summary { cursor: pointer; color: var(--fg-3, #8A8886); font-size: 11px; }
-pre { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; max-height: 160px; overflow: auto; background: #fff; padding: 6px; border: 1px solid #EDEBE9; }
+details summary { cursor: pointer; color: var(--fg-3, #8A8886); font-size: 12px; }
+pre { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 160px; overflow: auto; background: #fff; padding: 6px; border: 1px solid #EDEBE9; }
 .compact { padding: 6px 8px; }
 .eh.info { background: #EFF6FC; border-left-color: #0078D4; }
 .eh.info .title { color: #005A9E; }
-.admin-note { font-size: 11px; color: var(--fg-2, #605E5C); }
-.compact .fix { font-size: 11px; }
+.admin-note { font-size: 12px; color: var(--fg-2, #605E5C); }
+.compact .fix { font-size: 12px; }
 </style>

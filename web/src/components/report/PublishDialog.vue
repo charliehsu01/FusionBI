@@ -258,7 +258,7 @@ async function copy(text: string) {
 .url { display: flex; gap: 6px; align-items: center; }
 .url code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; }
 .btn { text-decoration: none; }
-.badge { font-size: 10px; padding: 1px 6px; border-radius: 8px; font-weight: 600; }
+.badge { font-size: 11px; padding: 1px 6px; border-radius: 8px; font-weight: 600; }
 .badge.live { background: #107C10; color: #fff; }
 .badge.snap { background: #F2C811; color: #252423; }
 .ok { color: #107C10; }
@@ -267,9 +267,9 @@ async function copy(text: string) {
 .snap-status { margin: 0 0 8px; color: #107C10; display: flex; align-items: center; gap: 4px; }
 .snap-status.bad { color: var(--danger); }
 .steps { margin: 0 0 8px; padding-left: 20px; line-height: 1.8; }
-.steps code { font-size: 11.5px; }
+.steps code { font-size: 12.5px; }
 .code { position: relative; background: #252423; color: #F3F2F1; padding: 8px 10px; margin: 4px 0; }
-.code pre { margin: 0; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; }
+.code pre { margin: 0; font-size: 12.5px; white-space: pre-wrap; word-break: break-all; }
 .code .btn { position: absolute; top: 4px; right: 4px; }
 .tk { color: var(--fg-3); }
 .sel { min-width: 160px; }
@@ -277,7 +277,7 @@ async function copy(text: string) {
 .manual summary { cursor: pointer; color: var(--fg-2); }
 .manual[open] summary { margin-bottom: 6px; }
 .last { margin-top: 10px; background: #F3F9F1; border: 1px solid #C7E3C0; padding: 8px 10px; }
-.last textarea { width: 100%; font-family: var(--mono, monospace); font-size: 11.5px; margin-top: 4px; resize: none; }
+.last textarea { width: 100%; font-family: var(--mono, monospace); font-size: 12.5px; margin-top: 4px; resize: none; }
 .gone { color: var(--danger); }
 .warn-text { color: var(--danger); margin: 0 0 6px; }
 .preview { margin-top: 8px; }

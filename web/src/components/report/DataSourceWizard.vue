@@ -442,7 +442,7 @@ async function onUploaded(ds: UploadedDataset) {
 .pending { background: #F3F0FF; color: #5B3FD6; font-size: 12px; padding: 8px 10px; margin-bottom: 10px; display: flex; gap: 6px; align-items: center; }
 .steps { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); margin-bottom: 12px; }
 .steps .on { color: var(--fg-1); font-weight: 600; }
-.pick { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; height: 60vh; }
+.pick { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; height: calc(60 * var(--vh, 1vh)); }
 .left, .right { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .search-row { display: flex; gap: 6px; }
 .search-row input { flex: 1; }
@@ -452,9 +452,9 @@ async function onUploaded(ds: UploadedDataset) {
 .src-head:hover { background: #F3F2F1; }
 .src-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .src-head .chev { color: var(--fg-3); flex: none; }
-.src-count { font-size: 11px; color: var(--fg-3); background: #EDEBE9; border-radius: 8px; padding: 0 6px; }
-.src-picked { font-size: 11px; color: #0F6CBD; background: #EBF3FC; border-radius: 8px; padding: 0 6px; }
-.tag { font-size: 10px; background: #EDEBE9; padding: 1px 6px; border-radius: 8px; color: var(--fg-2); }
+.src-count { font-size: 12px; color: var(--fg-3); background: #EDEBE9; border-radius: 8px; padding: 0 6px; }
+.src-picked { font-size: 12px; color: #0F6CBD; background: #EBF3FC; border-radius: 8px; padding: 0 6px; }
+.tag { font-size: 11px; background: #EDEBE9; padding: 1px 6px; border-radius: 8px; color: var(--fg-2); }
 .ds { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid #F3F2F1; cursor: pointer; }
 .ds:hover { background: #F3F2F1; }
 .ds.on { background: #EFF6FC; }
@@ -467,15 +467,15 @@ async function onUploaded(ds: UploadedDataset) {
 .grid-wrap { flex: 1; min-height: 0; display: flex; border: 1px solid var(--line); }
 .hint { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--fg-3); text-align: center; font-size: 13px; line-height: 1.7; }
 .picked { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; }
-.chip { background: #252423; color: #fff; font-size: 11px; padding: 2px 4px 2px 10px; border-radius: 12px; display: flex; align-items: center; gap: 4px; }
+.chip { background: #252423; color: #fff; font-size: 12px; padding: 2px 4px 2px 10px; border-radius: 12px; display: flex; align-items: center; gap: 4px; }
 .chip button { border: none; background: none; color: #fff; cursor: pointer; display: flex; padding: 2px; }
-.config { max-height: 62vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.config { max-height: calc(62 * var(--vh, 1vh)); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .cfg { border: 1px solid var(--line); padding: 12px; }
 .cfg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .param { display: grid; grid-template-columns: 180px 130px 1fr; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px dashed #EDEBE9; }
 .param .desc { grid-column: 1 / -1; white-space: normal; max-width: none; }
 .pname { display: flex; align-items: center; gap: 6px; }
-.req { font-size: 10px; background: #FDE7E9; color: #A4262C; padding: 0 6px; border-radius: 8px; }
+.req { font-size: 11px; background: #FDE7E9; color: #A4262C; padding: 0 6px; border-radius: 8px; }
 .as { display: flex; align-items: center; gap: 4px; font-size: 12px; }
 .link { border: none; background: none; color: var(--accent); cursor: pointer; padding: 0; margin-top: 6px; }
 .hint2 { margin-top: 6px; line-height: 1.6; }
@@ -488,7 +488,7 @@ async function onUploaded(ds: UploadedDataset) {
 .need.on { background: #EFF6FC; border-color: #C7E0F4; }
 .need-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; color: #005A9E; }
 .need-actions { display: flex; gap: 8px; }
-.grp { font-size: 11px; font-weight: 600; color: var(--fg-2); padding: 6px 4px 2px; border-bottom: 1px solid var(--line); margin-top: 4px; }
+.grp { font-size: 12px; font-weight: 600; color: var(--fg-2); padding: 6px 4px 2px; border-bottom: 1px solid var(--line); margin-top: 4px; }
 .rtabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); }
 .rtabs button { border: 0; background: none; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; border-bottom: 2px solid transparent; }
 .rtabs button.on { border-bottom-color: var(--accent); font-weight: 600; }

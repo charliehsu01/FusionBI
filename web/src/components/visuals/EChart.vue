@@ -37,4 +37,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .echart { width: 100%; height: 100%; min-height: 0; }
+/* 介面放大（CSS zoom）時 ECharts 算不準滑鼠位置，所以圖表本身維持原尺寸計算 */
+.echart { zoom: calc(1 / var(--ui-zoom, 1)); }
 </style>

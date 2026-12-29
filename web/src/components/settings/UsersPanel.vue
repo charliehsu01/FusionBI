@@ -211,8 +211,8 @@ tr.off td { color: var(--fg-3); }
 .inline { border: 1px solid transparent; background: transparent; font: inherit; padding: 3px 6px; width: 100%; }
 .inline:hover, .inline:focus { border-color: var(--line); background: #fff; }
 .me.ext { background: #EEEDFE; color: #3C3489; }
-.me { margin-left: 6px; font-size: 10px; background: #EFF6FC; color: #0F6CBD; padding: 1px 6px; border-radius: 8px; }
-.pill { font-size: 11px; padding: 1px 8px; border-radius: 10px; }
+.me { margin-left: 6px; font-size: 11px; background: #EFF6FC; color: #0F6CBD; padding: 1px 6px; border-radius: 8px; }
+.pill { font-size: 12px; padding: 1px 8px; border-radius: 10px; }
 .pill.ok { background: #DFF6DD; color: #0B5A08; }
 .pill.warn { background: #FFF4CE; color: #5C4A00; margin-left: 4px; }
 .pill.off { background: #EDEBE9; color: var(--fg-2); }

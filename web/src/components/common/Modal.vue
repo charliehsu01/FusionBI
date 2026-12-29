@@ -23,7 +23,7 @@ const emit = defineEmits<{ close: [] }>()
 
 <style scoped>
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }
-.modal { background: #fff; max-width: 96vw; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25); border-radius: 4px; }
+.modal { background: #fff; max-width: calc(96 * var(--vw, 1vw)); max-height: calc(92 * var(--vh, 1vh)); display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25); border-radius: 4px; }
 header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 8px; }
 h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .body { padding: 8px 20px 16px; overflow: auto; }

@@ -124,7 +124,7 @@ function insertParam(name: string) {
 .text-editor { display: grid; gap: 8px; margin-bottom: 12px; }
 .text-editor textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; resize: vertical; }
 .params { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.chip { font: inherit; font-size: 11px; border: 1px solid var(--line); background: #fff; padding: 1px 6px; cursor: pointer; border-radius: 2px; }
+.chip { font: inherit; font-size: 12px; border: 1px solid var(--line); background: #fff; padding: 1px 6px; cursor: pointer; border-radius: 2px; }
 .tip { margin: -4px 0 0; }
 .presets { display: flex; flex-wrap: wrap; gap: 4px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

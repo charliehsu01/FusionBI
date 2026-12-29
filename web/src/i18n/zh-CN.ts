@@ -337,6 +337,7 @@ const zhCN: Record<string, string> = {
   "人群": "人群",
   "今天": "今天",
   "介於": "介于",
+  "介面大小": "界面大小",
   "代表 FusionBI 登入頁。沒填的話，公司登入中心還登入著，下次按登入會直接進來。": "代表 FusionBI 登录页。没填的话，公司登录中心还登录着，下次点登录会直接进来。",
   "代表 data 資料夾。": "代表 data 文件夹。",
   "以 npx 啟動 @toolbox-sdk/server（stdio），讀你的 tools.yaml。第一次啟動需要能連到 npm 下載 Toolbox（或公司內部的 npm 鏡像）。": "以 npx 启动 @toolbox-sdk/server（stdio），读你的 tools.yaml。第一次启动需要能连到 npm 下载 Toolbox（或公司内部的 npm 镜像）。",

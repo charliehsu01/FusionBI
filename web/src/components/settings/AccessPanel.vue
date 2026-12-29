@@ -391,7 +391,7 @@ function discard() {
 .search { width: 240px; }
 .source-pick { width: auto; max-width: 200px; }
 .pill { font-size: 12px; background: #F3F2F1; color: var(--fg-2); padding: 1px 8px; border-radius: 10px; }
-.pill.soft { background: #F1ECFA; color: #5B3BA8; font-size: 11px; }
+.pill.soft { background: #F1ECFA; color: #5B3BA8; font-size: 12px; }
 .toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--fg-2); cursor: pointer; }
 
 /* 成員：一人一格，勾選後整格變色 */

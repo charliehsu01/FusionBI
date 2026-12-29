@@ -240,9 +240,9 @@ const previewWidget: WidgetSpec = { id: 'tableau-preview', type: 'table', title:
 .frow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; align-items: center; padding: 2px 4px; }
 .frow.on { background: #F3F9FF; }
 .chk { display: flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini { font-size: 11px; padding: 2px 4px; max-width: 220px; }
+.mini { font-size: 12px; padding: 2px 4px; max-width: 220px; }
 .mini.num { width: 90px; }
-.alias { font-size: 11px; padding: 2px 4px; width: 96px; font-family: Consolas, Menlo, monospace; }
+.alias { font-size: 12px; padding: 2px 4px; width: 96px; font-family: Consolas, Menlo, monospace; }
 .filters { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
 .fline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
 .lbl { width: 56px; color: var(--fg-2); }

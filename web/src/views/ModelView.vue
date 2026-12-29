@@ -317,9 +317,9 @@ const cardLabel = (c: string) => ({ manyToOne: tr('多對一 (*:1)'), oneToOne: 
 .grow { flex: 1; min-width: 0; }
 .new-rel { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding: 8px; background: #fff; border: 1px dashed #C8C6C4; }
 .new-rel select { font-size: 12px; }
-.fdesc { display: grid; grid-template-columns: 90px 1fr; gap: 6px; align-items: center; font-size: 11px; margin-bottom: 3px; }
+.fdesc { display: grid; grid-template-columns: 90px 1fr; gap: 6px; align-items: center; font-size: 12px; margin-bottom: 3px; }
 .fdesc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fdesc input { font-size: 11px; padding: 2px 4px; }
+.fdesc input { font-size: 12px; padding: 2px 4px; }
 .notes { width: 100%; box-sizing: border-box; font-size: 12px; }
 .check { display: flex; gap: 6px; font-size: 12px; align-items: center; margin: 4px 0 8px; }
 .pad { padding: 16px; }
@@ -328,5 +328,5 @@ const cardLabel = (c: string) => ({ manyToOne: tr('多對一 (*:1)'), oneToOne: 
 .export .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: #fff; border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.12); width: 300px; }
 .export .menu button { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 8px 12px; border: 0; background: none; cursor: pointer; font: inherit; }
 .export .menu button:hover { background: #F3F2F1; }
-.export .menu span { font-size: 11px; color: var(--fg-2); }
+.export .menu span { font-size: 12px; color: var(--fg-2); }
 </style>

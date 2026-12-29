@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toCss } from '@/utils/uiScale'
 import { tr } from '@/i18n'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
@@ -42,7 +43,7 @@ const menu = ref<PointEvent>()
 const canAsk = computed(() => props.askable !== false)
 function openMenu(p: PointEvent) {
   if (!canAsk.value && !props.widget.field) return
-  menu.value = p
+  menu.value = { ...p, x: toCss(p.x), y: toCss(p.y) }
   window.addEventListener('mousedown', closeMenu, { once: true, capture: true })
 }
 function closeMenu(e?: Event) {

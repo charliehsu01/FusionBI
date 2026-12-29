@@ -100,7 +100,7 @@ const updated = computed(() => (report.result?.ranAt ? new Date(report.result.ra
 </template>
 
 <style scoped>
-.embed { height: 100vh; display: flex; flex-direction: column; background: #F3F2F1; }
+.embed { height: calc(100 * var(--vh, 1vh)); display: flex; flex-direction: column; background: #F3F2F1; }
 header { height: 38px; background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; padding: 0 12px; flex-shrink: 0; }
 h1 { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 nav { display: flex; gap: 2px; }

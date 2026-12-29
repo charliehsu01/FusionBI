@@ -32,7 +32,7 @@ const close = () => { report.pane = null }
 .fab { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%;
   width: 46px; height: 46px; padding: 0; color: #fff; transition: transform .15s; background: #744EC2; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); cursor: pointer; }
 .fab:hover { background: #6340AE; transform: scale(1.06); }
-.panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(420px, 100vw); background: #fff; border-left: 1px solid var(--line);
+.panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(420px, calc(100 * var(--vw, 1vw))); background: #fff; border-left: 1px solid var(--line);
   box-shadow: -6px 0 18px rgba(0, 0, 0, .12); display: flex; flex-direction: column; }
 .head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); color: #744EC2; flex-shrink: 0; }
 .head b { color: var(--fg-1); font-size: 13px; }

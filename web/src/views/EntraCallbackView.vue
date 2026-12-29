@@ -32,5 +32,5 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.wait { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #F3F2F1; color: var(--fg-2); font-size: 14px; }
+.wait { min-height: calc(100 * var(--vh, 1vh)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #F3F2F1; color: var(--fg-2); font-size: 14px; }
 </style>

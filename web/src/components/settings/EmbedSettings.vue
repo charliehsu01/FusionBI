@@ -254,7 +254,7 @@ const iframe = computed(() => `<iframe src="${baseUrl.value}/embed/報表ID?toke
 h3 { font-size: 15px; margin: 22px 0 8px; }
 .flow { display: flex; align-items: center; gap: 10px; background: #F3F9FD; border: 1px solid #C7E0F4; padding: 10px 14px; margin: 10px 0; }
 .flow > div { display: flex; gap: 8px; align-items: center; font-size: 12px; line-height: 1.5; }
-.flow b { width: 20px; height: 20px; border-radius: 50%; background: #0F6CBD; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; flex: none; }
+.flow b { width: 20px; height: 20px; border-radius: 50%; background: #0F6CBD; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
 .flow :deep(svg) { color: var(--fg-3); flex: none; }
 .empty { padding: 10px 0; }
 .app { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); padding: 10px 14px; margin-bottom: 6px; }
@@ -262,11 +262,11 @@ h3 { font-size: 15px; margin: 22px 0 8px; }
 .app-main { flex: 1; min-width: 0; }
 .app-name { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .app-acts { display: flex; gap: 4px; flex: none; }
-.pill { font-size: 10px; padding: 0 6px; border-radius: 8px; background: #F3F2F1; color: var(--fg-2); }
+.pill { font-size: 11px; padding: 0 6px; border-radius: 8px; background: #F3F2F1; color: var(--fg-2); }
 .add { margin-top: 6px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 10px; }
 .field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; margin-bottom: 10px; }
-.field em { font-style: normal; color: var(--fg-3); font-size: 11.5px; }
+.field em { font-style: normal; color: var(--fg-3); font-size: 12.5px; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .check input { width: auto; margin: 0; }
 .short { width: 120px; }

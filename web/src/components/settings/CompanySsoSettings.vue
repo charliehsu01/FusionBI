@@ -442,7 +442,7 @@ textarea.code { font-family: var(--mono, ui-monospace, monospace); font-size: 12
 .fields td code { font-size: 12px; word-break: break-all; }
 .fields .val { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fields .roles { white-space: nowrap; display: flex; gap: 3px; }
-.chip { border: 1px solid var(--line); background: #fff; font-size: 11px; padding: 1px 6px; cursor: pointer; font-family: var(--mono, ui-monospace, monospace); }
+.chip { border: 1px solid var(--line); background: #fff; font-size: 12px; padding: 1px 6px; cursor: pointer; font-family: var(--mono, ui-monospace, monospace); }
 .chip:hover { border-color: #252423; }
 .chip.on { background: #252423; color: #fff; border-color: #252423; }
 .actions { display: flex; gap: 10px; align-items: center; }

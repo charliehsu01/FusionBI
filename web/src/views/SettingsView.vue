@@ -472,8 +472,8 @@ const openAiModels = [
 .nav button.on { background: #EDEBE9; font-weight: 600; box-shadow: inset 3px 0 0 var(--brand); }
 .content { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 32px; }
 /* 寬螢幕：設定內容限制寬度並置中，按鈕不會離文字太遠 */
-.content > * { max-width: 1240px; margin-left: auto; margin-right: auto; }
-.narrow { max-width: 760px; }
+.content > * { max-width: 1440px; margin-left: auto; margin-right: auto; }
+.narrow { max-width: 960px; }
 h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 16px; }
 .head p { margin: 4px 0 0; max-width: 720px; line-height: 1.6; }
@@ -491,7 +491,7 @@ h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .src-icon { width: 40px; height: 40px; background: #F3F2F1; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--accent); }
 .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .name { display: flex; align-items: center; gap: 8px; }
-.tag { font-size: 11px; background: #F3F2F1; padding: 1px 8px; border-radius: 10px; color: var(--fg-2); }
+.tag { font-size: 12px; background: #F3F2F1; padding: 1px 8px; border-radius: 10px; color: var(--fg-2); }
 .mono { font-family: Consolas, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actions { display: flex; gap: 6px; align-items: center; }
 .ok { color: #107C10; }
@@ -502,7 +502,7 @@ h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .providers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 6px; }
 .provider b { font-size: 16px; }
 .step-label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin: 18px 0 8px; }
-.step-label .num { width: 20px; height: 20px; border-radius: 50%; background: #252423; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.step-label .num { width: 20px; height: 20px; border-radius: 50%; background: #252423; color: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
 .off-ai { border: none; background: none; padding: 2px 0; font: inherit; font-size: 12px; color: var(--fg-2); cursor: pointer; text-decoration: underline; }
 .off-ai.on { color: #8A6100; text-decoration: none; }
 .sub-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }

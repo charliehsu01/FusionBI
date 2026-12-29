@@ -152,7 +152,7 @@ const when = (s: string) => new Date(s).toLocaleString(dateLocale, { dateStyle: 
 .bar { width: 180px; height: 6px; background: #EDEBE9; border-radius: 3px; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--accent); }
 .bar span.warn { background: #C50F1F; }
-.vis { font-size: 11px; padding: 0 7px; border-radius: 8px; background: #F3F2F1; color: var(--fg-2); }
+.vis { font-size: 12px; padding: 0 7px; border-radius: 8px; background: #F3F2F1; color: var(--fg-2); }
 .vis.shared { background: #EBF3FC; color: #0F6CBD; }
 .vis.everyone { background: #DFF6DD; color: #107C10; }
 /* 窄螢幕：標題與按鈕上下排；每一筆的圖示與名稱留在同一列，按鈕換到下面 */

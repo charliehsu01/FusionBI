@@ -4,7 +4,7 @@
   --accent: #0F6CBD;
   --fg-1: #252423;
   --fg-2: #605E5C;
-  --fg-3: #A19F9D;
+  --fg-3: #7A7774;
   --line: #E1DFDD;
   --pane-bg: #FAF9F8;
   --danger: #C50F1F;
@@ -15,7 +15,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; background: #fff; }
-#app { height: 100vh; }
+#app { height: calc(100 * var(--vh, 1vh)); }
 
 input, select, textarea, button { font-family: inherit; }
 input, select, textarea {

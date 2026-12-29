@@ -262,12 +262,12 @@ async function remove(id: string, title: string) {
 </template>
 
 <style scoped>
-.perm { font-size: 10.5px; font-weight: 600; border-radius: 8px; padding: 0 6px; margin-left: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; vertical-align: 1px; }
+.perm { font-size: 11px; font-weight: 600; border-radius: 8px; padding: 0 6px; margin-left: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; vertical-align: 1px; }
 .perm.view { background: #F2F4F7; color: #475467; }
 .perm.edit { background: #EFF8FF; color: #175CD3; }
 .perm.shared { background: #ECFDF3; color: #027A48; }
 .home { flex: 1; overflow: auto; padding: 28px 36px; background: #FAF9F8; }
-.home > section, .home > .hero { max-width: 1240px; margin-left: auto; margin-right: auto; }
+.home > section, .home > .hero { max-width: 1600px; margin-left: auto; margin-right: auto; }
 /* 寬螢幕：內容置中，不會全部擠在左邊 */
 .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 36px 40px; margin-bottom: 28px; }
 .hero h1 { margin: 0; font-size: 30px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; }
@@ -309,9 +309,9 @@ async function remove(id: string, title: string) {
 .dc-desc { font-size: 12px; color: var(--fg-2); line-height: 1.5; }
 .admin-links { margin: 10px 0 0; color: var(--fg-2); display: flex; gap: 14px; align-items: center; }
 
-.reports { margin-bottom: 24px; max-width: 1240px; margin-left: auto; margin-right: auto; }
+.reports { margin-bottom: 24px; max-width: 1600px; margin-left: auto; margin-right: auto; }
 .modal-intro { margin: 0 0 14px; line-height: 1.6; }
-.tutorials { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow: auto; }
+.tutorials { display: flex; flex-direction: column; gap: 10px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; }
 .tutorial { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
 .tutorial.gone { opacity: .6; }
 .t-icon { width: 34px; height: 34px; border-radius: 8px; background: #FFF4E0; color: #B35C00; display: grid; place-items: center; flex: none; }
@@ -330,7 +330,7 @@ async function remove(id: string, title: string) {
   .hero { grid-template-columns: 1fr; padding: 28px 24px; gap: 24px; }
   .hero h1 { font-size: 24px; }
 }
-@media (max-width: 900px) {
+@media (max-width: 700px) {
   .list .c-num { display: none; }
 }
 @media (max-width: 600px) {
@@ -359,7 +359,7 @@ async function remove(id: string, title: string) {
 .ic { color: #E8A317; margin-top: 2px; }
 .source { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #F3F2F1; font-size: 13px; }
 .grow { flex: 1; min-width: 0; }
-.pill { font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+.pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
 .pill.ok { background: #DFF6DD; color: #107C10; }
 .pill.off { background: #F3F2F1; color: var(--fg-2); }
 .error { color: var(--danger); white-space: pre-wrap; }

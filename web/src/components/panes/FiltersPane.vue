@@ -81,5 +81,5 @@ function removeFilter(i: number) {
 .card-head { display: flex; align-items: center; gap: 4px; justify-content: space-between; }
 .grow { flex: 1; min-width: 0; }
 .row { display: flex; gap: 6px; }
-.link { border: none; background: none; color: var(--accent); cursor: pointer; font-size: 11px; float: right; }
+.link { border: none; background: none; color: var(--accent); cursor: pointer; font-size: 12px; float: right; }
 </style>

@@ -160,7 +160,7 @@ h3 { font-size: 15px; margin: 22px 0 8px; }
 .opt:hover { border-color: #C8C6C4; }
 .opt.on { border-color: #0F6CBD; box-shadow: 0 0 0 1px #0F6CBD inset; }
 .opt b { font-size: 13px; margin-top: 4px; }
-.opt small { font-size: 11px; color: var(--fg-3); text-align: center; }
+.opt small { font-size: 12px; color: var(--fg-3); text-align: center; }
 .tick { position: absolute; top: 6px; right: 6px; color: #0F6CBD; }
 .up { width: 40px; height: 40px; object-fit: contain; }
 .up.empty { display: flex; align-items: center; justify-content: center; border: 1px dashed #C8C6C4; color: var(--fg-3); }

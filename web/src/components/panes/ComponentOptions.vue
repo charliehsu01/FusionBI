@@ -67,5 +67,5 @@ h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .color { display: flex; align-items: center; gap: 8px; }
 .color input[type='color'] { width: 32px; height: 22px; padding: 0; border: 1px solid var(--line); background: none; }
-.help { font-size: 11px; }
+.help { font-size: 12px; }
 </style>

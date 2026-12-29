@@ -41,8 +41,8 @@ const missing = (p: ToolParam) => props.highlightMissing && p.required && !p.val
 .row { display: grid; grid-template-columns: minmax(120px, 30%) 1fr; gap: 2px 10px; align-items: center; font-size: 12px; }
 .name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .name code { overflow: hidden; text-overflow: ellipsis; }
-.req { font-size: 10px; padding: 0 5px; background: #FFF4CE; color: #8A6100; border-radius: 2px; white-space: nowrap; }
+.req { font-size: 11px; padding: 0 5px; background: #FFF4CE; color: #8A6100; border-radius: 2px; white-space: nowrap; }
 .row input, .row select { width: 100%; box-sizing: border-box; }
-.desc { grid-column: 2; color: var(--fg-3, #8A8886); font-size: 11px; }
+.desc { grid-column: 2; color: var(--fg-3, #8A8886); font-size: 12px; }
 .missing input, .missing select { border-color: #C19C00; background: #FFFBEA; }
 </style>

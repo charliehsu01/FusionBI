@@ -153,7 +153,7 @@ h3 { font-size: 15px; margin: 22px 0 6px; }
 .method.on { border-color: #252423; box-shadow: 0 0 0 1px #252423; }
 .method input { margin-top: 4px; }
 .method p { margin: 2px 0 0; color: var(--fg-2); font-size: 12px; }
-.pill { font-size: 10px; padding: 0 6px; margin-left: 6px; border-radius: 8px; background: #F3F2F1; color: var(--fg-2); }
+.pill { font-size: 11px; padding: 0 6px; margin-left: 6px; border-radius: 8px; background: #F3F2F1; color: var(--fg-2); }
 .pill.ok { background: #DFF6DD; color: #0B5A08; }
 .opts { background: #fff; border: 1px solid var(--line); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.6; cursor: pointer; }

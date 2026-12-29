@@ -337,6 +337,7 @@ const en: Record<string, string> = {
   "人群": "People",
   "今天": "Today",
   "介於": "between",
+  "介面大小": "Interface size",
   "代表 FusionBI 登入頁。沒填的話，公司登入中心還登入著，下次按登入會直接進來。": "for the FusionBI sign-in page. Without it, the company portal stays signed in and the next sign-in goes straight through.",
   "代表 data 資料夾。": "means the data folder.",
   "以 npx 啟動 @toolbox-sdk/server（stdio），讀你的 tools.yaml。第一次啟動需要能連到 npm 下載 Toolbox（或公司內部的 npm 鏡像）。": "Starts @toolbox-sdk/server with npx (stdio) and reads your tools.yaml. The first start needs npm access to download Toolbox (or an internal npm mirror).",

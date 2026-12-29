@@ -137,7 +137,7 @@ const updated = computed(() => {
 </template>
 
 <style scoped>
-.viewer { height: 100vh; display: flex; flex-direction: column; }
+.viewer { height: calc(100 * var(--vh, 1vh)); display: flex; flex-direction: column; }
 header { height: 44px; background: #252423; color: #fff; display: flex; align-items: center; gap: 14px; padding: 0 16px; flex-shrink: 0; }
 h1 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
 nav { display: flex; gap: 2px; }
@@ -145,7 +145,7 @@ nav button { border: none; background: none; color: #C8C6C4; padding: 6px 12px; 
 nav button.on { color: #fff; border-bottom-color: #F2C811; }
 .spacer { flex: 1; }
 .meta { font-size: 12px; color: #C8C6C4; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.badge { font-size: 10px; padding: 1px 6px; border-radius: 8px; font-weight: 600; }
+.badge { font-size: 11px; padding: 1px 6px; border-radius: 8px; font-weight: 600; }
 .badge.live { background: #107C10; color: #fff; }
 .badge.snap { background: #F2C811; color: #252423; }
 .hb { border: none; background: none; color: #fff; padding: 6px; cursor: pointer; border-radius: 4px; display: flex; }

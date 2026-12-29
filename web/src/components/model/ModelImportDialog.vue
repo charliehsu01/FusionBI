@@ -196,7 +196,7 @@ const statusText = { update: tr('更新'), same: tr('不變'), notFound: tr('找
 .grid th, .grid td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .grid th { background: #FAF9F8; font-weight: 600; }
 .grid tr.notFound td, .grid tr.ambiguous td { color: var(--fg-3, #8A8886); }
-.st { font-size: 11px; padding: 1px 6px; border-radius: 2px; white-space: nowrap; }
+.st { font-size: 12px; padding: 1px 6px; border-radius: 2px; white-space: nowrap; }
 .st.update { background: #DFF6DD; color: #0B5A0B; }
 .st.same { background: #F3F2F1; color: #605E5C; }
 .st.notFound, .st.ambiguous { background: #FFF4CE; color: #8A6100; }

@@ -568,8 +568,8 @@ function pin(m: Message) {
 .answer :deep(ul), .answer :deep(ol) { margin: 0 0 8px; padding-left: 20px; }
 .answer :deep(code) { background: #F3F2F1; padding: 0 4px; font-size: 12px; }
 .msg.error .answer { color: #A4262C; }
-.meta { font-size: 11px; color: var(--fg-3); }
-.steps { font-size: 11px; color: var(--fg-2); }
+.meta { font-size: 12px; color: var(--fg-3); }
+.steps { font-size: 12px; color: var(--fg-2); }
 .steps summary { cursor: pointer; display: flex; align-items: center; gap: 4px; }
 .steps ol { margin: 4px 0 0; padding-left: 20px; line-height: 1.6; }
 .steps li.bad { color: var(--danger); }
@@ -581,8 +581,8 @@ function pin(m: Message) {
 .tasks li.failed .tl { color: #B42318; }
 .tasks .ti { width: 16px; height: 16px; flex: none; display: flex; align-items: center; justify-content: center; }
 .tasks .tl { flex: 1; min-width: 0; line-height: 1.35; }
-.tasks .tl small { display: block; font-size: 11.5px; color: #667085; margin-top: 1px; }
-.tasks .tag { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; flex: none; }
+.tasks .tl small { display: block; font-size: 12.5px; color: #667085; margin-top: 1px; }
+.tasks .tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; flex: none; }
 .tasks .tag.done { color: #067647; background: #DCFAE6; }
 .tasks .tag.run { color: #5925DC; background: #F4F3FF; }
 .tasks .tag.warn { color: #B54708; background: #FEF0C7; }
@@ -605,8 +605,8 @@ function pin(m: Message) {
 .attachments { margin: 0 12px 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .thumb { position: relative; width: 56px; height: 42px; border: 1px solid var(--line); background: #fff; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.thumb button { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%; border: none; background: #252423; color: #fff; font-size: 11px; line-height: 16px; padding: 0; cursor: pointer; }
-.att-hint { font-size: 11px; color: var(--fg-3); flex-basis: 100%; }
+.thumb button { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%; border: none; background: #252423; color: #fff; font-size: 12px; line-height: 16px; padding: 0; cursor: pointer; }
+.att-hint { font-size: 12px; color: var(--fg-3); flex-basis: 100%; }
 .img-sugg { margin: 0 12px 6px; display: flex; flex-wrap: wrap; gap: 4px; }
 .img-sugg button { font: inherit; font-size: 12px; border: 1px solid var(--line); background: #fff; padding: 3px 8px; border-radius: 12px; cursor: pointer; }
 .img-sugg button:hover:not(:disabled) { border-color: var(--accent); background: #F3F9FF; }
@@ -614,10 +614,10 @@ function pin(m: Message) {
 .sent-images img { max-width: 120px; max-height: 80px; border: 1px solid var(--line); object-fit: cover; }
 .send { border: none; background: none; color: var(--accent); padding: 6px 8px; cursor: pointer; display: flex; }
 .send:disabled { color: #C8C6C4; cursor: default; }
-.disclaimer { font-size: 10px; color: var(--fg-3); padding: 6px 12px 10px; }
+.disclaimer { font-size: 11px; color: var(--fg-3); padding: 6px 12px 10px; }
 .focusbar { border-top: 1px solid var(--line); padding: 8px 12px 0; display: grid; gap: 6px; background: #FBFAFD; }
 .focusbar .chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.focusbar .label { font-size: 11px; color: #5C2E91; font-weight: 600; margin-right: 2px; }
+.focusbar .label { font-size: 12px; color: #5C2E91; font-weight: 600; margin-right: 2px; }
 .focusbar .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; background: #EFE9F7; color: #3B1C61; padding: 2px 4px 2px 8px; border-radius: 10px; max-width: 100%; }
 .focusbar .chip button { border: 0; background: none; cursor: pointer; color: #5C2E91; font-size: 14px; line-height: 1; padding: 0 3px; }
 .focusbar .fsugg { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -628,5 +628,5 @@ function pin(m: Message) {
 .detail.mine summary { text-align: left; color: #5C2E91; }
 .detail.mine .detail-body { white-space: normal; background: #F7F4FB; }
 .detail-body { white-space: pre-wrap; background: #F3F2F1; padding: 8px 10px; border-radius: 6px; margin-top: 4px; line-height: 1.6; max-height: 260px; overflow: auto; }
-.asked-about { font-size: 11px; color: #5C2E91; margin: 0 0 3px auto; text-align: right; display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+.asked-about { font-size: 12px; color: #5C2E91; margin: 0 0 3px auto; text-align: right; display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
 </style>

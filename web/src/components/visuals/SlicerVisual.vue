@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toCss } from '@/utils/uiScale'
 import { tr } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import type { Scalar, VisualResult, WidgetSpec } from '@/api/types'
@@ -47,7 +48,8 @@ async function toggleOpen() {
   await nextTick()
   const r = trigger.value!.getBoundingClientRect()
   const below = window.innerHeight - r.bottom
-  pos.value = { left: r.left, top: below > 260 ? r.bottom + 2 : Math.max(8, r.top - 262), width: Math.max(r.width, 180) }
+  // 座標是實際像素，設定位置前換回 CSS 像素（介面有放大時）
+  pos.value = { left: toCss(r.left), top: toCss(below > 260 ? r.bottom + 2 : Math.max(8, r.top - 262)), width: Math.max(toCss(r.width), 180) }
 }
 function onDocDown(e: MouseEvent) {
   const t = e.target as HTMLElement

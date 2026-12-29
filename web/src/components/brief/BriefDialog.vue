@@ -242,7 +242,7 @@ function next() {
 .ref button { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(16, 24, 40, .7); color: #fff; font-size: 13px; line-height: 20px; padding: 0; cursor: pointer; }
 .ref.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; color: var(--fg-2); font-size: 12px; border-style: dashed; }
 .ref.add:hover { border-color: #7A5AF8; color: #5925DC; }
-.ref.add small { font-size: 10.5px; color: var(--fg-3, #98A2B3); }
+.ref.add small { font-size: 11px; color: var(--fg-3, #98A2B3); }
 .err { color: #B42318; margin-bottom: 4px; }
 .ref-preview img { width: 100%; border-radius: 10px; border: 1px solid var(--line); display: block; max-height: 260px; object-fit: contain; background: #F9FAFB; }
 .ref-preview .more { display: flex; gap: 6px; margin-top: 6px; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toCss } from '@/utils/uiScale'
 import { tr } from '@/i18n'
 import { computed, provide, ref, watch } from 'vue'
 import VisualHost from '@/components/visuals/VisualHost.vue'
@@ -72,8 +73,8 @@ function startResize(e: PointerEvent, w: WidgetSpec, dir: 'x' | 'y' | 'xy') {
   const x0 = e.clientX, y0 = e.clientY, w0 = w.width, h0 = w.height
   resizing.value = { id: w.id, w: w0, h: h0 }
   track(ev => {
-    if (dir !== 'y') w.width = Math.min(12, Math.max(1, Math.round(w0 + (ev.clientX - x0) / col)))
-    if (dir !== 'x') w.height = Math.min(MAX_H, Math.max(1, Math.round(h0 + (ev.clientY - y0) / row)))
+    if (dir !== 'y') w.width = Math.min(12, Math.max(1, Math.round(w0 + toCss(ev.clientX - x0) / col)))
+    if (dir !== 'x') w.height = Math.min(MAX_H, Math.max(1, Math.round(h0 + toCss(ev.clientY - y0) / row)))
     resizing.value = { id: w.id, w: w.width, h: w.height }
   }, () => { resizing.value = undefined })
 }
@@ -115,7 +116,7 @@ function onMouseUp() {
     const node = sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement
     if (!node?.closest('.canvas')) { selection.value = undefined; return }
     const rect = sel.getRangeAt(0).getBoundingClientRect()
-    selection.value = { text, visualId: node.closest<HTMLElement>('[data-widget-id]')?.dataset.widgetId, x: rect.right, y: rect.bottom }
+    selection.value = { text, visualId: node.closest<HTMLElement>('[data-widget-id]')?.dataset.widgetId, x: toCss(rect.right), y: toCss(rect.bottom) }
   })
 }
 function askSelection() {
@@ -238,7 +239,7 @@ function select(w: WidgetSpec) {
 .rh-y::after { left: 50%; top: 3px; height: 4px; width: 28px; transform: translateX(-50%); background: #605E5C; border-radius: 2px; }
 .rh-xy::after { right: 4px; bottom: 4px; width: 8px; height: 8px; border-right: 2px solid #605E5C; border-bottom: 2px solid #605E5C; }
 .cell:hover .rh::after, .cell.resizing .rh::after { opacity: 1; }
-.size-badge { position: absolute; right: 10px; bottom: 10px; z-index: 4; background: #252423; color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 3px; pointer-events: none; }
+.size-badge { position: absolute; right: 10px; bottom: 10px; z-index: 4; background: #252423; color: #fff; font-size: 12px; padding: 3px 8px; border-radius: 3px; pointer-events: none; }
 .banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; font-size: 12px; }
 .banner pre { margin: 0; white-space: pre-wrap; font-family: inherit; }
 .banner.error { background: #FDE7E9; color: #A4262C; }

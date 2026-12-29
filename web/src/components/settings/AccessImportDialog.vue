@@ -169,8 +169,8 @@ p { line-height: 1.6; }
 .ex-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; flex-wrap: wrap; }
 .example table { background: #fff; }
 .example p { margin: 6px 0 0; }
-.req { font-size: 10px; background: #FDE7E9; color: #A4262C; padding: 0 5px; border-radius: 6px; font-weight: 500; }
-.opt { font-size: 10px; background: #EDEBE9; color: #605E5C; padding: 0 5px; border-radius: 6px; font-weight: 500; }
+.req { font-size: 11px; background: #FDE7E9; color: #A4262C; padding: 0 5px; border-radius: 6px; font-weight: 500; }
+.opt { font-size: 11px; background: #EDEBE9; color: #605E5C; padding: 0 5px; border-radius: 6px; font-weight: 500; }
 .pick { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
 .rule { margin: 0 0 12px; }
 .conflicts { background: #FDF3F4; border: 1px solid #F1C5CA; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
@@ -181,7 +181,7 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
 th { background: #FAF9F8; font-weight: 600; }
 .plan { max-height: 320px; }
-.tag { font-size: 11px; background: #DFF6DD; color: #107C10; padding: 0 6px; border-radius: 8px; }
+.tag { font-size: 12px; background: #DFF6DD; color: #107C10; padding: 0 6px; border-radius: 8px; }
 .bad { color: var(--danger); }
 .new { margin-top: 12px; background: #FFF8E5; border: 1px solid #F2D58A; padding: 8px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .check { display: flex; gap: 6px; align-items: center; }

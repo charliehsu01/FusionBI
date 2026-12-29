@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UI_SCALES, uiScale, setUiScale } from '@/utils/uiScale'
 import { tr } from '@/i18n'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import { brand } from '@/utils/brand'
@@ -34,6 +35,14 @@ function onUnauthorized() {
   void router.push({ name: 'login', query: { redirect: route.fullPath } })
 }
 onMounted(() => window.addEventListener('fusionbi:unauthorized', onUnauthorized))
+// 使用者選單：點外面或按 Esc 才關（裡面有「介面大小」可以點，不能滑鼠一移開就消失）
+const userBox = ref<HTMLElement>()
+const closeMenu = (e: Event) => {
+  if (!menuOpen.value) return
+  if (e instanceof KeyboardEvent ? e.key === 'Escape' : !userBox.value?.contains(e.target as Node)) menuOpen.value = false
+}
+onMounted(() => { document.addEventListener('mousedown', closeMenu); document.addEventListener('keydown', closeMenu) })
+onBeforeUnmount(() => { document.removeEventListener('mousedown', closeMenu); document.removeEventListener('keydown', closeMenu) })
 onBeforeUnmount(() => window.removeEventListener('fusionbi:unauthorized', onUnauthorized))
 
 async function logout() {
@@ -89,20 +98,21 @@ function go(name: string) {
         <span v-else class="crumb">{{ route.meta.title }}</span>
       </div>
       <div class="status">
-        <span class="chip" :class="[app.status?.llm.configured ? 'ok' : 'warn', { static: !auth.isAdmin }]" :title="app.status?.llm.model ?? (auth.isAdmin ? tr('尚未設定 AI 模型') : tr('尚未設定 AI 模型，請聯絡系統管理員'))" @click="toSettings('ai')">
-          <Icon name="sparkle" :size="12" /> {{ app.status?.llm.configured ? app.status.llm.model : tr('未設定 AI') }}
+        <!-- AI 模型名稱不必一直顯示；只有還沒設定時提醒系統管理員（模型在「設定 → AI 模型」看得到） -->
+        <span v-if="auth.isAdmin && app.status && !app.status.llm.configured" class="chip warn" :title="tr('尚未設定 AI 模型')" @click="toSettings('ai')">
+          <Icon name="sparkle" :size="12" /> {{ tr('未設定 AI') }}
         </span>
         <span class="chip" :class="{ static: !auth.isAdmin }" :title="auth.isAdmin ? tr('管理資料來源') : tr('資料來源由系統管理員設定')" @click="toSettings('sources')">
           <Icon name="plug" :size="12" /> {{ tr('{0} 個資料來源', app.status?.sources.filter(s => s.enabled).length ?? 0) }}
         </span>
         <LanguageSwitch dark />
-        <div v-if="auth.user" class="user">
+        <div v-if="auth.user" ref="userBox" class="user">
           <button class="user-btn" @click="menuOpen = !menuOpen">
             <span class="avatar">{{ (auth.user.displayName || auth.user.username).slice(0, 1).toUpperCase() }}</span>
             <span class="uname">{{ auth.user.displayName || auth.user.username }}</span>
             <span class="role" :class="auth.user.role">{{ auth.isAdmin ? tr('管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : tr('員工') }}</span>
           </button>
-          <div v-if="menuOpen" class="menu" @mouseleave="menuOpen = false">
+          <div v-if="menuOpen" class="menu">
             <div class="menu-head">
               <b>{{ auth.user.displayName || auth.user.username }}</b>
               <span class="muted small">{{ auth.user.username }} · {{ auth.isAdmin ? tr('系統管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : tr('一般員工') }}</span>
@@ -110,6 +120,12 @@ function go(name: string) {
             <button v-if="auth.isAdmin" @click="menuOpen = false; toSettings('users')"><Icon name="settings" :size="14" /> {{ tr('管理使用者') }}</button>
             <button v-if="auth.user.externalProvider !== 'entra'" @click="menuOpen = false; showPassword = true"><Icon name="key" :size="14" /> {{ tr('修改密碼') }}</button>
             <div v-else class="menu-note">{{ tr('使用 Microsoft 帳號登入，密碼請在 Microsoft 帳戶管理') }}</div>
+            <div class="menu-scale">
+              <span class="small muted">{{ tr('介面大小') }}</span>
+              <div class="seg" role="radiogroup" :aria-label="tr('介面大小')">
+                <button v-for="s in UI_SCALES" :key="s.id" role="radio" :aria-checked="uiScale === s.id" :class="{ on: uiScale === s.id }" @click="setUiScale(s.id)">{{ tr(s.label) }}</button>
+              </div>
+            </div>
             <button @click="logout"><Icon name="left" :size="14" /> {{ tr('登出') }}</button>
           </div>
         </div>
@@ -159,38 +175,43 @@ function go(name: string) {
 <style scoped>
 /* 轉到公司內部登入時的等待畫面 */
 .sso-wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: #F3F2F1; color: var(--fg-2); font-size: 14px; }
-.shell { height: 100vh; display: flex; flex-direction: column; }
+.shell { height: calc(100 * var(--vh, 1vh)); display: flex; flex-direction: column; }
 .titlebar { height: 40px; background: #252423; color: #fff; display: flex; align-items: center; gap: 16px; padding: 0 12px; flex-shrink: 0; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; cursor: pointer; width: 160px; }
 .doc { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; }
 .title-input { background: transparent; border: 1px solid transparent; color: #fff; font-size: 13px; text-align: center; width: min(420px, 100%); padding: 3px 8px; }
 .title-input:hover:not(:disabled), .title-input:focus { border-color: #605E5C; background: #3B3A39; outline: none; }
-.dirty { font-size: 11px; color: #F2C811; white-space: nowrap; }
+.dirty { font-size: 12px; color: #F2C811; white-space: nowrap; }
 .crumb { font-size: 13px; color: #C8C6C4; }
 .status { display: flex; gap: 8px; }
-.chip { display: flex; align-items: center; gap: 5px; font-size: 11px; padding: 3px 10px; border-radius: 12px; background: #3B3A39; cursor: pointer; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.chip { display: flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 10px; border-radius: 12px; background: #3B3A39; cursor: pointer; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .chip.ok :deep(svg) { color: #92C353; }
 .chip.static { cursor: default; }
 .user { position: relative; }
 .user-btn { display: flex; align-items: center; gap: 6px; background: none; border: none; color: #fff; font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; }
-.avatar { width: 22px; height: 22px; border-radius: 50%; background: #F2C811; color: #252423; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px; }
-.role { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #3B3A39; color: #C8C6C4; }
+.avatar { width: 22px; height: 22px; border-radius: 50%; background: #F2C811; color: #252423; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+.role { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #3B3A39; color: #C8C6C4; }
 .role.admin { background: #F2C811; color: #252423; }
 .role.toolAdmin { background: #C9B8EC; color: #252423; }
-.menu { position: absolute; right: 0; top: 30px; z-index: 100; width: 220px; background: #fff; color: var(--fg-1); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); padding: 4px 0; }
+.menu { position: absolute; right: 0; top: 30px; z-index: 100; width: 260px; background: #fff; color: var(--fg-1); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); padding: 4px 0; }
 .menu-head { padding: 8px 12px; border-bottom: 1px solid #F3F2F1; display: flex; flex-direction: column; gap: 2px; }
 .menu button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: none; background: none; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
 .menu button:hover { background: #F3F2F1; }
+.menu-scale { padding: 8px 12px; border-top: 1px solid #F3F2F1; border-bottom: 1px solid #F3F2F1; display: flex; flex-direction: column; gap: 6px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.menu .seg button { flex: 1; justify-content: center; padding: 5px 0; font-size: 12px; border-right: 1px solid var(--line); }
+.menu .seg button:last-child { border-right: none; }
+.menu .seg button.on { background: #252423; color: #fff; font-weight: 600; }
 .menu-note { padding: 8px 12px; font-size: 12px; color: var(--fg-3); line-height: 1.5; }
 .chip.warn :deep(svg) { color: #F2C811; }
 .down { background: #FDE7E9; color: #A4262C; padding: 8px 16px; font-size: 13px; border-bottom: 1px solid #F1BBBC; }
 .body { flex: 1; display: flex; min-height: 0; }
 .rail { width: 64px; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: stretch; padding: 6px 0; flex-shrink: 0; }
-.rail button { border: none; background: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; font-size: 10px; color: var(--fg-2); cursor: pointer; position: relative; }
+.rail button { border: none; background: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; font-size: 11px; color: var(--fg-2); cursor: pointer; position: relative; }
 .rail button:hover { background: #F3F2F1; color: var(--fg-1); }
 .rail button.on { color: var(--fg-1); font-weight: 600; }
 /* 窄螢幕：上方只留必要的東西（狀態晶片在設定頁也看得到） */
-@media (max-width: 900px) {
+@media (max-width: 760px) {
   .status .chip { display: none; }
   .brand { width: auto; }
 }
@@ -200,7 +221,7 @@ function go(name: string) {
   .crumb { display: none; }
   .uname, .role { display: none; }
   .rail { width: 56px; }
-  .rail button { font-size: 9.5px; }
+  .rail button { font-size: 11px; }
 }
 .rail button.on::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; background: var(--brand); }
 .grow { flex: 1; }
@@ -211,8 +232,8 @@ function go(name: string) {
 .t-fix { margin: 2px 0 0; padding-left: 20px; font-size: 12px; white-space: normal; }
 .t-foot { display: flex; gap: 10px; align-items: flex-start; margin-top: 6px; }
 .t-btn { background: #fff; color: #252423; border: none; padding: 3px 10px; font-size: 12px; cursor: pointer; }
-.t-foot summary { cursor: pointer; font-size: 11px; color: #C8C6C4; }
-.t-foot pre { margin: 4px 0 0; font-size: 11px; max-height: 120px; overflow: auto; white-space: pre-wrap; color: #EDEBE9; }
+.t-foot summary { cursor: pointer; font-size: 12px; color: #C8C6C4; }
+.t-foot pre { margin: 4px 0 0; font-size: 12px; max-height: 120px; overflow: auto; white-space: pre-wrap; color: #EDEBE9; }
 .t-close { position: absolute; top: 4px; right: 6px; background: none; border: none; color: #C8C6C4; font-size: 18px; cursor: pointer; line-height: 1; }
 .toast.success { border-left: 4px solid #92C353; }
 .toast.error { border-left: 4px solid #E81123; }

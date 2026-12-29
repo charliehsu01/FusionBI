@@ -210,9 +210,9 @@ function addParam() {
 .ds-body { padding: 4px 0 10px 20px; display: flex; flex-direction: column; gap: 6px; }
 .fields { list-style: none; margin: 0; padding: 0; font-size: 12px; }
 .fields li { padding: 2px 0; display: flex; gap: 6px; align-items: center; }
-.sigma { color: var(--fg-3); width: 12px; font-size: 11px; }
+.sigma { color: var(--fg-3); width: 12px; font-size: 12px; }
 .param { display: grid; grid-template-columns: 1fr 64px 1fr 1fr 20px; gap: 4px; margin-bottom: 4px; }
-.param input, .param select { font-size: 11px; padding: 3px 4px; min-width: 0; }
+.param input, .param select { font-size: 12px; padding: 3px 4px; min-width: 0; }
 .search { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
 .src-group { margin-bottom: 6px; }
 .cat-ds { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 22px; font-size: 12px; }

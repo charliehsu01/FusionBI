@@ -10,6 +10,6 @@ import UploadedDatasetsPanel from '@/components/uploads/UploadedDatasetsPanel.vu
 
 <style scoped>
 .page { flex: 1; overflow: auto; padding: 24px 32px; }
-.page > section { max-width: 1100px; margin: 0 auto; }
+.page > section { max-width: 1440px; margin: 0 auto; }
 @media (max-width: 600px) { .page { padding: 16px 12px; } }
 </style>

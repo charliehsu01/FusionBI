@@ -207,7 +207,7 @@ const widget: WidgetSpec = { id: 'path-preview', type: 'table', title: '', sql: 
 <style scoped>
 .intro { margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .legend { display: inline-flex; align-items: center; gap: 4px; }
-.layout { display: grid; grid-template-columns: 360px 1fr; gap: 14px; height: 56vh; min-height: 320px; }
+.layout { display: grid; grid-template-columns: 360px 1fr; gap: 14px; height: calc(56 * var(--vh, 1vh)); min-height: 320px; }
 .tree { border: 1px solid var(--line); border-radius: 4px; overflow: auto; padding: 4px 0; font-size: 12px; }
 .auto { display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px; margin: 0 4px 4px; border-radius: 4px; cursor: pointer; border: 1px dashed var(--line); }
 .auto.on { background: #DEECF9; border-color: var(--accent, #0078D4); }
@@ -224,13 +224,13 @@ const widget: WidgetSpec = { id: 'path-preview', type: 'table', title: '', sql: 
 .node:not(.leaf) .ic { color: #C19C00; }
 .node .name { flex: none; }
 .desc { color: var(--fg-3, #8A8886); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; font-weight: 400; }
-.tag { font-size: 10px; padding: 0 4px; border-radius: 3px; background: #FFF4CE; color: #8A6A00; font-weight: 400; }
+.tag { font-size: 11px; padding: 0 4px; border-radius: 3px; background: #FFF4CE; color: #8A6A00; font-weight: 400; }
 .right { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
 .crumbs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; }
 .crumbs a { color: var(--accent, #0078D4); text-decoration: none; }
 .crumbs a:hover { text-decoration: underline; }
 .sep { color: var(--fg-3, #8A8886); }
-.badge { font-size: 11px; padding: 0 6px; border-radius: 8px; background: #DEECF9; color: #005A9E; }
+.badge { font-size: 12px; padding: 0 6px; border-radius: 8px; background: #DEECF9; color: #005A9E; }
 .grid-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); }
 .pad { padding: 8px 10px; }
 .flat-hint { margin: 6px 8px; padding: 8px 10px; background: #FFF4CE; border-radius: 4px; line-height: 1.6; display: flex; gap: 6px; align-items: flex-start; }

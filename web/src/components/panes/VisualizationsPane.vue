@@ -292,7 +292,7 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
 /* 兩欄對齊的格子：每格一個分類，標題在上、圖示在下，大小一致 */
 .type-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .tg { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.tg-name { font-size: 11px; color: var(--fg-3); line-height: 1; }
+.tg-name { font-size: 12px; color: var(--fg-3); line-height: 1; }
 .tg-items { display: grid; grid-template-columns: repeat(3, 32px); gap: 2px; }
 .tg-items .type { width: 32px; height: 32px; aspect-ratio: auto; }
 .type { aspect-ratio: 1; border: 1px solid transparent; background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #252423; border-radius: 2px; }
@@ -301,7 +301,7 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
 .sec { border-top: 1px solid var(--line); padding: 2px 0 8px; }
 .sec > summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 7px 0 5px; list-style: none; display: flex; align-items: center; gap: 6px; user-select: none; }
 .sec > summary::-webkit-details-marker { display: none; }
-.sec > summary::before { content: '▸'; color: var(--fg-3); font-size: 10px; transition: transform 0.12s; }
+.sec > summary::before { content: '▸'; color: var(--fg-3); font-size: 11px; transition: transform 0.12s; }
 .sec[open] > summary::before { transform: rotate(90deg); }
 .subtabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
 .subtabs button { flex: 1; border: none; background: none; padding: 6px 0; font-size: 12px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--fg-2); }

@@ -97,7 +97,7 @@ onBeforeUnmount(cancel)
 .spark { color: #8764B8; margin-top: 4px; }
 .ask textarea { font: inherit; font-size: 12px; resize: vertical; min-height: 36px; padding: 4px 6px; border: 1px solid var(--line); background: #fff; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { font: inherit; font-size: 11px; border: 1px solid #D9CCEB; background: #fff; color: #5C2E91; padding: 1px 7px; cursor: pointer; border-radius: 10px; }
+.chip { font: inherit; font-size: 12px; border: 1px solid #D9CCEB; background: #fff; color: #5C2E91; padding: 1px 7px; cursor: pointer; border-radius: 10px; }
 .chip:hover { background: #F1EAF9; }
 .status { display: flex; align-items: center; gap: 8px; color: var(--fg-2); }
 .status.ok { color: #0E700E; justify-content: space-between; }
