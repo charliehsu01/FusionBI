@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -15,7 +16,7 @@ const app = useAppStore()
 const access = report.spec?.access
 const everyone = ref<ReportPermission>(access?.everyone ?? 'none')
 const shares = ref<ReportShare[]>(JSON.parse(JSON.stringify(access?.users ?? [])))
-const ownerName = computed(() => (access?.ownerId ? access.ownerName || '（未知）' : '系統管理員'))
+const ownerName = computed(() => (access?.ownerId ? access.ownerName || tr('（未知）') : tr('系統管理員')))
 const people = ref<ShareTarget[]>([])
 const loadError = ref<string>()
 const search = ref('')
@@ -50,10 +51,10 @@ async function save() {
     const r = await api.saveReportSharing(report.spec.id, { everyone: everyone.value, users: shares.value })
     report.spec.access = r.access
     void app.loadReports()
-    app.notify('success', '已更新分享設定')
+    app.notify('success', tr('已更新分享設定'))
     emit('close')
   } catch (e) {
-    app.notify('error', '分享失敗：' + errorMessage(e), 8000)
+    app.notify('error', tr('分享失敗：') + errorMessage(e), 8000)
   } finally {
     saving.value = false
   }
@@ -61,45 +62,45 @@ async function save() {
 </script>
 
 <template>
-  <Modal title="分享報表" width="560px" @close="emit('close')">
-    <p class="muted small">擁有者：<b>{{ ownerName }}</b>。被分享的人會在自己的報表清單看到這份報表；「可以編輯」能修改內容，但不能刪除報表或改分享對象。系統管理員看得到所有報表。</p>
+  <Modal :title="tr('分享報表')" width="560px" @close="emit('close')">
+    <p class="muted small">{{ tr('擁有者：') }}<b>{{ ownerName }}</b>{{ tr('。被分享的人會在自己的報表清單看到這份報表；「可以編輯」能修改內容，但不能刪除報表或改分享對象。系統管理員看得到所有報表。') }}</p>
 
     <div class="row everyone">
-      <Icon name="user" :size="14" /> <b>所有人</b>
+      <Icon name="user" :size="14" /> <b>{{ tr('所有人') }}</b>
       <span class="spacer" />
       <select v-model="everyone">
-        <option value="none">不分享給所有人</option>
-        <option value="view">所有人都可以看</option>
-        <option value="edit">所有人都可以編輯</option>
+        <option value="none">{{ tr('不分享給所有人') }}</option>
+        <option value="view">{{ tr('所有人都可以看') }}</option>
+        <option value="edit">{{ tr('所有人都可以編輯') }}</option>
       </select>
     </div>
 
-    <h4>指定的人 <span class="count">{{ shares.length }}</span></h4>
+    <h4>{{ tr('指定的人') }} <span class="count">{{ shares.length }}</span></h4>
     <div class="picker">
-      <input v-model="search" placeholder="搜尋姓名或帳號，加入分享對象" />
+      <input v-model="search" :placeholder="tr('搜尋姓名或帳號，加入分享對象')" />
       <div v-if="search.trim() || !shares.length" class="cands">
         <div v-if="loadError" class="err small">{{ loadError }}</div>
         <button v-for="p in candidates" :key="p.id" class="cand" @click="add(p.id)">
           <Icon name="plus" :size="12" /> {{ p.displayName }} <span class="muted small">{{ p.username }}</span>
         </button>
-        <div v-if="!loadError && !candidates.length" class="muted small">{{ search.trim() ? '找不到符合的使用者。' : '沒有其他使用者可以分享。' }}</div>
+        <div v-if="!loadError && !candidates.length" class="muted small">{{ search.trim() ? tr('找不到符合的使用者。') : tr('沒有其他使用者可以分享。') }}</div>
       </div>
     </div>
     <div v-if="shares.length" class="list">
       <div v-for="s in shares" :key="s.userId" class="share">
-        <span class="nm">{{ byId.get(s.userId)?.displayName ?? '（已停用的使用者）' }}<span class="muted small"> {{ byId.get(s.userId)?.username }}</span></span>
+        <span class="nm">{{ byId.get(s.userId)?.displayName ?? tr('（已停用的使用者）') }}<span class="muted small"> {{ byId.get(s.userId)?.username }}</span></span>
         <select v-model="s.permission">
-          <option value="view">只能看</option>
-          <option value="edit">可以編輯</option>
+          <option value="view">{{ tr('只能看') }}</option>
+          <option value="edit">{{ tr('可以編輯') }}</option>
         </select>
-        <button class="x" title="移除" @click="remove(s.userId)"><Icon name="close" :size="12" /></button>
+        <button class="x" :title="tr('移除')" @click="remove(s.userId)"><Icon name="close" :size="12" /></button>
       </div>
     </div>
-    <p v-if="everyone !== 'none' && shares.length" class="muted small">同一個人以權限比較高的為準（例如所有人都可以看，但某人可以編輯）。</p>
+    <p v-if="everyone !== 'none' && shares.length" class="muted small">{{ tr('同一個人以權限比較高的為準（例如所有人都可以看，但某人可以編輯）。') }}</p>
 
     <template #footer>
-      <button class="btn" @click="emit('close')">取消</button>
-      <button class="btn primary" :disabled="saving" @click="save">{{ saving ? '儲存中…' : '儲存' }}</button>
+      <button class="btn" @click="emit('close')">{{ tr('取消') }}</button>
+      <button class="btn primary" :disabled="saving" @click="save">{{ saving ? tr('儲存中…') : tr('儲存') }}</button>
     </template>
   </Modal>
 </template>

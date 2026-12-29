@@ -244,7 +244,7 @@ public class UploadServiceTests
         who.UserId = "admin"; who.IsAdmin = true;
         await svc.UpdateAsync(ds.Id, new UploadUpdate(null, null, null, UploadVisibility.Everyone, null), default);
         who.UserId = "carol"; who.IsAdmin = false;
-        Assert.Equal("全體共用", (await svc.CatalogAsync(default)).Datasets[0].Group);
+        Assert.Equal("公開資料集", (await svc.CatalogAsync(default)).Datasets[0].Group);
     }
 
     [Fact]

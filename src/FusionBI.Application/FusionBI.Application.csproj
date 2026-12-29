@@ -8,4 +8,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="FusionBI.UnitTests" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Localization\messages.json" LogicalName="FusionBI.Application.Localization.messages.json" />
+  </ItemGroup>
 </Project>

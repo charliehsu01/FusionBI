@@ -46,7 +46,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Events.OnValidatePrincipal = AuthEndpoints.ValidatePrincipalAsync;
     });
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(Policies.Admin, p => p.RequireRole(nameof(FusionBI.Domain.Users.UserRole.Admin)));
+    .AddPolicy(Policies.Admin, p => p.RequireRole(nameof(FusionBI.Domain.Users.UserRole.Admin)))
+    .AddPolicy(Policies.AccessAdmin, p => p.RequireRole(nameof(FusionBI.Domain.Users.UserRole.Admin), nameof(FusionBI.Domain.Users.UserRole.ToolAdmin)));
 
 builder.Services.AddCors(o => o.AddPolicy("dev", p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])
@@ -94,6 +95,7 @@ SpaHost.SeedDataDirectory(app.Environment.ContentRootPath,
 if (builder.Configuration["PathBase"] is { Length: > 0 } pathBase) app.UsePathBase(pathBase);
 app.UseRouting(); // 必須在 UsePathBase 之後，路由才會用去掉子路徑後的網址比對
 
+app.UseUiLanguage(); // 介面語言：X-FusionBI-Lang；非繁中時翻譯 API 回傳的訊息
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 if (app.Environment.IsDevelopment()) app.UseCors("dev");
@@ -113,6 +115,7 @@ api.MapUserEndpoints();
 api.MapSystemEndpoints();
 api.MapSettingsEndpoints();
 api.MapSourceEndpoints();
+api.MapAccessEndpoints();
 api.MapCatalogEndpoints();
 api.MapUploadEndpoints();
 api.MapReportEndpoints();

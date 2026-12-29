@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { tr, trc } from '@/i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
 import SourceEditor from '@/components/settings/SourceEditor.vue'
 import UsersPanel from '@/components/settings/UsersPanel.vue'
+import AccessPanel from '@/components/settings/AccessPanel.vue'
+import UploadedDatasetsPanel from '@/components/uploads/UploadedDatasetsPanel.vue'
 import LoginMethodSettings from '@/components/settings/LoginMethodSettings.vue'
 import EmbedSettings from '@/components/settings/EmbedSettings.vue'
 import BrandingPanel from '@/components/settings/BrandingPanel.vue'
@@ -12,14 +15,32 @@ import DatabaseSettings from '@/components/settings/DatabaseSettings.vue'
 import { useAppStore } from '@/stores/app'
 import { api, errorMessage } from '@/api/client'
 import { kindLabel, isBuiltInSource, sourceKindIcon } from '@/utils/catalog'
-import type { AppSettings, ConnectionTestResult, DataSourceConnection, KeyStatus, LlmProvider, LlmSettings } from '@/api/types'
+import type { AppSettings, ConnectionTestResult, DataSourceConnection, DataSourceKind, KeyStatus, LlmProvider, LlmSettings } from '@/api/types'
 
-type Tab = 'sources' | 'ai' | 'users' | 'sso' | 'embed' | 'database' | 'branding' | 'general' | 'about'
+type Tab = 'sources' | 'public' | 'samples' | 'ai' | 'users' | 'access' | 'sso' | 'embed' | 'database' | 'branding' | 'general' | 'about'
 
 const app = useAppStore()
 const route = useRoute()
 const router = useRouter()
 const tab = ref<Tab>((route.query.tab as Tab) ?? 'sources')
+
+// 資料來源清單的篩選
+const srcSearch = ref('')
+const srcKind = ref('')
+const srcState = ref<'' | 'on' | 'off'>('')
+/** 「資料來源」底下三個頁籤：公司資料來源、公開資料集、範例資料 */
+const isSourceTab = computed(() => tab.value === 'sources' || tab.value === 'public' || tab.value === 'samples')
+/** 「資料來源」頁籤只列公司自己的來源；內建範例在「範例資料」頁籤 */
+const isSample = (s: DataSourceConnection) => isBuiltInSource(s.id) || !!s.builtIn
+const tabSources = computed(() => (settings.value?.sources ?? []).filter(s => (tab.value === 'samples') === isSample(s)))
+const srcKinds = computed(() => [...new Set(tabSources.value.map(s => s.kind))])
+const shownSources = computed(() => {
+  const q = srcSearch.value.trim().toLowerCase()
+  return tabSources.value.filter(s =>
+    (!srcKind.value || s.kind === srcKind.value) &&
+    (srcState.value !== 'on' || s.enabled) && (srcState.value !== 'off' || !s.enabled) &&
+    (!q || [s.name, s.id, s.endpoint, s.command, s.database?.host, s.openApi?.baseUrl, s.openApi?.specUrl].filter(Boolean).join(' ').toLowerCase().includes(q)))
+})
 const settings = ref<AppSettings>()
 const editing = ref<DataSourceConnection | 'new'>()
 const tests = ref<Record<string, ConnectionTestResult | 'running'>>({})
@@ -30,7 +51,7 @@ watch(tab, t => router.replace({ query: { tab: t } }))
 
 onMounted(async () => {
   await load()
-  health.value = await fetch('/healthz').then(r => r.text()).catch(() => '無法連線')
+  health.value = await fetch('/healthz').then(r => r.text()).catch(() => tr('無法連線'))
 })
 
 const keys = ref<{ anthropic: KeyStatus; azureOpenAi: KeyStatus; azureFoundry: KeyStatus; openAi?: KeyStatus }>()
@@ -55,19 +76,19 @@ function familyOf(llm: LlmSettings): Family {
   }
 }
 const families: { id: Exclude<Family, 'none'>; title: string; desc: string }[] = [
-  { id: 'openai', title: 'OpenAI', desc: 'GPT 系列，用 platform.openai.com 的 API 金鑰' },
-  { id: 'azure', title: 'Azure', desc: 'Azure OpenAI 或 Azure AI Foundry 上部署的模型' },
-  { id: 'claude', title: 'Claude', desc: 'Anthropic Claude：直接用 API，或透過 Azure AI Foundry' },
+  { id: 'openai', title: 'OpenAI', desc: tr('GPT 系列，用 platform.openai.com 的 API 金鑰') },
+  { id: 'azure', title: 'Azure', desc: tr('Azure OpenAI 或 Azure AI Foundry 上部署的模型') },
+  { id: 'claude', title: 'Claude', desc: tr('Anthropic Claude：直接用 API，或透過 Azure AI Foundry') },
 ]
 type Option = { provider: LlmProvider; title: string; desc: string }
 const options: Record<'azure' | 'claude', Option[]> = {
   azure: [
-    { provider: 'azureOpenAi', title: 'Azure OpenAI', desc: '在 Azure OpenAI 資源部署的 GPT 模型（*.openai.azure.com）' },
-    { provider: 'azureFoundry', title: 'Azure AI Foundry', desc: 'Foundry 上的 GPT、DeepSeek、Grok、Llama、Mistral 等（*.services.ai.azure.com）' },
+    { provider: 'azureOpenAi', title: 'Azure OpenAI', desc: tr('在 Azure OpenAI 資源部署的 GPT 模型（*.openai.azure.com）') },
+    { provider: 'azureFoundry', title: 'Azure AI Foundry', desc: tr('Foundry 上的 GPT、DeepSeek、Grok、Llama、Mistral 等（*.services.ai.azure.com）') },
   ],
   claude: [
-    { provider: 'anthropic', title: 'Anthropic API', desc: '用 console.anthropic.com 的 API 金鑰直接連線' },
-    { provider: 'azureFoundry', title: '透過 Azure AI Foundry', desc: '公司的 Claude 部署在 Azure AI Foundry 上' },
+    { provider: 'anthropic', title: 'Anthropic API', desc: tr('用 console.anthropic.com 的 API 金鑰直接連線') },
+    { provider: 'azureFoundry', title: tr('透過 Azure AI Foundry'), desc: tr('公司的 Claude 部署在 Azure AI Foundry 上') },
   ],
 }
 function chooseFamily(f: Family) {
@@ -88,10 +109,10 @@ const optionOn = (p: LlmProvider) => settings.value?.llm.provider === p
 function keyText(k?: KeyStatus) {
   if (!k) return ''
   switch (k.source) {
-    case 'settings': return `目前使用：設定頁儲存的金鑰 ${k.hint}（${k.length} 字元）`
-    case 'env': return `目前使用：環境變數 ${k.envVar}（.env）→ ${k.hint}（${k.length} 字元）`
-    case 'missing': return `找不到環境變數 ${k.envVar}：請確認 .env 已填寫並執行 bash restart.sh`
-    default: return `尚未設定金鑰。可在上方貼上，或在 .env 設定 ${k.envVar} 後執行 bash restart.sh`
+    case 'settings': return tr('目前使用：設定頁儲存的金鑰 {0}（{1} 字元）', k.hint, k.length)
+    case 'env': return tr('目前使用：環境變數 {0}（.env）→ {1}（{2} 字元）', k.envVar, k.hint, k.length)
+    case 'missing': return tr('找不到環境變數 {0}：請確認 .env 已填寫並執行 bash restart.sh', k.envVar)
+    default: return tr('尚未設定金鑰。可在上方貼上，或在 .env 設定 {0} 後執行 bash restart.sh', k.envVar)
   }
 }
 
@@ -107,7 +128,7 @@ async function toggle(s: DataSourceConnection) {
 }
 
 async function remove(s: DataSourceConnection) {
-  if (!confirm(`刪除資料來源「${s.name}」？使用它的報表將無法取資料。`)) return
+  if (!confirm(tr('刪除資料來源「{0}」？使用它的報表將無法取資料。', s.name))) return
   await api.deleteSource(s.id)
   await afterSourceChange()
 }
@@ -138,7 +159,7 @@ const guideCustomized = computed(() => {
 /** 把內建的設計規範載入編輯框，方便在它的基礎上修改 */
 async function loadGuide() {
   if (!settings.value) return
-  if (settings.value.llm.designGuide && !confirm('會用內建規範取代目前編輯框裡的內容，確定嗎？')) return
+  if (settings.value.llm.designGuide && !confirm(tr('會用內建規範取代目前編輯框裡的內容，確定嗎？'))) return
   loadingGuide.value = true
   try {
     builtInGuide.value = (await api.designGuide()).default
@@ -156,7 +177,7 @@ async function saveLlm() {
     settings.value.llm = await api.saveLlm(settings.value.llm)
     await app.loadStatus()
     keys.value = await api.llmKeyStatus().catch(() => undefined)
-    app.notify('success', 'AI 模型設定已儲存')
+    app.notify('success', tr('AI 模型設定已儲存'))
   } catch (e) {
     app.notify('error', errorMessage(e))
   }
@@ -172,7 +193,7 @@ async function saveGeneral() {
   if (!settings.value) return
   try {
     settings.value.general = await api.saveGeneral(settings.value.general)
-    app.notify('success', '已儲存')
+    app.notify('success', tr('已儲存'))
   } catch (e) {
     app.notify('error', errorMessage(e))
   }
@@ -181,236 +202,255 @@ async function saveGeneral() {
 const claudeModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
 /** OpenAI 目前的模型（可以自己輸入其他名稱） */
 const openAiModels = [
-  { id: 'gpt-6.2-sol', label: '一般用途（建議）' },
-  { id: 'gpt-6.3-astra', label: '最強，適合複雜推理，較貴' },
-  { id: 'gpt-6.1-terra', label: '較快、較便宜' },
-  { id: 'gpt-6-luna', label: '最便宜，適合大量簡單工作' },
+  { id: 'gpt-6.2-sol', label: tr('一般用途（建議）') },
+  { id: 'gpt-6.3-astra', label: tr('最強，適合複雜推理，較貴') },
+  { id: 'gpt-6.1-terra', label: tr('較快、較便宜') },
+  { id: 'gpt-6-luna', label: tr('最便宜，適合大量簡單工作') },
 ]
 </script>
 
 <template>
   <div class="settings">
     <nav class="nav">
-      <h1>設定</h1>
-      <button :class="{ on: tab === 'sources' }" @click="tab = 'sources'"><Icon name="plug" /> 資料來源</button>
-      <button :class="{ on: tab === 'ai' }" @click="tab = 'ai'"><Icon name="sparkle" /> AI 模型</button>
-      <button :class="{ on: tab === 'general' }" @click="tab = 'general'"><Icon name="settings" /> 一般</button>
-      <button :class="{ on: tab === 'users' }" @click="tab = 'users'"><Icon name="key" /> 使用者</button>
-      <button :class="{ on: tab === 'sso' }" @click="tab = 'sso'"><Icon name="key" /> 登入方式</button>
-      <button :class="{ on: tab === 'embed' }" @click="tab = 'embed'"><Icon name="focus" /> 嵌入</button>
-      <button :class="{ on: tab === 'database' }" @click="tab = 'database'"><Icon name="table" /> 資料庫</button>
-      <button :class="{ on: tab === 'branding' }" @click="tab = 'branding'"><Icon name="palette" /> 品牌</button>
-      <button :class="{ on: tab === 'about' }" @click="tab = 'about'"><Icon name="info" /> 關於</button>
+      <h1>{{ tr('設定') }}</h1>
+      <button :class="{ on: isSourceTab }" @click="tab = 'sources'"><Icon name="plug" /> {{ tr('資料來源') }}</button>
+      <button :class="{ on: tab === 'ai' }" @click="tab = 'ai'"><Icon name="sparkle" /> {{ tr('AI 模型') }}</button>
+      <button :class="{ on: tab === 'general' }" @click="tab = 'general'"><Icon name="settings" /> {{ trc('settings', '一般') }}</button>
+      <button :class="{ on: tab === 'users' }" @click="tab = 'users'"><Icon name="key" /> {{ tr('使用者') }}</button>
+      <button :class="{ on: tab === 'access' }" @click="tab = 'access'"><Icon name="shield" /> {{ tr('角色與權限') }}</button>
+      <button :class="{ on: tab === 'sso' }" @click="tab = 'sso'"><Icon name="key" /> {{ tr('登入方式') }}</button>
+      <button :class="{ on: tab === 'embed' }" @click="tab = 'embed'"><Icon name="focus" /> {{ tr('嵌入') }}</button>
+      <button :class="{ on: tab === 'database' }" @click="tab = 'database'"><Icon name="table" /> {{ tr('資料庫') }}</button>
+      <button :class="{ on: tab === 'branding' }" @click="tab = 'branding'"><Icon name="palette" /> {{ tr('品牌') }}</button>
+      <button :class="{ on: tab === 'about' }" @click="tab = 'about'"><Icon name="info" /> {{ tr('關於') }}</button>
     </nav>
 
     <main v-if="settings" class="content">
       <!-- 資料來源 -->
-      <section v-if="tab === 'sources'">
-        <div class="head">
+      <div v-if="isSourceTab" class="subtabs" role="tablist">
+        <button role="tab" :aria-selected="tab === 'sources'" :class="{ on: tab === 'sources' }" @click="tab = 'sources'"><Icon name="plug" :size="14" /> {{ tr('公司資料來源') }}</button>
+        <button role="tab" :aria-selected="tab === 'public'" :class="{ on: tab === 'public' }" @click="tab = 'public'"><Icon name="table" :size="14" /> {{ tr('公開資料集') }}</button>
+        <button role="tab" :aria-selected="tab === 'samples'" :class="{ on: tab === 'samples' }" @click="tab = 'samples'"><Icon name="data" :size="14" /> {{ tr('範例資料') }}</button>
+      </div>
+      <section v-if="tab === 'sources' || tab === 'samples'">
+        <div v-if="tab === 'sources'" class="head">
           <div>
-            <h2>資料來源（MCP 連線）</h2>
-            <p class="muted">每個連線都是一個 MCP server。Google MCP Toolbox 的每個 tool、Tableau 的每個已發佈資料來源都會成為可用的資料集，並可在報表中跨來源融合。只有系統管理員能新增與修改連線；一般員工只能使用。</p>
-            <p class="muted small">🔒 標示「內建範例」的來源是系統內建的練習資料，都存在這台伺服器上，不需要帳號，也不會用到公司的資料；示範報表都用它們。不能修改或刪除，不需要時可以停用（停用後用到它的示範報表會沒有資料）。</p>
+            <h2>{{ tr('公司資料來源') }}</h2>
+            <p class="muted">{{ tr('公司自己的資料來源：MCP server、資料庫、REST API（OpenAPI）。每個工具都會成為可用的資料集，並可在報表中跨來源融合。只有系統管理員能新增與修改連線；一般員工依角色使用（在「角色與權限」設定）。') }}</p>
           </div>
-          <button class="btn primary" @click="editing = 'new'"><Icon name="plus" /> 新增資料來源</button>
+          <button class="btn primary" @click="editing = 'new'"><Icon name="plus" /> {{ tr('新增資料來源') }}</button>
+        </div>
+        <div v-else class="head">
+          <div>
+            <h2>{{ tr('範例資料') }}</h2>
+            <p class="muted">{{ tr('系統內建的練習資料，都存在這台伺服器上，不需要帳號，也不會用到公司的資料；示範報表都用它們，所有人都能用、不受角色限制。不能修改或刪除，不需要時可以停用（停用後用到它的示範報表會沒有資料）。') }}</p>
+          </div>
         </div>
 
-        <div v-for="s in settings.sources" :key="s.id" class="source" :class="{ off: !s.enabled }">
+        <div v-if="tabSources.length > 3" class="src-filters">
+          <input v-model="srcSearch" :placeholder="tr('搜尋名稱、識別碼或網址')" />
+          <select v-if="tab === 'sources'" v-model="srcKind"><option value="">{{ tr('全部類型') }}</option><option v-for="k in srcKinds" :key="k" :value="k">{{ kindLabel[k as DataSourceKind] ?? k }}</option></select>
+          <select v-model="srcState"><option value="">{{ tr('全部狀態') }}</option><option value="on">{{ tr('啟用中') }}</option><option value="off">{{ tr('已停用') }}</option></select>
+          <span class="muted small">{{ shownSources.length }} / {{ tabSources.length }}</span>
+        </div>
+        <div v-for="s in shownSources" :key="s.id" class="source" :class="{ off: !s.enabled }">
           <div class="src-icon"><Icon :name="sourceKindIcon(s.kind, s.id)" :size="22" /></div>
           <div class="info">
-            <div class="name"><b>{{ s.name }}</b> <span v-if="isBuiltInSource(s.id)" class="tag lock" title="內建範例：資料都在這台伺服器上，不能修改或刪除，只能啟用 / 停用">🔒 內建範例</span><template v-else><span class="tag">{{ kindLabel[s.kind] }}</span> <span v-if="s.builtIn" class="tag lock" title="內建：不能修改或刪除，只能啟用 / 停用">🔒 內建</span></template> <span v-if="!s.enabled" class="tag">已停用</span></div>
-            <div v-if="isBuiltInSource(s.id)" class="muted small">內建範例資料，存在這台伺服器上，給大家練習與示範用</div>
+            <div class="name"><b>{{ s.name }}</b> <span v-if="isBuiltInSource(s.id)" class="tag lock" :title="tr('內建範例：資料都在這台伺服器上，不能修改或刪除，只能啟用 / 停用')">{{ tr('🔒 內建範例') }}</span><template v-else><span class="tag">{{ kindLabel[s.kind] }}</span> <span v-if="s.builtIn" class="tag lock" :title="tr('內建：不能修改或刪除，只能啟用 / 停用')">{{ tr('🔒 內建') }}</span></template> <span v-if="!s.enabled" class="tag">{{ tr('已停用') }}</span></div>
+            <div v-if="isBuiltInSource(s.id)" class="muted small">{{ tr('內建範例資料，存在這台伺服器上，給大家練習與示範用') }}</div>
             <div v-else class="muted small mono">
               {{ s.id }} ·
               <template v-if="s.kind === 'mock'">data/{{ s.sampleDataPath }}</template>
               <template v-else-if="s.kind === 'database'">{{ s.database?.engine === 'oracle' ? 'Oracle' : 'SQL Server' }} {{ s.database?.host }}</template>
-              <template v-else-if="s.kind === 'openApi'">REST API {{ s.openApi?.baseUrl || s.openApi?.specUrl || '（上傳的規格檔）' }} · {{ s.openApi?.operations.length ?? 0 }} 個端點</template>
+              <template v-else-if="s.kind === 'openApi'">{{ tr('REST API {0} · {1} 個端點', s.openApi?.baseUrl || s.openApi?.specUrl || tr('（上傳的規格檔）'), s.openApi?.operations.length ?? 0) }}</template>
               <template v-else-if="s.transport === 'http'">HTTP {{ s.endpoint }}</template>
               <template v-else-if="s.transport === 'sse'">SSE {{ s.endpoint }}</template>
               <template v-else>stdio {{ s.command }} {{ s.args.join(' ') }}</template>
             </div>
-            <div v-if="tests[s.id] === 'running'" class="small"><span class="spinner sm" /> 測試中…</div>
+            <div v-if="tests[s.id] === 'running'" class="small"><span class="spinner sm" /> {{ tr('測試中…') }}</div>
             <div v-else-if="tests[s.id]" class="small" :class="(tests[s.id] as ConnectionTestResult).ok ? 'ok' : 'bad'">
-              <template v-if="(tests[s.id] as ConnectionTestResult).ok">✓ 連線成功，{{ (tests[s.id] as ConnectionTestResult).toolCount }} 個 tools（{{ (tests[s.id] as ConnectionTestResult).elapsedMs }} ms）</template>
-              <ErrorHint v-else :error="(tests[s.id] as ConnectionTestResult).error ?? '連線失敗'" compact />
+              <template v-if="(tests[s.id] as ConnectionTestResult).ok">{{ tr('✓ 連線成功，{0} 個 tools（{1} ms）', (tests[s.id] as ConnectionTestResult).toolCount, (tests[s.id] as ConnectionTestResult).elapsedMs) }}</template>
+              <ErrorHint v-else :error="(tests[s.id] as ConnectionTestResult).error ?? tr('連線失敗')" compact />
             </div>
           </div>
           <div class="actions">
-            <button class="btn sm" @click="testSource(s)">測試</button>
-            <button class="btn sm" @click="toggle(s)">{{ s.enabled ? '停用' : '啟用' }}</button>
+            <button class="btn sm" @click="testSource(s)">{{ tr('測試') }}</button>
+            <button class="btn sm" @click="toggle(s)">{{ s.enabled ? tr('停用') : tr('啟用') }}</button>
             <template v-if="!s.builtIn">
-              <button class="btn sm" @click="editing = s"><Icon name="edit" :size="12" /> 編輯</button>
-              <button class="btn-icon" title="刪除" @click="remove(s)"><Icon name="trash" /></button>
+              <button class="btn sm" @click="editing = s"><Icon name="edit" :size="12" /> {{ tr('編輯') }}</button>
+              <button class="btn-icon" :title="tr('刪除')" @click="remove(s)"><Icon name="trash" /></button>
             </template>
           </div>
         </div>
-        <p v-if="!settings.sources.length" class="muted">尚未設定任何資料來源。</p>
+        <p v-if="!tabSources.length" class="muted">{{ tab === 'sources' ? tr('還沒有公司的資料來源。按「新增資料來源」連接 MCP server、資料庫或 REST API。') : tr('沒有內建範例資料。') }}</p>
+        <p v-else-if="!shownSources.length" class="muted">{{ tr('沒有符合的資料來源。') }}<a href="#" @click.prevent="srcSearch = ''; srcKind = ''; srcState = ''">{{ tr('清除篩選') }}</a></p>
       </section>
+      <UploadedDatasetsPanel v-else-if="tab === 'public'" mode="public" />
 
       <!-- AI 模型 -->
       <section v-else-if="tab === 'ai'" class="narrow">
-        <h2>AI 模型</h2>
-        <p class="muted">用於自然語言問答（Copilot）與自動組合報表。報表存檔後的執行不會呼叫 AI。</p>
+        <h2>{{ tr('AI 模型') }}</h2>
+        <p class="muted">{{ tr('用於自然語言問答（Copilot）與自動組合報表。報表存檔後的執行不會呼叫 AI。') }}</p>
 
-        <div class="step-label"><span class="num">1</span> 選擇 AI 服務</div>
+        <div class="step-label"><span class="num">1</span> {{ tr('選擇 AI 服務') }}</div>
         <div class="providers">
           <button v-for="f in families" :key="f.id" class="provider" :class="{ on: family === f.id }" @click="chooseFamily(f.id)">
             <b>{{ f.title }}</b><span>{{ f.desc }}</span>
           </button>
         </div>
         <button class="link off-ai" :class="{ on: family === 'none' }" @click="chooseFamily('none')">
-          {{ family === 'none' ? '✓ 目前不使用 AI（Copilot 與 AI 建立報表會停用）' : '不使用 AI' }}
+          {{ family === 'none' ? tr('✓ 目前不使用 AI（Copilot 與 AI 建立報表會停用）') : tr('不使用 AI') }}
         </button>
 
         <template v-if="family === 'azure' || family === 'claude'">
-          <div class="step-label"><span class="num">2</span> 連線方式</div>
+          <div class="step-label"><span class="num">2</span> {{ tr('連線方式') }}</div>
           <div class="sub-options">
             <button v-for="o in options[family]" :key="o.provider" class="sub" :class="{ on: optionOn(o.provider) }" @click="chooseOption(o.provider)">
               <span class="radio" /><span><b>{{ o.title }}</b><small>{{ o.desc }}</small></span>
             </button>
           </div>
         </template>
-        <div v-if="family !== 'none'" class="step-label"><span class="num">{{ family === 'openai' ? 2 : 3 }}</span> 填寫設定</div>
+        <div v-if="family !== 'none'" class="step-label"><span class="num">{{ family === 'openai' ? 2 : 3 }}</span> {{ tr('填寫設定') }}</div>
 
         <div v-if="settings.llm.provider === 'azureOpenAi'" class="card">
-          <label class="field"><span>端點</span><input v-model="settings.llm.azureOpenAi.endpoint" placeholder="https://你的資源.openai.azure.com" /></label>
-          <label class="field"><span>API 金鑰</span><input v-model="settings.llm.azureOpenAi.apiKey" type="password" placeholder="輸入金鑰" autocomplete="off" /></label>
+          <label class="field"><span>{{ tr('端點') }}</span><input v-model="settings.llm.azureOpenAi.endpoint" :placeholder="tr('https://你的資源.openai.azure.com')" /></label>
+          <label class="field"><span>{{ tr('API 金鑰') }}</span><input v-model="settings.llm.azureOpenAi.apiKey" type="password" :placeholder="tr('輸入金鑰')" autocomplete="off" /></label>
           <div v-if="keys" class="keyst" :class="keys.azureOpenAi.source"><Icon name="key" :size="12" /> {{ keyText(keys.azureOpenAi) }}</div>
           <div class="grid2">
-            <label class="field"><span>部署名稱</span><input v-model="settings.llm.azureOpenAi.deployment" placeholder="例如 gpt-4.1" /></label>
-            <label class="field"><span>API 版本</span><input v-model="settings.llm.azureOpenAi.apiVersion" /></label>
+            <label class="field"><span>{{ tr('部署名稱') }}</span><input v-model="settings.llm.azureOpenAi.deployment" :placeholder="tr('例如 gpt-4.1')" /></label>
+            <label class="field"><span>{{ tr('API 版本') }}</span><input v-model="settings.llm.azureOpenAi.apiVersion" /></label>
           </div>
         </div>
 
         <div v-if="settings.llm.provider === 'azureFoundry' && settings.llm.azureFoundry" class="card">
-          <label class="field"><span>端點（Foundry 資源網址）</span><input v-model="settings.llm.azureFoundry.endpoint" placeholder="https://你的資源.services.ai.azure.com" /></label>
-          <small class="muted">貼上 Foundry 入口網站顯示的網址即可，後面的 /models、/openai/v1、/anthropic 會自動處理。</small>
-          <label class="field"><span>部署名稱</span><input v-model="settings.llm.azureFoundry.model" :placeholder="settings.llm.azureFoundry.protocol === 'anthropicMessages' ? '例如 claude-sonnet-5-5' : '例如 gpt-6.2-sol、DeepSeek-V3.2'" /></label>
-          <label class="field"><span>驗證方式</span>
+          <label class="field"><span>{{ tr('端點（Foundry 資源網址）') }}</span><input v-model="settings.llm.azureFoundry.endpoint" :placeholder="tr('https://你的資源.services.ai.azure.com')" /></label>
+          <small class="muted">{{ tr('貼上 Foundry 入口網站顯示的網址即可，後面的 /models、/openai/v1、/anthropic 會自動處理。') }}</small>
+          <label class="field"><span>{{ tr('部署名稱') }}</span><input v-model="settings.llm.azureFoundry.model" :placeholder="settings.llm.azureFoundry.protocol === 'anthropicMessages' ? tr('例如 claude-sonnet-5-5') : tr('例如 gpt-6.2-sol、DeepSeek-V3.2')" /></label>
+          <label class="field"><span>{{ tr('驗證方式') }}</span>
             <select v-model="settings.llm.azureFoundry.authMode">
-              <option value="apiKey">API 金鑰</option>
-              <option value="entraId">Microsoft Entra ID（服務主體或受控識別，不用金鑰）</option>
+              <option value="apiKey">{{ tr('API 金鑰') }}</option>
+              <option value="entraId">{{ tr('Microsoft Entra ID（服務主體或受控識別，不用金鑰）') }}</option>
             </select>
           </label>
           <template v-if="settings.llm.azureFoundry.authMode === 'apiKey'">
-            <label class="field"><span>API 金鑰</span><input v-model="settings.llm.azureFoundry.apiKey" type="password" placeholder="留空 = 使用 .env 的 AZURE_FOUNDRY_API_KEY" autocomplete="off" /></label>
+            <label class="field"><span>{{ tr('API 金鑰') }}</span><input v-model="settings.llm.azureFoundry.apiKey" type="password" :placeholder="tr('留空 = 使用 .env 的 AZURE_FOUNDRY_API_KEY')" autocomplete="off" /></label>
             <div v-if="keys?.azureFoundry" class="keyst" :class="keys.azureFoundry.source"><Icon name="key" :size="12" /> {{ keyText(keys.azureFoundry) }}</div>
           </template>
           <template v-else>
             <small class="muted">
-              在 Azure 上執行（App Service、VM）且已開啟受控識別時，下面三欄可以留空。在公司內部的 IIS 上執行時，請建立應用程式註冊（服務主體）並填入；
-              服務主體或受控識別需要在 Foundry 資源上有「Azure AI User」或「Cognitive Services User」角色。
+              {{ tr('在 Azure 上執行（App Service、VM）且已開啟受控識別時，下面三欄可以留空。在公司內部的 IIS 上執行時，請建立應用程式註冊（服務主體）並填入； 服務主體或受控識別需要在 Foundry 資源上有「Azure AI User」或「Cognitive Services User」角色。') }}
             </small>
             <div class="grid2">
-              <label class="field"><span>租用戶識別碼（Tenant ID）</span><input v-model="settings.llm.azureFoundry.tenantId" placeholder="留空 = AZURE_TENANT_ID 或受控識別" /></label>
-              <label class="field"><span>用戶端識別碼（Client ID）</span><input v-model="settings.llm.azureFoundry.clientId" placeholder="留空 = AZURE_CLIENT_ID" /></label>
+              <label class="field"><span>{{ tr('租用戶識別碼（Tenant ID）') }}</span><input v-model="settings.llm.azureFoundry.tenantId" :placeholder="tr('留空 = AZURE_TENANT_ID 或受控識別')" /></label>
+              <label class="field"><span>{{ tr('用戶端識別碼（Client ID）') }}</span><input v-model="settings.llm.azureFoundry.clientId" :placeholder="tr('留空 = AZURE_CLIENT_ID')" /></label>
             </div>
-            <label class="field"><span>用戶端密碼（Client secret 的「值」）</span><input v-model="settings.llm.azureFoundry.clientSecret" type="password" placeholder="留空 = AZURE_CLIENT_SECRET 或受控識別" autocomplete="off" /></label>
+            <label class="field"><span>{{ tr('用戶端密碼（Client secret 的「值」）') }}</span><input v-model="settings.llm.azureFoundry.clientSecret" type="password" :placeholder="tr('留空 = AZURE_CLIENT_SECRET 或受控識別')" autocomplete="off" /></label>
           </template>
         </div>
 
         <div v-if="settings.llm.provider === 'openAi' && settings.llm.openAi" class="card">
-          <label class="field"><span>API 金鑰</span><input v-model="settings.llm.openAi.apiKey" type="password" placeholder="sk-…（留空 = 使用 .env 的 OPENAI_API_KEY）" autocomplete="off" /></label>
+          <label class="field"><span>{{ tr('API 金鑰') }}</span><input v-model="settings.llm.openAi.apiKey" type="password" :placeholder="tr('sk-…（留空 = 使用 .env 的 OPENAI_API_KEY）')" autocomplete="off" /></label>
           <div v-if="keys?.openAi" class="keyst" :class="keys.openAi.source"><Icon name="key" :size="12" /> {{ keyText(keys.openAi) }}</div>
           <div class="grid2">
-            <label class="field"><span>模型</span>
+            <label class="field"><span>{{ tr('模型') }}</span>
               <input v-model="settings.llm.openAi.model" list="openai-models" placeholder="gpt-6.2-sol" />
               <datalist id="openai-models"><option v-for="m in openAiModels" :key="m.id" :value="m.id">{{ m.label }}</option></datalist>
             </label>
-            <label class="field"><span>API 位址</span><input v-model="settings.llm.openAi.baseUrl" placeholder="https://api.openai.com/v1" /></label>
+            <label class="field"><span>{{ tr('API 位址') }}</span><input v-model="settings.llm.openAi.baseUrl" placeholder="https://api.openai.com/v1" /></label>
           </div>
-          <small class="muted">模型清單可以直接輸入其他名稱。API 位址也可以改成公司內部相容 OpenAI 的 API 閘道。</small>
+          <small class="muted">{{ tr('模型清單可以直接輸入其他名稱。API 位址也可以改成公司內部相容 OpenAI 的 API 閘道。') }}</small>
           <div class="grid2">
-            <label class="field"><span>組織識別碼（選填）</span><input v-model="settings.llm.openAi.organization" placeholder="org-…" /></label>
-            <label class="field"><span>專案識別碼（選填）</span><input v-model="settings.llm.openAi.project" placeholder="proj_…" /></label>
+            <label class="field"><span>{{ tr('組織識別碼（選填）') }}</span><input v-model="settings.llm.openAi.organization" placeholder="org-…" /></label>
+            <label class="field"><span>{{ tr('專案識別碼（選填）') }}</span><input v-model="settings.llm.openAi.project" placeholder="proj_…" /></label>
           </div>
         </div>
 
         <div v-if="settings.llm.provider === 'anthropic'" class="card">
-          <label class="field"><span>API 金鑰</span><input v-model="settings.llm.anthropic.apiKey" type="password" placeholder="留空 = 使用 .env 的 ANTHROPIC_API_KEY" autocomplete="off" /></label>
+          <label class="field"><span>{{ tr('API 金鑰') }}</span><input v-model="settings.llm.anthropic.apiKey" type="password" :placeholder="tr('留空 = 使用 .env 的 ANTHROPIC_API_KEY')" autocomplete="off" /></label>
           <div v-if="keys" class="keyst" :class="keys.anthropic.source"><Icon name="key" :size="12" /> {{ keyText(keys.anthropic) }}</div>
           <div class="grid2">
-            <label class="field"><span>模型</span>
+            <label class="field"><span>{{ tr('模型') }}</span>
               <input v-model="settings.llm.anthropic.model" list="claude-models" />
               <datalist id="claude-models"><option v-for="m in claudeModels" :key="m" :value="m" /></datalist>
             </label>
-            <label class="field"><span>API 位址</span><input v-model="settings.llm.anthropic.baseUrl" /></label>
+            <label class="field"><span>{{ tr('API 位址') }}</span><input v-model="settings.llm.anthropic.baseUrl" /></label>
           </div>
         </div>
 
         <details v-if="settings.llm.provider !== 'none'" class="card advanced">
-          <summary>進階</summary>
+          <summary>{{ tr('進階') }}</summary>
           <div class="grid2">
-            <label class="field"><span>Temperature（留空不送；推理模型請留空）</span>
+            <label class="field"><span>{{ tr('Temperature（留空不送；推理模型請留空）') }}</span>
               <input :value="settings.llm.temperature ?? ''" type="number" step="0.1" min="0" max="2"
                      @change="e => (settings!.llm.temperature = (e.target as HTMLInputElement).value === '' ? null : Number((e.target as HTMLInputElement).value))" />
             </label>
-            <label class="field"><span>最大輸出 tokens（Claude）</span><input v-model.number="settings.llm.maxOutputTokens" type="number" min="256" /></label>
+            <label class="field"><span>{{ tr('最大輸出 tokens（Claude）') }}</span><input v-model.number="settings.llm.maxOutputTokens" type="number" min="256" /></label>
           </div>
         </details>
 
         <details v-if="settings.llm.provider !== 'none'" class="card advanced guide">
-          <summary>報表設計規範 <span class="muted small">{{ guideCustomized ? '（已自訂）' : '（使用內建規範）' }}</span></summary>
+          <summary>{{ tr('報表設計規範') }} <span class="muted small">{{ guideCustomized ? tr('（已自訂）') : tr('（使用內建規範）') }}</span></summary>
           <p class="muted small">
-            AI 產生報表時遵守的版面、圖表選擇與用字原則（Markdown）。可以改成公司自己的規範，例如固定的指標名稱、配色、哪些圖不要用。留空就使用內建規範。
+            {{ tr('AI 產生報表時遵守的版面、圖表選擇與用字原則（Markdown）。可以改成公司自己的規範，例如固定的指標名稱、配色、哪些圖不要用。留空就使用內建規範。') }}
           </p>
           <textarea v-model="settings.llm.designGuide" class="code guide-text" spellcheck="false" maxlength="8000"
-                    placeholder="留空 = 使用內建的報表設計規範。按「載入內建規範」可以在內建的基礎上修改。" />
+                    :placeholder="tr('留空 = 使用內建的報表設計規範。按「載入內建規範」可以在內建的基礎上修改。')" />
           <div class="row">
-            <button class="btn sm" :disabled="loadingGuide" @click="loadGuide">載入內建規範</button>
-            <button class="btn sm" :disabled="!settings.llm.designGuide" @click="settings.llm.designGuide = null">還原為內建規範</button>
-            <span class="muted small">{{ (settings.llm.designGuide ?? '').length.toLocaleString() }} / 8,000 字；改完記得按下方「儲存」</span>
+            <button class="btn sm" :disabled="loadingGuide" @click="loadGuide">{{ tr('載入內建規範') }}</button>
+            <button class="btn sm" :disabled="!settings.llm.designGuide" @click="settings.llm.designGuide = null">{{ tr('還原為內建規範') }}</button>
+            <span class="muted small">{{ tr('{0} / 8,000 字；改完記得按下方「儲存」', (settings.llm.designGuide ?? '').length.toLocaleString()) }}</span>
           </div>
         </details>
 
         <div class="row">
           <button class="btn" :disabled="settings.llm.provider === 'none' || llmTest === 'running'" @click="testLlm">
-            <span v-if="llmTest === 'running'" class="spinner sm" /> 測試連線
+            <span v-if="llmTest === 'running'" class="spinner sm" /> {{ tr('測試連線') }}
           </button>
-          <button class="btn primary" @click="saveLlm">儲存</button>
+          <button class="btn primary" @click="saveLlm">{{ tr('儲存') }}</button>
         </div>
         <div v-if="llmTest && llmTest !== 'running'" class="result" :class="llmTest.ok ? 'ok' : 'bad'">
-          <template v-if="llmTest.ok">✓ {{ llmTest.model }} 回應：「{{ llmTest.reply }}」（{{ llmTest.elapsedMs }} ms）
+          <template v-if="llmTest.ok">{{ tr('✓ {0} 回應：「{1}」（{2} ms）', llmTest.model, llmTest.reply, llmTest.elapsedMs) }}
             <div v-if="llmTest.toolWarning" class="toolwarn">⚠ {{ llmTest.toolWarning }}</div>
-            <div v-else class="muted small">工具呼叫（function calling）正常，可以使用 Copilot 與 AI 建立報表。</div>
+            <div v-else class="muted small">{{ tr('工具呼叫（function calling）正常，可以使用 Copilot 與 AI 建立報表。') }}</div>
           </template>
-          <ErrorHint v-else :error="llmTest.error ?? '連線失敗'" />
+          <ErrorHint v-else :error="llmTest.error ?? tr('連線失敗')" />
         </div>
-        <p class="muted small"><Icon name="key" :size="12" /> 金鑰加密儲存於伺服器（data/settings.json），不會回傳到瀏覽器。</p>
+        <p class="muted small"><Icon name="key" :size="12" /> {{ tr('金鑰加密儲存於伺服器（data/settings.json），不會回傳到瀏覽器。') }}</p>
       </section>
 
       <!-- 一般 -->
       <UsersPanel v-else-if="tab === 'users'" />
+      <AccessPanel v-else-if="tab === 'access'" />
       <LoginMethodSettings v-else-if="tab === 'sso'" />
       <EmbedSettings v-else-if="tab === 'embed'" />
       <DatabaseSettings v-else-if="tab === 'database'" />
       <BrandingPanel v-else-if="tab === 'branding'" />
 
       <section v-else-if="tab === 'general'" class="narrow">
-        <h2>一般</h2>
+        <h2>{{ trc('settings', '一般') }}</h2>
         <div class="card">
-          <label class="field"><span>資料快取（秒）：同樣的 tool 與參數在此時間內不重新向資料來源取資料</span><input v-model.number="settings.general.dataCacheSeconds" type="number" min="0" /></label>
-          <label class="field"><span>每個視覺效果最多顯示列數</span><input v-model.number="settings.general.maxRowsPerVisual" type="number" min="10" /></label>
-          <label class="field"><span>每次 tool 呼叫最多載入列數</span><input v-model.number="settings.general.maxRowsPerDataset" type="number" min="100" /></label>
-          <label class="field"><span>自訂資料集：單一上傳檔案上限（MB）</span><input v-model.number="settings.general.uploadMaxFileMb" type="number" min="1" max="1000" /></label>
-          <label class="field"><span>自訂資料集：每人上傳空間（MB，管理員不受限）</span><input v-model.number="settings.general.uploadQuotaMbPerUser" type="number" min="0" /></label>
-          <label class="field"><span>Copilot 每次問答最多工具步驟</span><input v-model.number="settings.general.maxAgentSteps" type="number" min="2" max="30" /></label>
+          <label class="field"><span>{{ tr('資料快取（秒）：同樣的 tool 與參數在此時間內不重新向資料來源取資料') }}</span><input v-model.number="settings.general.dataCacheSeconds" type="number" min="0" /></label>
+          <label class="field"><span>{{ tr('每個視覺效果最多顯示列數') }}</span><input v-model.number="settings.general.maxRowsPerVisual" type="number" min="10" /></label>
+          <label class="field"><span>{{ tr('每次 tool 呼叫最多載入列數') }}</span><input v-model.number="settings.general.maxRowsPerDataset" type="number" min="100" /></label>
+          <label class="field"><span>{{ tr('自訂資料集：單一上傳檔案上限（MB）') }}</span><input v-model.number="settings.general.uploadMaxFileMb" type="number" min="1" max="1000" /></label>
+          <label class="field"><span>{{ tr('自訂資料集：每人上傳空間（MB，管理員不受限）') }}</span><input v-model.number="settings.general.uploadQuotaMbPerUser" type="number" min="0" /></label>
+          <label class="field"><span>{{ tr('Copilot 每次問答最多工具步驟') }}</span><input v-model.number="settings.general.maxAgentSteps" type="number" min="2" max="30" /></label>
         </div>
-        <button class="btn primary" @click="saveGeneral">儲存</button>
+        <button class="btn primary" @click="saveGeneral">{{ tr('儲存') }}</button>
       </section>
 
       <!-- 關於 -->
       <section v-else class="narrow">
-        <h2>關於 FusionBI</h2>
+        <h2>{{ tr('關於 FusionBI') }}</h2>
         <div class="card about">
-          <div><b>版本</b> {{ app.status?.version }}</div>
-          <div><b>健康檢查</b> <code>/healthz</code>：{{ health }}</div>
-          <div><b>架構</b></div>
+          <div><b>{{ tr('版本') }}</b> {{ app.status?.version }}</div>
+          <div><b>{{ tr('健康檢查') }}</b> <code>/healthz</code>：{{ health }}</div>
+          <div><b>{{ tr('架構') }}</b></div>
           <ul>
-            <li><b>Domain</b>：報表規格、資料來源、語意模型（純模型，無相依）</li>
-            <li><b>Application</b>：報表執行、目錄、AI 問答與報表產生（只依賴抽象介面）</li>
-            <li><b>Infrastructure</b>：MCP client（HTTP / stdio）、Toolbox / Tableau connectors、DuckDB 融合引擎、Azure OpenAI / Claude / Foundry、後台儲存（資料夾 / SQLite / SQL Server）與金鑰加密</li>
-            <li><b>Api</b>：ASP.NET Core Minimal API、ProblemDetails、健康檢查</li>
+            <li><b>Domain</b>{{ tr('：報表規格、資料來源、語意模型（純模型，無相依）') }}</li>
+            <li><b>Application</b>{{ tr('：報表執行、目錄、AI 問答與報表產生（只依賴抽象介面）') }}</li>
+            <li><b>Infrastructure</b>{{ tr('：MCP client（HTTP / stdio）、Toolbox / Tableau connectors、DuckDB 融合引擎、Azure OpenAI / Claude / Foundry、後台儲存（資料夾 / SQLite / SQL Server）與金鑰加密') }}</li>
+            <li><b>Api</b>{{ tr('：ASP.NET Core Minimal API、ProblemDetails、健康檢查') }}</li>
             <li><b>Web</b>：Vue 3 + TypeScript + Pinia + ECharts</li>
           </ul>
         </div>
@@ -436,6 +476,14 @@ h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 16px; }
 .head p { margin: 4px 0 0; max-width: 720px; line-height: 1.6; }
 .tag.lock { background: #FFF4CE; color: #5C4A00; }
+.subtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.subtabs button { border: none; background: none; padding: 9px 16px; font: inherit; font-size: 14px; cursor: pointer; color: var(--fg-2); border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 6px; align-items: center; }
+.subtabs button:hover { color: var(--fg-1); }
+.subtabs button.on { color: var(--fg-1); font-weight: 600; border-bottom-color: var(--accent); }
+.subtabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.src-filters { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.src-filters input { flex: 1; }
+.src-filters select { width: auto; }
 .source { display: flex; gap: 14px; align-items: center; background: #fff; border: 1px solid var(--line); padding: 14px 16px; margin-bottom: 8px; }
 .source.off { opacity: 0.6; }
 .src-icon { width: 40px; height: 40px; background: #F3F2F1; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--accent); }

@@ -17,6 +17,8 @@ namespace FusionBI.Api.Endpoints;
 public static class Policies
 {
     public const string Admin = "Admin";
+    /// <summary>角色與工具權限：系統管理員或工具管理員</summary>
+    public const string AccessAdmin = "AccessAdmin";
     public const string StampClaim = "fusionbi:stamp";
 }
 
@@ -43,7 +45,7 @@ public static class AuthEndpoints
             return Results.Ok(new
             {
                 needsSetup,
-                openLogin = general.OpenLogin,
+                openLogin = true, // 帳號密碼一律開放註冊（是否允許一般員工用帳號密碼，由登入方式決定）
                 demoMode = general.DemoMode,
                 demoAccount = demo is null ? null : new { username = demo.Username, password = demo.Password },
                 entra = new { enabled = login.Method == LoginMethod.EntraId && entra.IsConfigured, buttonText = entra.ButtonText, mode = entra.Mode },
@@ -84,8 +86,9 @@ public static class AuthEndpoints
             var all = await settings.GetAsync(ct);
             var general = all.General;
             var login = LoginSettings.Effective(all);
-            // 使用單一登入時，帳號密碼只留給系統管理員（除非管理員允許一般員工也用）；開放登入也不會自動建立帳號
-            var (user, error) = await users.LoginAsync(body, ct, general.OpenLogin && login.MembersMayUsePassword);
+            // 新的帳號密碼第一次登入就自動建立成一般員工（沒有角色、看不到工具，由工具管理員分配）。
+            // 使用單一登入、且沒有允許一般員工用帳號密碼時，不會自動建立帳號，帳號密碼只留給系統管理員
+            var (user, error) = await users.LoginAsync(body, ct, login.MembersMayUsePassword);
             if (user is null) return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "登入失敗", detail: error);
             if (user.Role != UserRole.Admin && !login.MembersMayUsePassword)
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "登入失敗",

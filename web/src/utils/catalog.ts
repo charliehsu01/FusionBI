@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { Catalog, CatalogDataset, DatasetSpec, Json } from '@/api/types'
 
 /** 找到報表 dataset 對應的目錄資料集（Toolbox 以 tool 名稱、Tableau 以 datasourceLuid 對應）。 */
@@ -41,15 +42,15 @@ export const isBuiltInSource = (id?: string | null) => !!id && BUILT_IN_SOURCES.
 /** 顯示用的圖示：內建範例一律用資料庫圖示（不用 Google / Tableau 的圖示）。 */
 export const sourceKindIcon = (kind: string, id?: string | null) => (isBuiltInSource(id) ? 'database' : kindIcon[kind] ?? 'database')
 
-export const sourceKindLabel = (kind: string, id?: string | null) => (isBuiltInSource(id) ? '內建範例' : kindLabel[kind] ?? kind)
+export const sourceKindLabel = (kind: string, id?: string | null) => (isBuiltInSource(id) ? tr('內建範例') : kindLabel[kind] ?? kind)
 
 export const kindLabel: Record<string, string> = {
   googleToolbox: 'Google MCP Toolbox',
   tableau: 'Tableau MCP',
   genericMcp: 'MCP Server',
-  mock: '本機檔案',
-  upload: '自訂資料集',
-  database: '資料庫直接連線',
+  mock: tr('本機檔案'),
+  upload: tr('自訂資料集'),
+  database: tr('資料庫直接連線'),
   openApi: 'REST API（OpenAPI）',
 }
 

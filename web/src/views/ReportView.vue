@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
@@ -106,7 +107,7 @@ function startGenerate() {
   if (f.scope === 'page' && f.pageId) report.pageId = f.pageId
   report.pendingGenerate = {
     brief: f.brief,
-    label: (f.scope === 'report' ? '建立報表' : `製作頁面「${flowPageName.value}」`) + (layout ? `（版面：${layout.name}）` : f.images?.length ? '（依參考圖片編排）' : '（AI 自動編排）'),
+    label: (f.scope === 'report' ? tr('建立報表') : tr('製作頁面「{0}」', flowPageName.value)) + (layout ? tr('（版面：{0}）', layout.name) : f.images?.length ? tr('（依參考圖片編排）') : tr('（AI 自動編排）')),
     layoutId: f.brief.layoutId,
     targetPageId: f.scope === 'page' ? f.pageId : undefined,
     polish: true,
@@ -117,7 +118,7 @@ function startGenerate() {
 }
 
 function tidyLayout() {
-  app.notify('success', report.tidyPage() ? '已整理版面：每一列排滿、同列等高' : '這一頁已經很整齊了')
+  app.notify('success', report.tidyPage() ? tr('已整理版面：每一列排滿、同列等高') : tr('這一頁已經很整齊了'))
 }
 
 watch(() => route.params.id as string, id => id && init(id), { immediate: true })
@@ -151,13 +152,13 @@ const canShare = computed(() => !isSample.value && !report.isNew && myAccess.val
 const showShare = ref(false)
 const ownerLabel = computed(() => {
   const a = report.spec?.access
-  return a?.ownerId ? a.ownerName || '（未知）' : '系統管理員'
+  return a?.ownerId ? a.ownerName || tr('（未知）') : tr('系統管理員')
 })
 if (!app.samples.length) void app.loadSamples()
 
 const confirmLeave = () => !report.dirty || confirm(isSample.value
-  ? '示範報表的修改不會儲存。想保留的話，請先按「另存副本」複製一份。確定要離開？'
-  : '報表有未儲存的變更，確定要離開？')
+  ? tr('示範報表的修改不會儲存。想保留的話，請先按「另存副本」複製一份。確定要離開？')
+  : tr('報表有未儲存的變更，確定要離開？'))
 onBeforeRouteLeave(confirmLeave)
 onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id || to.query.draft ? true : confirmLeave()))
 const beforeUnload = (e: BeforeUnloadEvent) => { if (report.dirty) e.preventDefault() }
@@ -184,7 +185,7 @@ const copyTitle = ref('')
 const copying = ref(false)
 function openCopy() {
   if (!report.spec) return
-  copyTitle.value = report.spec.title.endsWith('（副本）') ? report.spec.title : report.spec.title + '（副本）'
+  copyTitle.value = report.spec.title.endsWith('（副本）') ? report.spec.title : report.spec.title + tr('（副本）')
   copyOpen.value = true
 }
 async function confirmCopy() {
@@ -198,9 +199,9 @@ async function confirmCopy() {
     // 先載入副本（原本報表未儲存的修改已經在副本裡），再切換網址，避免「未儲存」提示
     report.load(copy, false)
     await router.replace({ name: 'report', params: { id: copy.id } })
-    app.notify('success', `已建立副本「${copy.title}」，現在編輯的是副本`)
+    app.notify('success', tr('已建立副本「{0}」，現在編輯的是副本', copy.title))
   } catch (e) {
-    app.notify('error', '複製失敗：' + errorMessage(e), 8000)
+    app.notify('error', tr('複製失敗：') + errorMessage(e), 8000)
   } finally {
     copying.value = false
   }
@@ -209,7 +210,7 @@ async function confirmCopy() {
 async function confirmSaveAs() {
   if (!report.spec) return
   // 識別碼已經被別的報表使用：存下去會覆蓋那一份
-  if (app.reports.some(r => r.id === saveId.value) && !confirm(`識別碼「${saveId.value}」已經有另一份報表在使用，儲存會覆蓋那一份。確定要覆蓋嗎？`)) return
+  if (app.reports.some(r => r.id === saveId.value) && !confirm(tr('識別碼「{0}」已經有另一份報表在使用，儲存會覆蓋那一份。確定要覆蓋嗎？', saveId.value))) return
   report.spec.id = saveId.value
   saveAs.value = false
   if (await report.save()) await router.replace({ name: 'report', params: { id: report.spec.id } })
@@ -229,7 +230,7 @@ function openJson() {
 function applyJson() {
   try {
     const spec = JSON.parse(jsonText.value) as ReportSpec
-    if (!Array.isArray(spec.pages) || !Array.isArray(spec.datasets)) throw new Error('缺少 pages 或 datasets')
+    if (!Array.isArray(spec.pages) || !Array.isArray(spec.datasets)) throw new Error(tr('缺少 pages 或 datasets'))
     report.load(spec, report.isNew, true)
     showJson.value = false
   } catch (e) {
@@ -244,58 +245,58 @@ function applyJson() {
     <!-- 功能區（Ribbon） -->
     <!-- 閱讀模式：只留報表 -->
     <div v-if="report.mode === 'read' && report.spec" class="read-bar">
-      <Icon name="eye" :size="14" /> <b>閱讀模式</b>
-      <span v-if="viewOnly" class="muted small"><b>只能檢視</b>：{{ ownerLabel }} 分享給你的權限是「只能看」。可以切換頁面、篩選、問 Copilot；想修改請另存副本。</span>
-      <span v-else class="muted small">只顯示報表，可以切換頁面、篩選與點選圖表；按 Esc 或右邊按鈕回到編輯</span>
+      <Icon name="eye" :size="14" /> <b>{{ tr('閱讀模式') }}</b>
+      <span v-if="viewOnly" class="muted small"><b>{{ tr('只能檢視') }}</b>{{ tr('：{0} 分享給你的權限是「只能看」。可以切換頁面、篩選、問 Copilot；想修改請另存副本。', ownerLabel) }}</span>
+      <span v-else class="muted small">{{ tr('只顯示報表，可以切換頁面、篩選與點選圖表；按 Esc 或右邊按鈕回到編輯') }}</span>
       <span class="spacer" />
-      <button class="btn sm copilot-toggle" :class="{ on: report.pane === 'copilot' }" title="問 Copilot（Ask 模式，不會修改報表）"
+      <button class="btn sm copilot-toggle" :class="{ on: report.pane === 'copilot' }" :title="tr('問 Copilot（Ask 模式，不會修改報表）')"
         @click="report.pane = report.pane === 'copilot' ? null : 'copilot'"><Icon name="sparkle" :size="12" /> Copilot</button>
-      <button v-if="viewOnly" class="btn sm primary" @click="openCopy"><Icon name="copy" :size="12" /> 另存副本</button>
-      <button v-else class="btn sm primary" @click="exitRead"><Icon name="edit" :size="12" /> 回到編輯</button>
+      <button v-if="viewOnly" class="btn sm primary" @click="openCopy"><Icon name="copy" :size="12" /> {{ tr('另存副本') }}</button>
+      <button v-else class="btn sm primary" @click="exitRead"><Icon name="edit" :size="12" /> {{ tr('回到編輯') }}</button>
     </div>
     <div v-else class="ribbon">
       <div class="ribbon-tabs">
-        <button :class="{ on: ribbon === 'home' }" @click="ribbon = 'home'">常用</button>
-        <button :class="{ on: ribbon === 'insert' }" @click="ribbon = 'insert'">插入</button>
-        <button :class="{ on: ribbon === 'view' }" @click="ribbon = 'view'">檢視</button>
+        <button :class="{ on: ribbon === 'home' }" @click="ribbon = 'home'">{{ tr('常用') }}</button>
+        <button :class="{ on: ribbon === 'insert' }" @click="ribbon = 'insert'">{{ tr('插入') }}</button>
+        <button :class="{ on: ribbon === 'view' }" @click="ribbon = 'view'">{{ tr('檢視') }}</button>
       </div>
 
       <div class="ribbon-body">
         <template v-if="ribbon === 'home'">
           <div class="group">
-            <button class="rb big" :disabled="!report.dirty || report.mode === 'read' || isSample" :title="isSample ? '示範報表不能修改，請用「另存副本」複製一份再改' : undefined" @click="save"><Icon name="save" :size="22" /><span>儲存</span></button>
-            <button class="rb big" :disabled="!report.spec || report.isNew" title="複製這份報表（含畫面上還沒儲存的修改），原本的報表不變" @click="openCopy"><Icon name="copy" :size="22" /><span>另存副本</span></button>
+            <button class="rb big" :disabled="!report.dirty || report.mode === 'read' || isSample" :title="isSample ? tr('示範報表不能修改，請用「另存副本」複製一份再改') : undefined" @click="save"><Icon name="save" :size="22" /><span>{{ tr('儲存') }}</span></button>
+            <button class="rb big" :disabled="!report.spec || report.isNew" :title="tr('複製這份報表（含畫面上還沒儲存的修改），原本的報表不變')" @click="openCopy"><Icon name="copy" :size="22" /><span>{{ tr('另存副本') }}</span></button>
             <button v-if="canShare" class="rb big" :class="{ on: !!(report.spec?.access?.users.length || (report.spec?.access?.everyone ?? 'none') !== 'none') }"
-              title="分享給其他人（只能看或可以編輯）" @click="showShare = true"><Icon name="share" :size="22" /><span>分享</span></button>
+              :title="tr('分享給其他人（只能看或可以編輯）')" @click="showShare = true"><Icon name="share" :size="22" /><span>{{ tr('分享') }}</span></button>
           </div>
           <div class="group">
-            <button class="rb big" :disabled="report.running" @click="report.run(true)"><Icon name="refresh" :size="22" /><span>重新整理</span></button>
-            <span class="group-label">資料</span>
+            <button class="rb big" :disabled="report.running" @click="report.run(true)"><Icon name="refresh" :size="22" /><span>{{ tr('重新整理') }}</span></button>
+            <span class="group-label">{{ tr('資料') }}</span>
           </div>
           <div class="group">
-            <button class="rb big" :disabled="report.mode === 'read'" @click="report.addWidget('bar')"><Icon name="viz" :size="22" /><span>新增視覺效果</span></button>
-            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showNewPage = true"><Icon name="page" :size="22" /><span>新增頁面</span></button>
-            <button class="rb big" :disabled="report.mode === 'read' || !report.page?.widgets.length" title="讓這一頁每一列排滿、同一列等高（不改順序）" @click="tidyLayout"><Icon name="tiles" :size="22" /><span>整理版面</span></button>
-            <span class="group-label">插入</span>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.addWidget('bar')"><Icon name="viz" :size="22" /><span>{{ tr('新增視覺效果') }}</span></button>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showNewPage = true"><Icon name="page" :size="22" /><span>{{ tr('新增頁面') }}</span></button>
+            <button class="rb big" :disabled="report.mode === 'read' || !report.page?.widgets.length" :title="tr('讓這一頁每一列排滿、同一列等高（不改順序）')" @click="tidyLayout"><Icon name="tiles" :size="22" /><span>{{ tr('整理版面') }}</span></button>
+            <span class="group-label">{{ tr('插入') }}</span>
           </div>
           <div class="group">
-            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showAddData = true"><Icon name="database" :size="22" /><span>取得資料</span></button>
-            <button class="rb big" @click="router.push({ name: 'model' })"><Icon name="model" :size="22" /><span>管理關聯</span></button>
-            <span class="group-label">資料 / 模型</span>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showAddData = true"><Icon name="database" :size="22" /><span>{{ tr('取得資料') }}</span></button>
+            <button class="rb big" @click="router.push({ name: 'model' })"><Icon name="model" :size="22" /><span>{{ tr('管理關聯') }}</span></button>
+            <span class="group-label">{{ tr('資料 / 模型') }}</span>
           </div>
           <div class="group">
-            <button class="rb big" :class="{ on: themeOpen }" :disabled="!report.spec" title="整份報表的風格、配色、字型與卡片外觀" @click="themeOpen = !themeOpen"><Icon name="palette" :size="22" /><span>主題</span></button>
-            <span class="group-label">樣式</span>
+            <button class="rb big" :class="{ on: themeOpen }" :disabled="!report.spec" :title="tr('整份報表的風格、配色、字型與卡片外觀')" @click="themeOpen = !themeOpen"><Icon name="palette" :size="22" /><span>{{ tr('主題') }}</span></button>
+            <span class="group-label">{{ tr('樣式') }}</span>
           </div>
           <div class="group">
             <button class="rb big copilot-btn" :class="{ on: report.pane === 'copilot' }" @click="togglePane('copilot')"><Icon name="sparkle" :size="22" /><span>Copilot</span></button>
             <span class="group-label">AI</span>
           </div>
           <div class="group">
-            <button class="rb big" @click="openJson"><Icon name="sql" :size="22" /><span>報表規格</span></button>
-            <button class="rb big" :disabled="!report.spec" @click="showPublish = true"><Icon name="focus" :size="22" /><span>發佈 / 常駐</span></button>
-            <button class="rb big" :disabled="!report.spec" title="收起功能區與窗格，只看報表（Esc 回到編輯）" @click="enterRead"><Icon name="eye" :size="22" /><span>閱讀模式</span></button>
-            <span class="group-label">分享</span>
+            <button class="rb big" @click="openJson"><Icon name="sql" :size="22" /><span>{{ tr('報表規格') }}</span></button>
+            <button class="rb big" :disabled="!report.spec" @click="showPublish = true"><Icon name="focus" :size="22" /><span>{{ tr('發佈 / 常駐') }}</span></button>
+            <button class="rb big" :disabled="!report.spec" :title="tr('收起功能區與窗格，只看報表（Esc 回到編輯）')" @click="enterRead"><Icon name="eye" :size="22" /><span>{{ tr('閱讀模式') }}</span></button>
+            <span class="group-label">{{ tr('分享') }}</span>
           </div>
         </template>
 
@@ -308,17 +309,17 @@ function applyJson() {
             <span class="group-label">{{ g.name }}</span>
           </div>
           <div class="group">
-            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showNewPage = true"><Icon name="page" :size="22" /><span>新頁面</span></button>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showNewPage = true"><Icon name="page" :size="22" /><span>{{ tr('新頁面') }}</span></button>
           </div>
         </template>
 
         <template v-else>
           <div class="group">
-            <button class="rb big" :class="{ on: report.showFilters }" @click="report.showFilters = !report.showFilters"><Icon name="filter" :size="22" /><span>篩選</span></button>
-            <button class="rb big" :class="{ on: report.pane === 'visualizations' }" @click="togglePane('visualizations')"><Icon name="viz" :size="22" /><span>視覺效果</span></button>
-            <button class="rb big" :class="{ on: report.pane === 'data' }" @click="togglePane('data')"><Icon name="data" :size="22" /><span>資料</span></button>
+            <button class="rb big" :class="{ on: report.showFilters }" @click="report.showFilters = !report.showFilters"><Icon name="filter" :size="22" /><span>{{ tr('篩選') }}</span></button>
+            <button class="rb big" :class="{ on: report.pane === 'visualizations' }" @click="togglePane('visualizations')"><Icon name="viz" :size="22" /><span>{{ tr('視覺效果') }}</span></button>
+            <button class="rb big" :class="{ on: report.pane === 'data' }" @click="togglePane('data')"><Icon name="data" :size="22" /><span>{{ tr('資料') }}</span></button>
             <button class="rb big" :class="{ on: report.pane === 'copilot' }" @click="togglePane('copilot')"><Icon name="sparkle" :size="22" /><span>Copilot</span></button>
-            <span class="group-label">顯示窗格</span>
+            <span class="group-label">{{ tr('顯示窗格') }}</span>
           </div>
         </template>
       </div>
@@ -326,9 +327,9 @@ function applyJson() {
 
     <div v-if="isSample && report.mode !== 'read'" class="sample-bar">
       <Icon name="info" :size="14" />
-      <span><b>這是示範報表，不能修改。</b>可以自由瀏覽、切換頁面與篩選；也可以先試著改改看，但不會被儲存。想保留修改，請「複製一份來改」，之後都在自己的副本上編輯。</span>
+      <span><b>{{ tr('這是示範報表，不能修改。') }}</b>{{ tr('可以自由瀏覽、切換頁面與篩選；也可以先試著改改看，但不會被儲存。想保留修改，請「複製一份來改」，之後都在自己的副本上編輯。') }}</span>
       <span class="spacer" />
-      <button class="btn sm primary" @click="openCopy"><Icon name="copy" :size="12" /> 複製一份來改</button>
+      <button class="btn sm primary" @click="openCopy"><Icon name="copy" :size="12" /> {{ tr('複製一份來改') }}</button>
     </div>
 
     <div v-if="loadError" class="load-error"><Icon name="warning" /> {{ loadError }}</div>
@@ -353,19 +354,19 @@ function applyJson() {
         <CopilotPane v-show="report.pane === 'copilot'" />
       </aside>
       <div v-if="report.mode !== 'read'" class="rail-right">
-        <button :class="{ on: report.pane === 'visualizations' }" title="視覺效果" @click="togglePane('visualizations')"><Icon name="viz" /></button>
-        <button :class="{ on: report.pane === 'data' }" title="資料" @click="togglePane('data')"><Icon name="data" /></button>
+        <button :class="{ on: report.pane === 'visualizations' }" :title="tr('視覺效果')" @click="togglePane('visualizations')"><Icon name="viz" /></button>
+        <button :class="{ on: report.pane === 'data' }" :title="tr('資料')" @click="togglePane('data')"><Icon name="data" /></button>
         <button :class="{ on: report.pane === 'copilot' }" title="Copilot" class="ai" @click="togglePane('copilot')"><Icon name="sparkle" /></button>
       </div>
     </div>
 
-    <Modal v-if="showJson" title="報表規格（JSON）" width="900px" @close="showJson = false">
-      <p class="muted small">這份規格就是報表的全部定義：datasets 從哪些 MCP 來源取資料、widgets 的 SQL 如何融合。存檔後每次執行都照它跑。</p>
+    <Modal v-if="showJson" :title="tr('報表規格（JSON）')" width="900px" @close="showJson = false">
+      <p class="muted small">{{ tr('這份規格就是報表的全部定義：datasets 從哪些 MCP 來源取資料、widgets 的 SQL 如何融合。存檔後每次執行都照它跑。') }}</p>
       <textarea v-model="jsonText" class="code json" spellcheck="false" :readonly="report.mode === 'read'" />
       <div v-if="jsonError" class="error small">{{ jsonError }}</div>
       <template #footer>
-        <button class="btn" @click="showJson = false">取消</button>
-        <button class="btn primary" :disabled="report.mode === 'read'" @click="applyJson">套用</button>
+        <button class="btn" @click="showJson = false">{{ tr('取消') }}</button>
+        <button class="btn primary" :disabled="report.mode === 'read'" @click="applyJson">{{ tr('套用') }}</button>
       </template>
     </Modal>
 
@@ -382,21 +383,21 @@ function applyJson() {
     <NewPageDialog v-if="report.showNewPage && report.spec" @close="report.showNewPage = false" />
 
     <ShareReportDialog v-if="showShare" @close="showShare = false" />
-    <Modal v-if="copyOpen" title="另存副本" width="440px" @close="copyOpen = false">
-      <label class="field"><span>副本名稱</span><input v-model="copyTitle" maxlength="200" @keydown.enter="confirmCopy" /></label>
-      <p class="muted small">副本包含目前畫面上的內容{{ report.dirty ? '（含還沒儲存的修改）' : '' }}，會另外存成一份新報表；原本的報表維持{{ report.dirty ? '上次儲存的版本' : '不變' }}。</p>
+    <Modal v-if="copyOpen" :title="tr('另存副本')" width="440px" @close="copyOpen = false">
+      <label class="field"><span>{{ tr('副本名稱') }}</span><input v-model="copyTitle" maxlength="200" @keydown.enter="confirmCopy" /></label>
+      <p class="muted small">{{ tr('副本包含目前畫面上的內容{0}，會另外存成一份新報表；原本的報表維持{1}。', report.dirty ? tr('（含還沒儲存的修改）') : '', report.dirty ? tr('上次儲存的版本') : tr('不變')) }}</p>
       <template #footer>
-        <button class="btn" @click="copyOpen = false">取消</button>
-        <button class="btn primary" :disabled="!copyTitle.trim() || copying" @click="confirmCopy">{{ copying ? '複製中…' : '建立副本並開啟' }}</button>
+        <button class="btn" @click="copyOpen = false">{{ tr('取消') }}</button>
+        <button class="btn primary" :disabled="!copyTitle.trim() || copying" @click="confirmCopy">{{ copying ? tr('複製中…') : tr('建立副本並開啟') }}</button>
       </template>
     </Modal>
 
-    <Modal v-if="saveAs" title="儲存報表" width="440px" @close="saveAs = false">
-      <label class="field"><span>報表名稱</span><input v-model="report.spec!.title" /></label>
-      <label class="field"><span>識別碼（網址用，小寫英數與 -）</span><input v-model="saveId" /></label>
+    <Modal v-if="saveAs" :title="tr('儲存報表')" width="440px" @close="saveAs = false">
+      <label class="field"><span>{{ tr('報表名稱') }}</span><input v-model="report.spec!.title" /></label>
+      <label class="field"><span>{{ tr('識別碼（網址用，小寫英數與 -）') }}</span><input v-model="saveId" /></label>
       <template #footer>
-        <button class="btn" @click="saveAs = false">取消</button>
-        <button class="btn primary" :disabled="!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(saveId)" @click="confirmSaveAs">儲存</button>
+        <button class="btn" @click="saveAs = false">{{ tr('取消') }}</button>
+        <button class="btn primary" :disabled="!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(saveId)" @click="confirmSaveAs">{{ tr('儲存') }}</button>
       </template>
     </Modal>
   </div>

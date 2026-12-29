@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { ref, shallowRef } from 'vue'
 import { api } from '@/api/client'
 import type { Json, VisualComponentDef, WidgetSpec, WidgetType } from '@/api/types'
@@ -16,8 +17,8 @@ function load() {
       loading = undefined
       const status = (e as { status?: number })?.status
       error.value = status === 404 || /404|not found/i.test(String((e as Error)?.message ?? e))
-        ? '後端還是舊版本（沒有組件定義）。請重新啟動：bash restart.sh'
-        : '讀不到組件定義：' + ((e as Error)?.message ?? String(e))
+        ? tr('後端還是舊版本（沒有組件定義）。請重新啟動：bash restart.sh')
+        : tr('讀不到組件定義：') + ((e as Error)?.message ?? String(e))
     })
 }
 

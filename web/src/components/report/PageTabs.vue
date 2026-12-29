@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, dateLocale } from '@/i18n'
 import { ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import { useReportStore } from '@/stores/report'
@@ -35,17 +36,16 @@ function rename(id: string, name: string) {
         />
         <span v-else>{{ p.name }}</span>
         <button v-if="report.mode === 'edit' && report.page?.id === p.id && p.widgets.length"
-                class="x" title="複製這一頁（放在後面）" @click.stop="report.duplicatePage(p.id)"><Icon name="copy" :size="10" /></button>
+                class="x" :title="tr('複製這一頁（放在後面）')" @click.stop="report.duplicatePage(p.id)"><Icon name="copy" :size="10" /></button>
         <button v-if="report.mode === 'edit' && (report.spec?.pages.length ?? 0) > 1 && report.page?.id === p.id"
-                class="x" title="刪除頁面" @click.stop="report.removePage(p.id)"><Icon name="close" :size="10" /></button>
+                class="x" :title="tr('刪除頁面')" @click.stop="report.removePage(p.id)"><Icon name="close" :size="10" /></button>
       </div>
-      <button v-if="report.mode === 'edit'" class="add" title="新增頁面" @click="report.showNewPage = true"><Icon name="plus" :size="14" /></button>
+      <button v-if="report.mode === 'edit'" class="add" :title="tr('新增頁面')" @click="report.showNewPage = true"><Icon name="plus" :size="14" /></button>
     </div>
     <div class="status">
       <span v-if="report.running" class="spinner sm" />
       <template v-else-if="report.result">
-        第 {{ (report.spec?.pages.findIndex(p => p.id === report.page?.id) ?? 0) + 1 }} 頁，共 {{ report.spec?.pages.length }} 頁 ·
-        資料更新於 {{ new Date(report.result.ranAt).toLocaleTimeString('zh-TW') }}
+        {{ tr('第 {0} 頁，共 {1} 頁 · 資料更新於 {2}', (report.spec?.pages.findIndex(p => p.id === report.page?.id) ?? 0) + 1, report.spec?.pages.length, new Date(report.result.ranAt).toLocaleTimeString(dateLocale)) }}
       </template>
     </div>
   </div>

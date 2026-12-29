@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 // 表格的版面模型（TableVisual.vue 使用）。
 // 支援 tableStyle：分組合併、轉置、欄位內長條、正負長條（增減）、目標燈號、欄標題分組。
 import type { Row, Scalar, TableColumnStyle, TableStyle, VisualResult, WidgetSpec } from '@/api/types'
@@ -103,15 +104,15 @@ export function buildTableModel(widget: WidgetSpec, result: VisualResult, fmt: C
     if (s?.display === 'status') {
       const [bad, good, none] = s.legend ?? []
       const hasTarget = !!s.target
-      addLegend(STATUS_COLORS.bad, bad || (hasTarget ? (s.invert ? '< 目標' : '> 目標') : '異常'))
-      addLegend(STATUS_COLORS.good, good || (hasTarget ? (s.invert ? '≧ 目標' : '≦ 目標') : '正常'))
-      addLegend(STATUS_COLORS.none, none || '無資料')
+      addLegend(STATUS_COLORS.bad, bad || (hasTarget ? (s.invert ? tr('< 目標') : tr('> 目標')) : tr('異常')))
+      addLegend(STATUS_COLORS.good, good || (hasTarget ? (s.invert ? tr('≧ 目標') : tr('≦ 目標')) : tr('正常')))
+      addLegend(STATUS_COLORS.none, none || tr('無資料'))
     } else if (s?.display === 'diverging') {
       const [down, up] = s.legend ?? []
       const downColor = s.invert ? DIVERGE_COLORS.up : DIVERGE_COLORS.down
       const upColor = s.invert ? DIVERGE_COLORS.down : DIVERGE_COLORS.up
-      addLegend(downColor, down || '減少')
-      addLegend(upColor, up || '增加')
+      addLegend(downColor, down || tr('減少'))
+      addLegend(upColor, up || tr('增加'))
     }
   }
 
@@ -228,7 +229,7 @@ export function buildTableModel(widget: WidgetSpec, result: VisualResult, fmt: C
   const wantTotals = style.totals ?? !styled
   if (wantTotals && rows.length > 1) {
     const totals = visible.map((c, i) => {
-      if (i === 0) return { text: '總計' }
+      if (i === 0) return { text: tr('總計') }
       const s = byName.get(c)
       if (!numeric.has(c) || s?.display === 'status' || merge.includes(c) || (!styled && SKIP_TOTAL.test(c))) return { text: '' }
       const sum = rows.reduce((t, r) => t + (num(r[c]) ?? 0), 0)

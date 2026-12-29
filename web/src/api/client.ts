@@ -1,3 +1,4 @@
+import { tr, locale } from '@/i18n'
 import { withBase } from '@/utils/base'
 import type {
   DatabaseObject, DatabasePreview, DatabaseQuery,
@@ -8,7 +9,7 @@ import type {
   VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
   AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, LoginMethod, LoginSettings, SampleReportInfo, CompanySsoSettings, CompanySsoProbe, CompanySsoProbeResult, CompanySsoCookieCheck, EmbedApp, EmbedSettings, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
-  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme, BrandingSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing, SnapshotStatus } from './types'
+  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme, BrandingSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing, SnapshotStatus, AccessOverview, AccessRole, AccessImportPreview, AccessImportResult, AccessImportRow } from './types'
 
 /** 後端回傳的 RFC 7807 ProblemDetails。 */
 export class ApiError extends Error {
@@ -28,7 +29,8 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     method,
     signal,
     // 上傳檔案用表單；自訂標頭讓後端確認是 App 自己送的（跨站表單帶不了）
-    headers: body === undefined ? undefined : form ? { 'X-FusionBI-Upload': '1' } : { 'Content-Type': 'application/json' },
+    // X-FusionBI-Lang：後端依這個語系翻譯錯誤訊息、AI 也用這個語言回答
+    headers: body === undefined ? { 'X-FusionBI-Lang': locale } : form ? { 'X-FusionBI-Upload': '1', 'X-FusionBI-Lang': locale } : { 'Content-Type': 'application/json', 'X-FusionBI-Lang': locale },
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   })
   if (res.status === 204) return undefined as T
@@ -43,7 +45,8 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     // 登入過期或帳號被停用：通知 App 回到登入頁（登入相關 API 自己處理）
     // 嵌入畫面（/api/embed）和登入是分開的：連線過期由嵌入畫面自己顯示，不轉到登入頁
     if (res.status === 401 && !url.startsWith('/api/auth/') && !url.startsWith('/api/embed/')) window.dispatchEvent(new Event('fusionbi:unauthorized'))
-    if (res.status === 403) throw new ApiError(403, (data?.title === '請先修改密碼' || data?.title === '沒有權限' || data?.title === '登入失敗' || data?.title === '示範報表不能修改' || data?.title === '示範報表不能刪除') && data.detail ? data.detail : '這個功能只有系統管理員可以使用，請聯絡管理員。')
+    // 有說明的 403（例如要先改密碼、只能檢視、示範報表）直接顯示；沒有說明的是權限政策擋下來的
+    if (res.status === 403) throw new ApiError(403, data?.detail ? data.detail : tr('這個功能只有系統管理員可以使用，請聯絡管理員。'))
     const errors: string[] = data?.errors ?? []
     throw new ApiError(res.status, data?.detail ?? data?.title ?? `HTTP ${res.status}`, errors)
   }
@@ -58,7 +61,7 @@ async function postStream<T>(url: string, body: unknown, onEvent: (event: string
   const res = await fetch(withBase(url), {
     method: 'POST',
     signal,
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-FusionBI-Lang': locale },
     body: JSON.stringify(body),
   })
   if (!res.ok || !res.body || !(res.headers.get('content-type') ?? '').includes('text/event-stream')) {
@@ -89,13 +92,13 @@ async function postStream<T>(url: string, body: unknown, onEvent: (event: string
       }
       if (!lines.length) continue
       const data = JSON.parse(lines.join('\n'))
-      if (event === 'error') throw new ApiError(502, data?.detail ?? data?.title ?? '產生失敗')
+      if (event === 'error') throw new ApiError(502, data?.detail ?? data?.title ?? tr('產生失敗'))
       if (event === 'result') result = data as T
       else onEvent(event, data)
     }
     if (done) break
   }
-  if (result === undefined) throw new ApiError(502, '連線中斷，沒有收到結果。請再試一次。')
+  if (result === undefined) throw new ApiError(502, tr('連線中斷，沒有收到結果。請再試一次。'))
   return result
 }
 
@@ -123,6 +126,16 @@ export const api = {
   entraSpaComplete: (idToken: string, state: string) => post<UserInfo>('/api/auth/entra/spa/complete', { idToken, state }),
   changePassword: (currentPassword: string, newPassword: string) => post<void>('/api/auth/password', { currentPassword, newPassword }),
   users: () => get<UserInfo[]>('/api/users/'),
+  access: (refresh = false) => get<AccessOverview>(`/api/access/${refresh ? '?refresh=true' : ''}`),
+  saveAccess: (roles: AccessRole[]) => put<{ roles: AccessRole[] }>('/api/access/', { roles }),
+  accessImportPreview: (file: File) => {
+    const f = new FormData()
+    f.append('file', file)
+    return post<AccessImportPreview>('/api/access/import/preview', f)
+  },
+  accessImportApply: (rows: AccessImportRow[], createAccounts: boolean) =>
+    post<AccessImportResult>('/api/access/import/apply', { rows, createAccounts }),
+  accessImportTemplateUrl: () => withBase('api/access/import/template'),
   createUser: (u: { username: string; displayName: string; password: string; role: UserRole }) => post<UserInfo>('/api/users/', u),
   updateUser: (id: string, u: { displayName?: string; role?: UserRole; disabled?: boolean; newPassword?: string }) => put<UserInfo>(`/api/users/${enc(id)}`, u),
   deleteUser: (id: string) => del(`/api/users/${enc(id)}`),
@@ -261,6 +274,6 @@ export const api = {
 
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.errors.length > 1 ? e.errors.join('\n') : e.message
-  if (e instanceof DOMException && e.name === 'AbortError') return '已取消'
+  if (e instanceof DOMException && e.name === 'AbortError') return tr('已取消')
   return e instanceof Error ? e.message : String(e)
 }

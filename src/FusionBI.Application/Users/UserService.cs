@@ -274,10 +274,46 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
         return u;
     }, ct);
 
+    /// <summary>
+    /// 匯入名單時一次建立多個一般員工帳號：產生初始密碼（第一次登入要改）。帳號格式不對或已存在的略過並回傳原因。
+    /// </summary>
+    public async Task<(IReadOnlyList<(AppUser User, string Password)> Created, IReadOnlyList<string> Errors)> CreateManyAsync(
+        IEnumerable<(string Username, string DisplayName)> people, CancellationToken ct)
+    {
+        var created = new List<(AppUser, string)>();
+        var errors = new List<string>();
+        await MutateAsync(users =>
+        {
+            foreach (var (username, displayName) in people)
+            {
+                var name = (username ?? "").Trim();
+                if (!UsernamePattern().IsMatch(name)) { errors.Add($"「{name}」不是有效的帳號（3–64 個英文字母、數字或 . _ @ -），沒有建立。"); continue; }
+                if (users.Any(u => string.Equals(u.Username, name, StringComparison.OrdinalIgnoreCase))) continue;
+                var password = InitialPassword();
+                var u = NewUser(users, name, displayName, password, UserRole.Member);
+                u.MustChangePassword = true;
+                if (name.Contains('@')) u.Email = name;
+                users.Add(u);
+                created.Add((u, password));
+            }
+            return users.FirstOrDefault()!;
+        }, ct);
+        return (created, errors);
+    }
+
+    private static string InitialPassword()
+    {
+        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        return string.Create(14, 0, (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++) span[i] = chars[System.Security.Cryptography.RandomNumberGenerator.GetInt32(chars.Length)];
+        });
+    }
+
     public Task<AppUser> UpdateAsync(string id, UpdateUserRequest req, string actingUserId, CancellationToken ct) => MutateAsync(users =>
     {
         var u = users.FirstOrDefault(x => x.Id == id) ?? throw new KeyNotFoundException("找不到這個使用者。");
-        var demote = req.Role is UserRole.Member && u.Role == UserRole.Admin;
+        var demote = req.Role is { } newRole && newRole != UserRole.Admin && u.Role == UserRole.Admin;
         var disable = req.Disabled is true && !u.Disabled;
 
         if ((demote || disable) && u.Role == UserRole.Admin && users.Count(x => x.Role == UserRole.Admin && !x.Disabled) <= 1)

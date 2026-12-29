@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, dateLocale } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
@@ -31,7 +32,7 @@ let timer: number | undefined
 
 /** 連線失效（閒置太久、超過最長時間、系統被停用）：顯示說明，不再自動更新 */
 function expired(e: unknown) {
-  error.value = e instanceof ApiError && e.status === 401 ? errorMessage(e) : `無法顯示報表：${errorMessage(e)}`
+  error.value = e instanceof ApiError && e.status === 401 ? errorMessage(e) : tr('無法顯示報表：{0}', errorMessage(e))
   window.clearInterval(timer)
 }
 
@@ -70,7 +71,7 @@ onBeforeUnmount(() => {
   report.embed = false
 })
 
-const updated = computed(() => (report.result?.ranAt ? new Date(report.result.ranAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) : ''))
+const updated = computed(() => (report.result?.ranAt ? new Date(report.result.ranAt).toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' }) : ''))
 </script>
 
 <template>
@@ -83,9 +84,9 @@ const updated = computed(() => (report.result?.ranAt ? new Date(report.result.ra
       <div class="spacer" />
       <span class="meta">
         <span v-if="report.running" class="spinner sm" />
-        <template v-else-if="updated">更新於 {{ updated }}</template>
+        <template v-else-if="updated">{{ tr('更新於 {0}', updated) }}</template>
       </span>
-      <button class="hb" title="立即更新" :disabled="report.running" @click="report.run(true)"><Icon name="refresh" :size="14" /></button>
+      <button class="hb" :title="tr('立即更新')" :disabled="report.running" @click="report.run(true)"><Icon name="refresh" :size="14" /></button>
     </header>
     <FilterBar v-if="showFilters && !error && report.spec" viewer />
     <div v-if="error" class="message">

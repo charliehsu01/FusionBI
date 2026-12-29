@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, dateLocale } from '@/i18n'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -48,8 +49,8 @@ async function load() {
     }
   } catch (e) {
     if (e instanceof ApiError && e.status === 401 && !route.query.token)
-      error.value = '這個畫面要用 token 開啟：請在網址加上 &token=…（用 API 金鑰換來）。'
-    else if (snapshotMode.value && e instanceof ApiError && e.status === 404) error.value = '找不到快照，請先在報表的「發佈」中發佈一次。'
+      error.value = tr('這個畫面要用 token 開啟：請在網址加上 &token=…（用 API 金鑰換來）。')
+    else if (snapshotMode.value && e instanceof ApiError && e.status === 404) error.value = tr('找不到快照，請先在報表的「發佈」中發佈一次。')
     else error.value = errorMessage(e)
   }
 }
@@ -60,7 +61,7 @@ function watchExpiry(expiresAt?: string | null) {
   window.clearTimeout(expiryTimer)
   if (!expiresAt) return
   const ms = new Date(expiresAt).getTime() - Date.now()
-  const show = () => { error.value = `這份快照已在 ${new Date(expiresAt).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })} 到期，請報表擁有者到報表的「發佈」重新發佈快照。`; report.pane = null }
+  const show = () => { error.value = tr('這份快照已在 {0} 到期，請報表擁有者到報表的「發佈」重新發佈快照。', new Date(expiresAt).toLocaleString(dateLocale, { dateStyle: 'medium', timeStyle: 'short' })); report.pane = null }
   if (ms <= 0) show()
   else if (ms < 2_147_000_000) expiryTimer = window.setTimeout(show, ms)
 }
@@ -106,7 +107,7 @@ function fullscreen() {
 
 const updated = computed(() => {
   const t = snapshotMode.value ? report.snapshot?.publishedAt : report.result?.ranAt
-  return t ? new Date(t).toLocaleString('zh-TW') : ''
+  return t ? new Date(t).toLocaleString(dateLocale) : ''
 })
 </script>
 
@@ -120,13 +121,13 @@ const updated = computed(() => {
       </nav>
       <div class="spacer" />
       <span class="meta">
-        <span class="badge" :class="snapshotMode ? 'snap' : 'live'">{{ snapshotMode ? '快照' : '即時' }}</span>
-        {{ snapshotMode ? '發佈於' : '更新於' }} {{ updated }}
-        <template v-if="!snapshotMode && interval > 0"> · {{ countdown }} 秒後更新</template>
+        <span class="badge" :class="snapshotMode ? 'snap' : 'live'">{{ snapshotMode ? tr('快照') : tr('即時') }}</span>
+        {{ snapshotMode ? tr('發佈於') : tr('更新於') }} {{ updated }}
+        <template v-if="!snapshotMode && interval > 0"> {{ tr('· {0} 秒後更新', countdown) }}</template>
         <span v-if="report.running" class="spinner sm light" />
       </span>
-      <button class="hb" title="立即更新" :disabled="snapshotMode" @click="report.run(true)"><Icon name="refresh" /></button>
-      <button class="hb" title="全螢幕" @click="fullscreen"><Icon name="focus" /></button>
+      <button class="hb" :title="tr('立即更新')" :disabled="snapshotMode" @click="report.run(true)"><Icon name="refresh" /></button>
+      <button class="hb" :title="tr('全螢幕')" @click="fullscreen"><Icon name="focus" /></button>
           </header>
     <FilterBar v-if="!error && report.spec && !snapshotMode" viewer />
     <div v-if="error" class="error"><Icon name="warning" /> {{ error }}</div>

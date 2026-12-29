@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, reactive, ref } from 'vue'
 import yaml from 'js-yaml'
 import Icon from '@/components/common/Icon.vue'
@@ -10,7 +11,7 @@ const props = defineProps<{ source: DataSourceConnection; current: () => DataSou
 
 const o = computed(() => props.source.openApi as OpenApiSourceSettings)
 const specMode = ref<'url' | 'file'>(o.value.specText ? 'file' : 'url')
-const fileName = ref<string>(o.value.specText ? '（已上傳的規格檔）' : '')
+const fileName = ref<string>(o.value.specText ? tr('（已上傳的規格檔）') : '')
 const fileInput = ref<HTMLInputElement>()
 const fileError = ref<string>()
 
@@ -25,7 +26,7 @@ function onFile(e: Event) {
   input.value = ''
   fileError.value = undefined
   if (!file) return
-  if (file.size > 5 * 1024 * 1024) { fileError.value = '規格檔太大（最多 5 MB）。'; return }
+  if (file.size > 5 * 1024 * 1024) { fileError.value = tr('規格檔太大（最多 5 MB）。'); return }
   const reader = new FileReader()
   reader.onload = () => {
     const text = String(reader.result ?? '')
@@ -33,12 +34,12 @@ function onFile(e: Event) {
       // YAML 在瀏覽器先轉成 JSON（後端只讀 JSON）
       const doc = /\.ya?ml$/i.test(file.name) || !/^\s*[{[]/.test(text) ? yaml.load(text) : JSON.parse(text)
       if (!doc || typeof doc !== 'object' || !('openapi' in doc || 'swagger' in doc))
-        throw new Error('看不出是 OpenAPI 規格：檔案裡沒有 openapi 或 swagger 版本欄位。')
+        throw new Error(tr('看不出是 OpenAPI 規格：檔案裡沒有 openapi 或 swagger 版本欄位。'))
       o.value.specText = JSON.stringify(doc)
       fileName.value = `${file.name}（${Math.max(1, Math.round(file.size / 1024))} KB）`
       spec.value = undefined
     } catch (err) {
-      fileError.value = '讀不懂這個檔案：' + errorMessage(err)
+      fileError.value = tr('讀不懂這個檔案：') + errorMessage(err)
     }
   }
   reader.readAsText(file)
@@ -79,7 +80,7 @@ const filtered = computed(() => {
 const groups = computed(() => {
   const m = new Map<string, OpenApiEndpoint[]>()
   for (const e of filtered.value) {
-    const g = e.tag || '其他'
+    const g = e.tag || tr('其他')
     m.set(g, [...(m.get(g) ?? []), e])
   }
   return [...m.entries()]
@@ -137,7 +138,7 @@ async function preview(op: OpenApiOperation) {
   }
 }
 
-const secretLabel = computed(() => ({ apiKey: 'API Key', bearer: 'Token', basic: '密碼', none: '' })[o.value.auth.type])
+const secretLabel = computed(() => ({ apiKey: 'API Key', bearer: 'Token', basic: tr('密碼'), none: '' })[o.value.auth.type])
 const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 </script>
 
@@ -145,71 +146,71 @@ const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
   <div class="oa-form">
     <!-- 規格檔 -->
     <section>
-      <h4>規格檔（OpenAPI 3 / Swagger 2）</h4>
+      <h4>{{ tr('規格檔（OpenAPI 3 / Swagger 2）') }}</h4>
       <div class="seg">
-        <button type="button" :class="{ on: specMode === 'url' }" @click="useUrl">網址</button>
-        <button type="button" :class="{ on: specMode === 'file' }" @click="specMode = 'file'">上傳檔案</button>
+        <button type="button" :class="{ on: specMode === 'url' }" @click="useUrl">{{ tr('網址') }}</button>
+        <button type="button" :class="{ on: specMode === 'file' }" @click="specMode = 'file'">{{ tr('上傳檔案') }}</button>
       </div>
-      <label v-if="specMode === 'url'" class="field"><span>規格檔網址</span>
+      <label v-if="specMode === 'url'" class="field"><span>{{ tr('規格檔網址') }}</span>
         <input v-model.trim="o.specUrl" placeholder="https://erp.company.local/swagger/v1/swagger.json" spellcheck="false" />
       </label>
       <div v-else class="file-row">
-        <button type="button" class="btn sm" @click="pickFile"><Icon name="upload" :size="12" /> {{ o.specText ? '換一個檔案' : '選擇檔案' }}</button>
+        <button type="button" class="btn sm" @click="pickFile"><Icon name="upload" :size="12" /> {{ o.specText ? tr('換一個檔案') : tr('選擇檔案') }}</button>
         <span v-if="o.specText" class="muted small">{{ fileName }}</span>
-        <span v-else class="muted small">JSON 或 YAML（.json / .yaml / .yml），5 MB 以下</span>
+        <span v-else class="muted small">{{ tr('JSON 或 YAML（.json / .yaml / .yml），5 MB 以下') }}</span>
         <input ref="fileInput" type="file" accept=".json,.yaml,.yml,application/json" hidden @change="onFile" />
       </div>
       <div v-if="fileError" class="bad-box">{{ fileError }}</div>
-      <label class="field"><span>API 伺服器網址（選填）</span>
-        <input v-model.trim="o.baseUrl" :placeholder="spec?.baseUrl ? `留空 = 用規格裡的 ${spec.baseUrl}` : '留空 = 用規格裡寫的伺服器，例如換成測試機時再填'" spellcheck="false" />
+      <label class="field"><span>{{ tr('API 伺服器網址（選填）') }}</span>
+        <input v-model.trim="o.baseUrl" :placeholder="spec?.baseUrl ? tr('留空 = 用規格裡的 {0}', spec.baseUrl) : tr('留空 = 用規格裡寫的伺服器，例如換成測試機時再填')" spellcheck="false" />
       </label>
     </section>
 
     <!-- 驗證 -->
     <section>
-      <h4>驗證方式</h4>
+      <h4>{{ tr('驗證方式') }}</h4>
       <div class="seg">
-        <button type="button" :class="{ on: o.auth.type === 'none' }" @click="o.auth.type = 'none'">不需要</button>
+        <button type="button" :class="{ on: o.auth.type === 'none' }" @click="o.auth.type = 'none'">{{ tr('不需要') }}</button>
         <button type="button" :class="{ on: o.auth.type === 'apiKey' }" @click="o.auth.type = 'apiKey'">API Key</button>
         <button type="button" :class="{ on: o.auth.type === 'bearer' }" @click="o.auth.type = 'bearer'">Bearer token</button>
-        <button type="button" :class="{ on: o.auth.type === 'basic' }" @click="o.auth.type = 'basic'">帳號密碼（Basic）</button>
+        <button type="button" :class="{ on: o.auth.type === 'basic' }" @click="o.auth.type = 'basic'">{{ tr('帳號密碼（Basic）') }}</button>
       </div>
       <div v-if="o.auth.type === 'apiKey'" class="grid3k">
-        <label class="field"><span>放在</span>
-          <select v-model="o.auth.in"><option value="header">標頭（Header）</option><option value="query">網址參數</option></select>
+        <label class="field"><span>{{ tr('放在') }}</span>
+          <select v-model="o.auth.in"><option value="header">{{ tr('標頭（Header）') }}</option><option value="query">{{ tr('網址參數') }}</option></select>
         </label>
-        <label class="field"><span>名稱</span><input v-model.trim="o.auth.name" :placeholder="o.auth.in === 'header' ? 'X-Api-Key' : 'api_key'" /></label>
-        <label class="field"><span>API Key</span><input v-model="o.auth.secret" type="password" autocomplete="new-password" placeholder="也可以寫 ${ERP_API_KEY}" /></label>
+        <label class="field"><span>{{ tr('名稱') }}</span><input v-model.trim="o.auth.name" :placeholder="o.auth.in === 'header' ? 'X-Api-Key' : 'api_key'" /></label>
+        <label class="field"><span>API Key</span><input v-model="o.auth.secret" type="password" autocomplete="new-password" :placeholder="tr('也可以寫 ${ERP_API_KEY}')" /></label>
       </div>
       <label v-else-if="o.auth.type === 'bearer'" class="field"><span>Token</span>
-        <input v-model="o.auth.secret" type="password" autocomplete="new-password" placeholder="也可以寫 ${ERP_TOKEN}" />
+        <input v-model="o.auth.secret" type="password" autocomplete="new-password" :placeholder="tr('也可以寫 ${ERP_TOKEN}')" />
       </label>
       <div v-else-if="o.auth.type === 'basic'" class="grid2">
-        <label class="field"><span>帳號</span><input v-model.trim="o.auth.username" autocomplete="off" /></label>
-        <label class="field"><span>密碼</span><input v-model="o.auth.secret" type="password" autocomplete="new-password" placeholder="也可以寫 ${ERP_PASSWORD}" /></label>
+        <label class="field"><span>{{ tr('帳號') }}</span><input v-model.trim="o.auth.username" autocomplete="off" /></label>
+        <label class="field"><span>{{ tr('密碼') }}</span><input v-model="o.auth.secret" type="password" autocomplete="new-password" :placeholder="tr('也可以寫 ${ERP_PASSWORD}')" /></label>
       </div>
-      <p v-if="o.auth.type !== 'none'" class="note"><Icon name="key" :size="12" /> {{ secretLabel }}加密後才存檔，畫面上只顯示遮罩，留白 = 維持原本的值。只在後端使用，不會送到瀏覽器、AI 或 log。讀規格檔時，只有和 API 同一台主機才會帶上。</p>
+      <p v-if="o.auth.type !== 'none'" class="note"><Icon name="key" :size="12" /> {{ tr('{0}加密後才存檔，畫面上只顯示遮罩，留白 = 維持原本的值。只在後端使用，不會送到瀏覽器、AI 或 log。讀規格檔時，只有和 API 同一台主機才會帶上。', secretLabel) }}</p>
       <div class="grid2">
-        <label class="field"><span>每次最多取回列數（含分頁合計）</span><input v-model.number="o.maxRows" type="number" min="1" max="1000000" /></label>
-        <label class="field"><span>每次呼叫逾時（秒）</span><input v-model.number="source.timeoutSeconds" type="number" min="5" max="600" /></label>
+        <label class="field"><span>{{ tr('每次最多取回列數（含分頁合計）') }}</span><input v-model.number="o.maxRows" type="number" min="1" max="1000000" /></label>
+        <label class="field"><span>{{ tr('每次呼叫逾時（秒）') }}</span><input v-model.number="source.timeoutSeconds" type="number" min="5" max="600" /></label>
       </div>
     </section>
 
     <!-- 端點 -->
     <section>
       <div class="sec-head">
-        <h4>開放的端點 <span class="count">{{ o.operations.length }}</span></h4>
+        <h4>{{ tr('開放的端點') }} <span class="count">{{ o.operations.length }}</span></h4>
         <button type="button" class="btn sm" :disabled="loading || (!o.specUrl && !o.specText)" @click="inspect">
-          <span v-if="loading" class="spinner sm" /><Icon v-else name="refresh" :size="12" /> 讀取規格
+          <span v-if="loading" class="spinner sm" /><Icon v-else name="refresh" :size="12" /> {{ tr('讀取規格') }}
         </button>
       </div>
-      <p class="muted small">只會列出、也只會呼叫 <b>GET</b>（讀取資料）的端點；新增、修改、刪除的端點不會出現。每個勾選的端點就是一個資料集，參數會變成報表可以傳的參數。</p>
+      <p class="muted small">{{ tr('只會列出、也只會呼叫') }} <b>GET</b>{{ tr('（讀取資料）的端點；新增、修改、刪除的端點不會出現。每個勾選的端點就是一個資料集，參數會變成報表可以傳的參數。') }}</p>
       <div v-if="loadError" class="bad-box">{{ loadError }}</div>
       <template v-if="spec">
         <div class="spec-meta"><b>{{ spec.title }}</b> <span class="tag">{{ spec.specVersion }}</span> <span v-if="spec.version" class="tag">{{ /^v/i.test(spec.version) ? spec.version : 'v' + spec.version }}</span>
-          <span class="muted small">伺服器：<code>{{ o.baseUrl || spec.baseUrl || '（規格沒寫，請填上面的 API 伺服器網址）' }}</code> · {{ spec.endpoints.length }} 個 GET 端點</span></div>
+          <span class="muted small">{{ tr('伺服器：') }}<code>{{ o.baseUrl || spec.baseUrl || tr('（規格沒寫，請填上面的 API 伺服器網址）') }}</code> {{ tr('· {0} 個 GET 端點', spec.endpoints.length) }}</span></div>
         <p v-for="w in spec.warnings" :key="w" class="warn small"><Icon name="info" :size="12" /> {{ w }}</p>
-        <input v-if="spec.endpoints.length > 8" v-model="search" class="search" :placeholder="`搜尋 ${spec.endpoints.length} 個端點`" />
+        <input v-if="spec.endpoints.length > 8" v-model="search" class="search" :placeholder="tr('搜尋 {0} 個端點', spec.endpoints.length)" />
         <div class="endpoints">
           <template v-for="[g, list] in groups" :key="g">
             <div class="grp">{{ g }}</div>
@@ -217,61 +218,61 @@ const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
               <input type="checkbox" :checked="enabled.has(e.path)" @change="ev => toggle(e, (ev.target as HTMLInputElement).checked)" />
               <span class="get">GET</span><span class="nm">{{ e.path }}</span>
               <span class="muted small sum">{{ e.summary }}</span>
-              <span v-if="e.parameters.some(p => p.required)" class="tag">必填參數</span>
-              <span v-if="e.deprecated" class="tag">已停用</span>
+              <span v-if="e.parameters.some(p => p.required)" class="tag">{{ tr('必填參數') }}</span>
+              <span v-if="e.deprecated" class="tag">{{ tr('已停用') }}</span>
             </label>
           </template>
-          <p v-if="!filtered.length" class="muted small">找不到符合的端點。</p>
+          <p v-if="!filtered.length" class="muted small">{{ tr('找不到符合的端點。') }}</p>
         </div>
       </template>
-      <p v-else-if="!o.operations.length && !loadError" class="muted small">先填好規格檔，按「讀取規格」列出端點。</p>
+      <p v-else-if="!o.operations.length && !loadError" class="muted small">{{ tr('先填好規格檔，按「讀取規格」列出端點。') }}</p>
 
       <div v-for="op in o.operations" :key="op.path" class="item">
         <div class="item-head">
           <span class="get">GET</span><b class="mono">{{ op.path }}</b>
-          <span v-if="spec && !endpointOf(op)" class="warn small">規格裡已經沒有這個端點</span>
+          <span v-if="spec && !endpointOf(op)" class="warn small">{{ tr('規格裡已經沒有這個端點') }}</span>
           <span class="spacer" />
-          <button type="button" class="btn sm" :disabled="state(op.path).loading" @click="preview(op)">預覽</button>
-          <button type="button" class="btn-icon sm" title="不開放這個端點" @click="remove(op)"><Icon name="close" :size="12" /></button>
+          <button type="button" class="btn sm" :disabled="state(op.path).loading" @click="preview(op)">{{ tr('預覽') }}</button>
+          <button type="button" class="btn-icon sm" :title="tr('不開放這個端點')" @click="remove(op)"><Icon name="close" :size="12" /></button>
         </div>
         <div class="grid3o">
-          <label class="field"><span>識別碼</span><input v-model.trim="op.key" class="mono" placeholder="list_orders" /></label>
-          <label class="field"><span>顯示名稱</span><input v-model="op.label" placeholder="例如：訂單清單" /></label>
-          <label class="field"><span>資料位置（選填）</span><input v-model.trim="op.dataPath" class="mono" placeholder="自動，例如 /data/items" /></label>
+          <label class="field"><span>{{ tr('識別碼') }}</span><input v-model.trim="op.key" class="mono" placeholder="list_orders" /></label>
+          <label class="field"><span>{{ tr('顯示名稱') }}</span><input v-model="op.label" :placeholder="tr('例如：訂單清單')" /></label>
+          <label class="field"><span>{{ tr('資料位置（選填）') }}</span><input v-model.trim="op.dataPath" class="mono" :placeholder="tr('自動，例如 /data/items')" /></label>
         </div>
-        <input v-model="op.description" class="desc" placeholder="說明（選填，AI 與使用者會看到）" />
+        <input v-model="op.description" class="desc" :placeholder="tr('說明（選填，AI 與使用者會看到）')" />
         <div class="paging">
-          <label class="field"><span>分頁</span>
+          <label class="field"><span>{{ tr('分頁') }}</span>
             <select v-model="op.paging.type">
-              <option value="none">不分頁（只呼叫一次）</option>
-              <option value="page">頁碼（page=1、2、3…）</option>
-              <option value="offset">位移（offset=0、100、200…）</option>
-              <option value="cursor">游標（回應裡有下一頁的 cursor）</option>
+              <option value="none">{{ tr('不分頁（只呼叫一次）') }}</option>
+              <option value="page">{{ tr('頁碼（page=1、2、3…）') }}</option>
+              <option value="offset">{{ tr('位移（offset=0、100、200…）') }}</option>
+              <option value="cursor">{{ tr('游標（回應裡有下一頁的 cursor）') }}</option>
             </select>
           </label>
           <template v-if="op.paging.type !== 'none'">
-            <label class="field"><span>{{ op.paging.type === 'page' ? '頁碼參數' : op.paging.type === 'offset' ? '位移參數' : '游標參數' }}</span><input v-model.trim="op.paging.param" class="mono" /></label>
-            <label class="field"><span>每頁筆數參數（選填）</span><input v-model.trim="op.paging.sizeParam" class="mono" placeholder="pageSize / limit" /></label>
-            <label class="field narrow"><span>每頁筆數</span><input v-model.number="op.paging.pageSize" type="number" min="1" max="10000" /></label>
-            <label v-if="op.paging.type === 'page'" class="field narrow"><span>第一頁</span><input v-model.number="op.paging.startAt" type="number" min="0" /></label>
-            <label v-if="op.paging.type === 'cursor'" class="field"><span>下一頁游標位置</span><input v-model.trim="op.paging.nextPath" class="mono" placeholder="/next_cursor" /></label>
-            <label class="field narrow"><span>最多頁數</span><input v-model.number="op.paging.maxPages" type="number" min="1" max="1000" /></label>
+            <label class="field"><span>{{ op.paging.type === 'page' ? tr('頁碼參數') : op.paging.type === 'offset' ? tr('位移參數') : tr('游標參數') }}</span><input v-model.trim="op.paging.param" class="mono" /></label>
+            <label class="field"><span>{{ tr('每頁筆數參數（選填）') }}</span><input v-model.trim="op.paging.sizeParam" class="mono" placeholder="pageSize / limit" /></label>
+            <label class="field narrow"><span>{{ tr('每頁筆數') }}</span><input v-model.number="op.paging.pageSize" type="number" min="1" max="10000" /></label>
+            <label v-if="op.paging.type === 'page'" class="field narrow"><span>{{ tr('第一頁') }}</span><input v-model.number="op.paging.startAt" type="number" min="0" /></label>
+            <label v-if="op.paging.type === 'cursor'" class="field"><span>{{ tr('下一頁游標位置') }}</span><input v-model.trim="op.paging.nextPath" class="mono" placeholder="/next_cursor" /></label>
+            <label class="field narrow"><span>{{ tr('最多頁數') }}</span><input v-model.number="op.paging.maxPages" type="number" min="1" max="1000" /></label>
           </template>
         </div>
         <div v-if="showParams(op).length" class="pv-row">
           <label v-for="p in showParams(op)" :key="p.name" class="pv-arg" :title="p.description ?? ''">
             {{ p.name }}{{ p.required ? ' *' : '' }}
-            <select v-if="p.enum?.length" v-model="state(op.path).args[p.name]"><option value="">（不指定）</option><option v-for="v in p.enum" :key="v" :value="v">{{ v }}</option></select>
+            <select v-if="p.enum?.length" v-model="state(op.path).args[p.name]"><option value="">{{ tr('（不指定）') }}</option><option v-for="v in p.enum" :key="v" :value="v">{{ v }}</option></select>
             <input v-else v-model="state(op.path).args[p.name]" :type="p.format === 'date' ? 'date' : 'text'" :placeholder="p.default != null ? String(p.default) : p.type" />
           </label>
-          <span class="muted small">預覽用的參數值（報表裡由參數或篩選帶入）</span>
+          <span class="muted small">{{ tr('預覽用的參數值（報表裡由參數或篩選帶入）') }}</span>
         </div>
         <div v-if="previews[op.path] && (previews[op.path]!.loading || previews[op.path]!.error || previews[op.path]!.result)" class="preview-wrap">
-          <div v-if="previews[op.path]!.loading" class="muted small"><span class="spinner sm" /> 呼叫中…</div>
+          <div v-if="previews[op.path]!.loading" class="muted small"><span class="spinner sm" /> {{ tr('呼叫中…') }}</div>
           <div v-else-if="previews[op.path]!.error" class="bad-box">{{ previews[op.path]!.error }}</div>
           <template v-else-if="previews[op.path]!.result">
-            <div class="pv-meta">{{ previews[op.path]!.result!.rows.length }} 列{{ previews[op.path]!.result!.truncated ? '（只顯示前 50 列，只讀第一頁）' : '（只讀第一頁）' }} · {{ previews[op.path]!.result!.elapsedMs }} ms
-              <button type="button" class="btn-icon sm" title="關閉預覽" @click="delete previews[op.path]"><Icon name="close" :size="10" /></button></div>
+            <div class="pv-meta">{{ tr('{0} 列{1} · {2} ms', previews[op.path]!.result!.rows.length, previews[op.path]!.result!.truncated ? tr('（只顯示前 50 列，只讀第一頁）') : tr('（只讀第一頁）'), previews[op.path]!.result!.elapsedMs) }}
+              <button type="button" class="btn-icon sm" :title="tr('關閉預覽')" @click="delete previews[op.path]"><Icon name="close" :size="10" /></button></div>
             <div class="pv"><table><thead><tr><th v-for="c in previews[op.path]!.result!.columns" :key="c.name">{{ c.name }}<small>{{ c.type }}</small></th></tr></thead>
               <tbody><tr v-for="(r, i) in previews[op.path]!.result!.rows" :key="i"><td v-for="c in previews[op.path]!.result!.columns" :key="c.name">{{ cell(r[c.name]) }}</td></tr></tbody></table></div>
           </template>

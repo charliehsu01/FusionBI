@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import type { VisualResult } from '@/api/types'
 
 /**
@@ -9,7 +10,7 @@ defineProps<{ result: VisualResult }>()
 </script>
 
 <template>
-  <iframe class="html-visual" sandbox="allow-popups" referrerpolicy="no-referrer" :srcdoc="result.html ?? ''" title="HTML 區塊" />
+  <iframe class="html-visual" sandbox="allow-popups" referrerpolicy="no-referrer" :srcdoc="result.html ?? ''" :title="tr('HTML 區塊')" />
 </template>
 
 <style scoped>

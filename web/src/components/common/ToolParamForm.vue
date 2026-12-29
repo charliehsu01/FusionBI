@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { isDateParam, type ToolParam } from '@/utils/toolParams'
 
 /** MCP tool 參數表單：每個參數一個輸入框（日期用日期選擇器、enum 用下拉選單） */
@@ -18,16 +19,16 @@ const missing = (p: ToolParam) => props.highlightMissing && p.required && !p.val
     <label v-for="p in params" :key="p.name" class="row" :class="{ missing: missing(p) }">
       <span class="name">
         <code>{{ p.name }}</code>
-        <span v-if="p.required" class="req">必填</span>
+        <span v-if="p.required" class="req">{{ tr('必填') }}</span>
       </span>
       <select v-if="p.options?.length" v-model="p.value">
-        <option value="">{{ p.required ? '請選擇' : '（不指定）' }}</option>
+        <option value="">{{ p.required ? tr('請選擇') : tr('（不指定）') }}</option>
         <option v-for="o in p.options" :key="o" :value="o">{{ o }}</option>
       </select>
       <select v-else-if="p.type === 'boolean'" v-model="p.value">
-        <option value="">{{ p.required ? '請選擇' : '（不指定）' }}</option>
-        <option value="true">是（true）</option>
-        <option value="false">否（false）</option>
+        <option value="">{{ p.required ? tr('請選擇') : tr('（不指定）') }}</option>
+        <option value="true">{{ tr('是（true）') }}</option>
+        <option value="false">{{ tr('否（false）') }}</option>
       </select>
       <input v-else v-model="p.value" :type="inputType(p)" :placeholder="p.description || p.type" @keydown.enter.prevent="emit('submit')" />
       <span v-if="p.description" class="desc">{{ p.description }}</span>

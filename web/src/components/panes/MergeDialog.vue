@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -138,64 +139,64 @@ function save() {
   const i = props.view ? views.findIndex(x => x.name === props.view!.name) : -1
   if (i >= 0) views.splice(i, 1, v)
   else views.push(v)
-  app.notify('success', `已建立衍生資料表「${v.name}」，可在視覺效果中直接使用`)
+  app.notify('success', tr('已建立衍生資料表「{0}」，可在視覺效果中直接使用', v.name))
   void report.run()
   emit('close')
 }
 
 const joinTypes: { value: JoinType; label: string; desc: string }[] = [
-  { value: 'left', label: '左外部', desc: '保留左表全部，右表有對應才帶入' },
-  { value: 'inner', label: '內部', desc: '只保留兩邊都對得上的列' },
-  { value: 'full', label: '完整外部', desc: '兩邊全部保留' },
-  { value: 'right', label: '右外部', desc: '保留右表全部' },
-  { value: 'union', label: '附加（上下合併）', desc: '欄位依名稱對齊，把兩張表的列接在一起' },
+  { value: 'left', label: tr('左外部'), desc: tr('保留左表全部，右表有對應才帶入') },
+  { value: 'inner', label: tr('內部'), desc: tr('只保留兩邊都對得上的列') },
+  { value: 'full', label: tr('完整外部'), desc: tr('兩邊全部保留') },
+  { value: 'right', label: tr('右外部'), desc: tr('保留右表全部') },
+  { value: 'union', label: tr('附加（上下合併）'), desc: tr('欄位依名稱對齊，把兩張表的列接在一起') },
 ]
 
 const tableWidget: WidgetSpec = { id: 'merge-preview', type: 'table', title: '', sql: '', width: 12, height: 6 }
 </script>
 
 <template>
-  <Modal :title="view ? '編輯合併資料表' : '合併資料表（手動融合）'" width="980px" @close="emit('close')">
+  <Modal :title="view ? tr('編輯合併資料表') : tr('合併資料表（手動融合）')" width="980px" @close="emit('close')">
     <div class="grid">
-      <label class="field"><span>左表</span>
+      <label class="field"><span>{{ tr('左表') }}</span>
         <select v-model="def.left"><option v-for="t in tables" :key="t" :value="t">{{ t }}</option></select>
       </label>
-      <label class="field"><span>合併方式</span>
+      <label class="field"><span>{{ tr('合併方式') }}</span>
         <select v-model="def.joinType">
           <option v-for="j in joinTypes" :key="j.value" :value="j.value">{{ j.label }}</option>
         </select>
         <small class="muted">{{ joinTypes.find(j => j.value === def.joinType)?.desc }}</small>
       </label>
-      <label class="field"><span>右表</span>
+      <label class="field"><span>{{ tr('右表') }}</span>
         <select v-model="def.right"><option v-for="t in tables" :key="t" :value="t">{{ t }}</option></select>
       </label>
     </div>
 
-    <div v-if="loading" class="muted small"><span class="spinner sm" /> 讀取欄位中（會向資料來源取資料）…</div>
+    <div v-if="loading" class="muted small"><span class="spinner sm" /> {{ tr('讀取欄位中（會向資料來源取資料）…') }}</div>
 
     <template v-if="def.joinType !== 'union'">
       <section class="block">
-        <h3>對應鍵 <button class="btn sm" @click="suggestKeys"><Icon name="sparkle" :size="12" /> 依模型關聯建議</button></h3>
+        <h3>{{ tr('對應鍵') }} <button class="btn sm" @click="suggestKeys"><Icon name="sparkle" :size="12" /> {{ tr('依模型關聯建議') }}</button></h3>
         <div v-for="(k, i) in def.keys" :key="i" class="key">
           <select v-model="k.left"><option v-for="c in leftCols" :key="c" :value="c">{{ def.left }}.{{ c }}</option></select>
           <span>=</span>
           <select v-model="k.right"><option v-for="c in rightCols" :key="c" :value="c">{{ def.right }}.{{ c }}</option></select>
           <button class="btn-icon sm" @click="def.keys.splice(i, 1)"><Icon name="close" :size="12" /></button>
         </div>
-        <button class="btn sm" @click="def.keys.push({ left: leftCols[0] ?? '', right: rightCols[0] ?? '' })"><Icon name="plus" :size="12" /> 新增鍵</button>
+        <button class="btn sm" @click="def.keys.push({ left: leftCols[0] ?? '', right: rightCols[0] ?? '' })"><Icon name="plus" :size="12" /> {{ tr('新增鍵') }}</button>
       </section>
 
       <section class="block cols">
         <div>
-          <h3>{{ def.left }} 的欄位</h3>
+          <h3>{{ tr('{0} 的欄位', def.left) }}</h3>
           <label v-for="c in leftCols" :key="c" class="check"><input type="checkbox" :checked="isOn('left', c)" @change="toggle('left', c)" /> {{ c }}</label>
         </div>
         <div>
-          <h3>{{ def.right }} 的欄位</h3>
+          <h3>{{ tr('{0} 的欄位', def.right) }}</h3>
           <label v-for="c in rightCols" :key="c" class="check"><input type="checkbox" :checked="isOn('right', c)" @change="toggle('right', c)" /> {{ c }}</label>
         </div>
         <div>
-          <h3>輸出欄位名稱</h3>
+          <h3>{{ tr('輸出欄位名稱') }}</h3>
           <div v-for="c in def.columns" :key="c.side + c.column" class="alias">
             <span class="muted small">{{ c.side === 'left' ? def.left : def.right }}.{{ c.column }}</span>
             <input v-model="c.alias" />
@@ -206,26 +207,26 @@ const tableWidget: WidgetSpec = { id: 'merge-preview', type: 'table', title: '',
 
     <section class="block">
       <div class="grid2">
-        <label class="field"><span>新資料表名稱（英文、數字、底線）</span><input v-model="name" :class="{ bad: !nameValid }" /></label>
-        <label class="field"><span>說明（選填）</span><input v-model="description" placeholder="例如：訂單 + 客戶" /></label>
+        <label class="field"><span>{{ tr('新資料表名稱（英文、數字、底線）') }}</span><input v-model="name" :class="{ bad: !nameValid }" /></label>
+        <label class="field"><span>{{ tr('說明（選填）') }}</span><input v-model="description" :placeholder="tr('例如：訂單 + 客戶')" /></label>
       </div>
       <details>
-        <summary class="small">產生的 SQL</summary>
+        <summary class="small">{{ tr('產生的 SQL') }}</summary>
         <pre class="code">{{ sql }}</pre>
       </details>
     </section>
 
     <div v-if="error" class="err"><Icon name="warning" /> {{ error }}</div>
     <div v-if="preview" class="preview">
-      <div class="muted small">預覽前 {{ preview.rows.length }} 列</div>
+      <div class="muted small">{{ tr('預覽前 {0} 列', preview.rows.length) }}</div>
       <TableVisual :widget="tableWidget" :result="preview" />
     </div>
 
     <template #footer>
-      <button class="btn" :disabled="loading" @click="runPreview"><Icon name="play" :size="12" /> 預覽</button>
+      <button class="btn" :disabled="loading" @click="runPreview"><Icon name="play" :size="12" /> {{ tr('預覽') }}</button>
       <div class="spacer" />
-      <button class="btn" @click="emit('close')">取消</button>
-      <button class="btn primary" :disabled="!nameValid || !def.left || !def.right" @click="save">{{ view ? '更新' : '建立' }}</button>
+      <button class="btn" @click="emit('close')">{{ tr('取消') }}</button>
+      <button class="btn primary" :disabled="!nameValid || !def.left || !def.right" @click="save">{{ view ? tr('更新') : tr('建立') }}</button>
     </template>
   </Modal>
 </template>

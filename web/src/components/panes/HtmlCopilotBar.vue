@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import { api, errorMessage } from '@/api/client'
@@ -21,7 +22,7 @@ const error = ref<string>()
 const done = ref<{ summary?: string; warnings: string[]; before: string; after: string }>()
 let controller: AbortController | undefined
 
-const suggestions = ['改成三欄排列', '數字放大、加上千分位', '依數值高低加上紅綠燈號', '改成深色卡片風格', '加上標題和一句說明']
+const suggestions = [tr('改成三欄排列'), tr('數字放大、加上千分位'), tr('依數值高低加上紅綠燈號'), tr('改成深色卡片風格'), tr('加上標題和一句說明')]
 
 async function send(text = instruction.value) {
   const ask = text.trim()
@@ -72,18 +73,18 @@ onBeforeUnmount(cancel)
       <Icon name="sparkle" :size="14" class="spark" />
       <textarea
         v-model="instruction" rows="2" :disabled="busy"
-        placeholder="請 Copilot 修改，例如：改成三欄、數字變大、加上漲跌顏色（⌘/Ctrl + Enter 送出）"
+        :placeholder="tr('請 Copilot 修改，例如：改成三欄、數字變大、加上漲跌顏色（⌘/Ctrl + Enter 送出）')"
         @keydown="onKey"
       />
-      <button class="btn sm primary" :disabled="busy || !instruction.trim()" @click="send()">修改</button>
+      <button class="btn sm primary" :disabled="busy || !instruction.trim()" @click="send()">{{ tr('修改') }}</button>
     </div>
     <div v-if="!busy && !done" class="chips">
       <button v-for="s in suggestions" :key="s" class="chip" @click="send(s)">{{ s }}</button>
     </div>
-    <div v-if="busy" class="status small"><span class="spinner sm" /> Copilot 修改中… <button class="link" @click="cancel">取消</button></div>
+    <div v-if="busy" class="status small"><span class="spinner sm" /> {{ tr('Copilot 修改中…') }} <button class="link" @click="cancel">{{ tr('取消') }}</button></div>
     <div v-if="done" class="status ok small">
-      <span>✓ {{ done.summary || '已修改範本' }}</span>
-      <button class="btn sm" title="回到修改前的範本" @click="undo">復原</button>
+      <span>✓ {{ done.summary || tr('已修改範本') }}</span>
+      <button class="btn sm" :title="tr('回到修改前的範本')" @click="undo">{{ tr('復原') }}</button>
     </div>
     <ul v-if="done?.warnings.length" class="warn small"><li v-for="w in done.warnings" :key="w">{{ w }}</li></ul>
     <div v-if="error" class="err small">{{ error }}</div>

@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { BuildResult, Cell, ComponentContext } from './common'
 import { esc, guess, isHex, missingRoles, opt, optColor, rgbaOf, textWidth } from './common'
 
@@ -60,7 +61,7 @@ type Unit = 'day' | 'week' | 'month' | 'quarter'
 const label = (unit: Unit) => (v: number) => {
   const d = new Date(v)
   if (unit === 'quarter') return `${d.getFullYear()} Q${Math.floor(d.getMonth() / 3) + 1}`
-  if (unit === 'month') return d.getMonth() === 0 ? `${d.getFullYear()}/${d.getMonth() + 1}` : `${d.getMonth() + 1}月`
+  if (unit === 'month') return d.getMonth() === 0 ? `${d.getFullYear()}/${d.getMonth() + 1}` : tr('{0}月', d.getMonth() + 1)
   return `${d.getMonth() + 1}/${d.getDate()}`
 }
 const interval: Record<Unit, number> = { day: DAY, week: 7 * DAY, month: 28 * DAY, quarter: 90 * DAY }
@@ -79,8 +80,8 @@ export function gantt(ctx: ComponentContext): BuildResult {
     roles.progress ||= guess(cols, used, n => /progress|percent|complete|進度|完成率/i.test(n))
     roles.status ||= guess(cols, used, n => /status|state|狀態/i.test(n))
   }
-  if (!roles.task || !roles.start) return { error: '甘特圖至少需要「工作名稱」與「開始日期」欄位。' }
-  const missing = missingRoles('甘特圖', roles, cols)
+  if (!roles.task || !roles.start) return { error: tr('甘特圖至少需要「工作名稱」與「開始日期」欄位。') }
+  const missing = missingRoles(tr('甘特圖'), roles, cols)
   if (missing) return { error: missing }
 
   // 讀出工作
@@ -96,7 +97,7 @@ export function gantt(ctx: ComponentContext): BuildResult {
     const p = roles.progress ? r[roles.progress] : null
     const prog = p === null || p === undefined || p === '' || !Number.isFinite(Number(p)) ? null : Number(p)
     if (prog !== null && prog > 1.0001) percentScale = true
-    const name = String(r[roles.task] ?? '(未命名)')
+    const name = String(r[roles.task] ?? tr('(未命名)'))
     tasks.push({
       name,
       id: roles.id ? String(r[roles.id] ?? '') : name,
@@ -105,7 +106,7 @@ export function gantt(ctx: ComponentContext): BuildResult {
       startText: s.dateOnly ? ymd(s.ms) : ymdhm(s.ms),
       endText: e ? (e.dateOnly ? ymd(e.ms) : ymdhm(e.ms)) : '',
       dateOnly: s.dateOnly && (!e || e.dateOnly),
-      group: roles.group ? String(r[roles.group] ?? '(未分組)') : '',
+      group: roles.group ? String(r[roles.group] ?? tr('(未分組)')) : '',
       status: roles.status ? String(r[roles.status] ?? '') : '',
       progress: prog,
       milestone: flagged || !e,
@@ -113,7 +114,7 @@ export function gantt(ctx: ComponentContext): BuildResult {
       raw: { task: r[roles.task], group: roles.group ? r[roles.group] : null, status: roles.status ? r[roles.status] : null },
     })
   }
-  if (!tasks.length) return { error: skipped ? `「${roles.start}」沒有可辨識的日期（例如 2026-03-01）。` : '沒有工作資料。' }
+  if (!tasks.length) return { error: skipped ? tr('「{0}」沒有可辨識的日期（例如 2026-03-01）。', roles.start) : tr('沒有工作資料。') }
   for (const t of tasks) if (t.progress !== null) t.progress = Math.min(1, Math.max(0, percentScale ? t.progress / 100 : t.progress))
 
   const sortBy = opt(w, 'sortBy', 'start')
@@ -130,7 +131,7 @@ export function gantt(ctx: ComponentContext): BuildResult {
   if (colorBy === 'auto') colorBy = roles.group ? 'group' : roles.status ? 'status' : 'single'
   if (colorBy === 'group' && !roles.group) colorBy = 'single'
   if (colorBy === 'status' && !roles.status) colorBy = 'single'
-  const keyOf = (t: Task) => (colorBy === 'group' ? t.group : colorBy === 'status' ? t.status || '(無狀態)' : '工作')
+  const keyOf = (t: Task) => (colorBy === 'group' ? t.group : colorBy === 'status' ? t.status || tr('(無狀態)') : tr('工作'))
   const keys: string[] = []
   for (const t of tasks) if (!keys.includes(keyOf(t))) keys.push(keyOf(t))
   let paletteIndex = 0
@@ -260,7 +261,7 @@ export function gantt(ctx: ComponentContext): BuildResult {
     series[0].markLine = {
       silent: true, symbol: 'none', animation: false,
       lineStyle: { color: '#D64550', type: 'dashed', width: 1 },
-      label: { formatter: '今天', position: 'end', color: '#D64550', fontSize: 10 },
+      label: { formatter: tr('今天'), position: 'end', color: '#D64550', fontSize: 10 },
       data: [{ xAxis: now }],
     }
   }
@@ -287,12 +288,12 @@ export function gantt(ctx: ComponentContext): BuildResult {
           const days = t.dateOnly && !t.milestone ? Math.round((t.end - t.start) / DAY) : undefined
           const lines = [
             `<b>${esc(t.name)}</b>`,
-            t.milestone ? `里程碑：${esc(t.startText)}` : `${esc(t.startText)} ～ ${esc(t.endText)}${days ? `（${days} 天）` : ''}`,
+            t.milestone ? tr('里程碑：{0}', esc(t.startText)) : `${esc(t.startText)} ～ ${esc(t.endText)}${days ? tr('（{0} 天）', days) : ''}`,
           ]
-          if (t.group) lines.push(`分組：${esc(t.group)}`)
-          if (t.status) lines.push(`狀態：${esc(t.status)}`)
-          if (t.progress !== null) lines.push(`進度：${Math.round(t.progress * 100)}%`)
-          if (t.deps.length) lines.push(`前置：${esc(t.deps.join('、'))}`)
+          if (t.group) lines.push(tr('分組：{0}', esc(t.group)))
+          if (t.status) lines.push(tr('狀態：{0}', esc(t.status)))
+          if (t.progress !== null) lines.push(tr('進度：{0}%', Math.round(t.progress * 100)))
+          if (t.deps.length) lines.push(tr('前置：{0}', esc(t.deps.join('、'))))
           return lines.join('<br/>')
         },
       },

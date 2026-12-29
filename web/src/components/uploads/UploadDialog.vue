@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -10,7 +11,8 @@ import type { UploadColumnType, UploadedDataset, UploadPreview, UploadQuota, Upl
  * 上傳 CSV / Excel：選檔 → 預覽（工作表、標題列、編碼、欄位名稱與型別）→ 匯入。
  * 傳入 target 時是更新既有資料集（取代或附加）。
  */
-const props = defineProps<{ target?: UploadedDataset }>()
+/** defaultVisibility：新資料集預設誰可以使用（設定頁的「公開資料集」用 everyone） */
+const props = defineProps<{ target?: UploadedDataset; defaultVisibility?: UploadVisibility }>()
 const emit = defineEmits<{ close: []; done: [dataset: UploadedDataset] }>()
 
 const quota = ref<UploadQuota>()
@@ -25,12 +27,12 @@ const name = ref('')
 const tableName = ref('')
 const description = ref('')
 const mode = ref<'replace' | 'append'>('replace')
-const visibility = ref<UploadVisibility>('private')
+const visibility = ref<UploadVisibility>(props.defaultVisibility ?? 'private')
 const sharedWith = ref<string[]>([])
 interface ColState { source: string; name: string; type: UploadColumnType; include: boolean }
 const cols = ref<ColState[]>([])
 
-const typeLabels: Record<UploadColumnType, string> = { string: '文字', number: '數字', date: '日期', boolean: '是非' }
+const typeLabels: Record<UploadColumnType, string> = { string: tr('文字'), number: tr('數字'), date: tr('日期'), boolean: tr('是非') }
 const accept = '.csv,.tsv,.txt,.xlsx,.xlsm'
 const isCsv = computed(() => !!preview.value && !preview.value.sheets.length)
 
@@ -44,7 +46,7 @@ async function pick(file?: File) {
   if (!file) return
   error.value = undefined
   if (quota.value && file.size > quota.value.maxFileBytes) {
-    error.value = `檔案 ${mb(file.size)}，超過單檔上限 ${mb(quota.value.maxFileBytes)}。`
+    error.value = tr('檔案 {0}，超過單檔上限 {1}。', mb(file.size), mb(quota.value.maxFileBytes))
     return
   }
   busy.value = true
@@ -97,7 +99,7 @@ function onDrop(e: DragEvent) {
 }
 
 const included = computed(() => cols.value.filter(c => c.include))
-const tableNameError = computed(() => !props.target && tableName.value && !/^[a-z_][a-z0-9_]*$/.test(tableName.value) ? '只能用小寫英文、數字、底線，開頭不能是數字' : '')
+const tableNameError = computed(() => !props.target && tableName.value && !/^[a-z_][a-z0-9_]*$/.test(tableName.value) ? tr('只能用小寫英文、數字、底線，開頭不能是數字') : '')
 const canImport = computed(() => !!preview.value && !busy.value && included.value.length > 0 && !tableNameError.value && (!!props.target || !!name.value.trim()))
 
 /** 附加模式：原本有、新檔案沒有的欄位會是空白；新檔案多的欄位不匯入 */
@@ -107,7 +109,7 @@ const appendNote = computed(() => {
   const want = props.target.columns.map(c => c.name)
   const missing = want.filter(n => !have.has(n))
   const extra = included.value.map(c => c.name).filter(n => !want.includes(n))
-  return [missing.length ? `新檔案缺少：${missing.join('、')}（會是空白）` : '', extra.length ? `原本沒有、不會匯入：${extra.join('、')}` : ''].filter(Boolean).join('；')
+  return [missing.length ? tr('新檔案缺少：{0}（會是空白）', missing.join('、')) : '', extra.length ? tr('原本沒有、不會匯入：{0}', extra.join('、')) : ''].filter(Boolean).join('；')
 })
 
 async function doImport() {
@@ -137,66 +139,66 @@ async function doImport() {
   }
 }
 
-const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'boolean' ? (v ? '是' : '否') : String(v))
+const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'boolean' ? (v ? tr('是') : tr('否')) : String(v))
 </script>
 
 <template>
-  <Modal :title="target ? `更新資料：${target.name}` : '上傳 CSV / Excel'" width="1100px" @close="emit('close')">
+  <Modal :title="target ? tr('更新資料：{0}', target.name) : tr('上傳 CSV / Excel')" width="1100px" @close="emit('close')">
     <!-- 選檔 -->
     <div v-if="!preview" class="drop" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop" @click="fileInput?.click()">
       <input ref="fileInput" type="file" :accept="accept" hidden @change="pick(($event.target as HTMLInputElement).files?.[0])" />
       <Icon name="upload" :size="32" />
-      <div class="drop-title">{{ busy ? '讀取中…' : '把檔案拖到這裡，或按一下選擇檔案' }}</div>
-      <div class="muted small">支援 CSV、TSV、Excel（.xlsx）。CSV 的 UTF-8、Big5 編碼會自動判斷。</div>
-      <div v-if="quota" class="muted small">單檔上限 {{ mb(quota.maxFileBytes) }} · 個人空間已用 {{ mb(quota.usedBytes) }} / {{ mb(quota.quotaBytes) }}</div>
+      <div class="drop-title">{{ busy ? tr('讀取中…') : tr('把檔案拖到這裡，或按一下選擇檔案') }}</div>
+      <div class="muted small">{{ tr('支援 CSV、TSV、Excel（.xlsx）。CSV 的 UTF-8、Big5 編碼會自動判斷。') }}</div>
+      <div v-if="quota" class="muted small">{{ tr('單檔上限 {0} · 個人空間已用 {1} / {2}', mb(quota.maxFileBytes), mb(quota.usedBytes), mb(quota.quotaBytes)) }}</div>
       <span v-if="busy" class="spinner" />
     </div>
 
     <template v-else>
       <div class="file-bar">
         <Icon name="table" :size="14" /> <b>{{ preview.fileName }}</b>
-        <span class="muted small">{{ mb(preview.bytes) }} · {{ preview.totalRows.toLocaleString() }} 列 · {{ preview.columns.length }} 欄</span>
-        <button class="btn sm" :disabled="busy" @click="preview = undefined; cols = []">換一個檔案</button>
+        <span class="muted small">{{ tr('{0} · {1} 列 · {2} 欄', mb(preview.bytes), preview.totalRows.toLocaleString(), preview.columns.length) }}</span>
+        <button class="btn sm" :disabled="busy" @click="preview = undefined; cols = []">{{ tr('換一個檔案') }}</button>
       </div>
 
       <div class="layout">
         <div class="settings">
-          <label v-if="preview.sheets.length > 1" class="field"><span>工作表</span>
+          <label v-if="preview.sheets.length > 1" class="field"><span>{{ tr('工作表') }}</span>
             <select :value="preview.sheet" :disabled="busy" @change="repreview({ sheet: ($event.target as HTMLSelectElement).value })">
               <option v-for="s in preview.sheets" :key="s" :value="s">{{ s }}</option>
             </select>
           </label>
-          <label class="field"><span>標題在第幾列</span>
+          <label class="field"><span>{{ tr('標題在第幾列') }}</span>
             <input type="number" min="1" max="50" :value="preview.headerRow" :disabled="busy" @change="repreview({ headerRow: Number(($event.target as HTMLInputElement).value) || 1 })" />
           </label>
-          <label v-if="isCsv" class="field"><span>文字編碼</span>
+          <label v-if="isCsv" class="field"><span>{{ tr('文字編碼') }}</span>
             <select :value="preview.encoding" :disabled="busy" @change="repreview({ encoding: ($event.target as HTMLSelectElement).value })">
               <option value="utf-8">UTF-8</option>
-              <option value="big5">Big5（繁中 Excel 存的 CSV）</option>
+              <option value="big5">{{ tr('Big5（繁中 Excel 存的 CSV）') }}</option>
             </select>
-            <span class="muted small">中文變亂碼時換另一種</span>
+            <span class="muted small">{{ tr('中文變亂碼時換另一種') }}</span>
           </label>
 
           <template v-if="target">
-            <div class="field"><span>更新方式</span>
-              <label class="opt"><input v-model="mode" type="radio" value="replace" /> 取代：整份換成新檔案</label>
-              <label class="opt"><input v-model="mode" type="radio" value="append" /> 附加：加在原本的資料後面</label>
+            <div class="field"><span>{{ tr('更新方式') }}</span>
+              <label class="opt"><input v-model="mode" type="radio" value="replace" /> {{ tr('取代：整份換成新檔案') }}</label>
+              <label class="opt"><input v-model="mode" type="radio" value="append" /> {{ tr('附加：加在原本的資料後面') }}</label>
               <div v-if="appendNote" class="note small">{{ appendNote }}</div>
             </div>
           </template>
           <template v-else>
-            <label class="field"><span>資料集名稱</span><input v-model="name" placeholder="例如：2027 業績目標" @input="!tableName && (tableName = suggestTable(name))" /></label>
-            <label class="field"><span>報表中的資料表名稱</span><input v-model="tableName" placeholder="例如 sales_target" />
+            <label class="field"><span>{{ tr('資料集名稱') }}</span><input v-model="name" :placeholder="tr('例如：2027 業績目標')" @input="!tableName && (tableName = suggestTable(name))" /></label>
+            <label class="field"><span>{{ tr('報表中的資料表名稱') }}</span><input v-model="tableName" :placeholder="tr('例如 sales_target')" />
               <span v-if="tableNameError" class="err small">{{ tableNameError }}</span>
-              <span v-else class="muted small">SQL 裡用這個名稱；留空會自動取名</span>
+              <span v-else class="muted small">{{ tr('SQL 裡用這個名稱；留空會自動取名') }}</span>
             </label>
-            <label class="field"><span>說明（選填，AI 也會參考）</span><textarea v-model="description" rows="2" placeholder="例如：各門市 2027 每月營收目標，單位：元" /></label>
-            <div class="field"><span>誰可以使用</span><SharingEditor v-model:visibility="visibility" v-model:shared-with="sharedWith" /></div>
+            <label class="field"><span>{{ tr('說明（選填，AI 也會參考）') }}</span><textarea v-model="description" rows="2" :placeholder="tr('例如：各門市 2027 每月營收目標，單位：元')" /></label>
+            <div class="field"><span>{{ tr('誰可以使用') }}</span><SharingEditor v-model:visibility="visibility" v-model:shared-with="sharedWith" /></div>
           </template>
         </div>
 
         <div class="data">
-          <div class="muted small">勾選要匯入的欄位，可以改名稱和型別。下面是前 {{ Math.min(20, preview.rows.length) }} 列（已依型別轉換）：</div>
+          <div class="muted small">{{ tr('勾選要匯入的欄位，可以改名稱和型別。下面是前 {0} 列（已依型別轉換）：', Math.min(20, preview.rows.length)) }}</div>
           <div class="grid-wrap">
             <span v-if="busy" class="spinner overlay" />
             <table class="grid">
@@ -204,11 +206,11 @@ const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
                 <tr>
                   <th v-for="c in cols" :key="c.source" :class="{ off: !c.include }">
                     <label class="inc"><input v-model="c.include" type="checkbox" /></label>
-                    <input v-model="c.name" class="cname" :disabled="!c.include" :title="c.source !== c.name ? `原本：${c.source}` : ''" />
+                    <input v-model="c.name" class="cname" :disabled="!c.include" :title="c.source !== c.name ? tr('原本：{0}', c.source) : ''" />
                     <select v-model="c.type" class="ctype" :disabled="!c.include">
                       <option v-for="(l, t) in typeLabels" :key="t" :value="t">{{ l }}</option>
                     </select>
-                    <div v-if="preview.columns.find(x => x.source === c.source)?.invalid" class="bad">⚠ {{ preview.columns.find(x => x.source === c.source)?.invalid }} 個值不符</div>
+                    <div v-if="preview.columns.find(x => x.source === c.source)?.invalid" class="bad">{{ tr('⚠ {0} 個值不符', preview.columns.find(x => x.source === c.source)?.invalid) }}</div>
                   </th>
                 </tr>
               </thead>
@@ -219,7 +221,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
               </tbody>
             </table>
           </div>
-          <div class="muted small">改了型別後，匯入時會依新的型別轉換；轉不過去的值會變成空白。</div>
+          <div class="muted small">{{ tr('改了型別後，匯入時會依新的型別轉換；轉不過去的值會變成空白。') }}</div>
           <ul v-if="preview.warnings.length" class="warn small"><li v-for="w in preview.warnings" :key="w">{{ w }}</li></ul>
         </div>
       </div>
@@ -228,9 +230,9 @@ const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
     <div v-if="error" class="error-box small"><Icon name="warning" :size="14" /> {{ error }}</div>
 
     <template #footer>
-      <button class="btn" @click="emit('close')">取消</button>
+      <button class="btn" @click="emit('close')">{{ tr('取消') }}</button>
       <button class="btn primary" :disabled="!canImport" @click="doImport">
-        <span v-if="busy && preview" class="spinner sm" /> {{ target ? (mode === 'append' ? '附加資料' : '取代資料') : '匯入' }}{{ preview ? `（${preview.totalRows.toLocaleString()} 列）` : '' }}
+        <span v-if="busy && preview" class="spinner sm" /> {{ target ? (mode === 'append' ? tr('附加資料') : tr('取代資料')) : tr('匯入') }}{{ preview ? tr('（{0} 列）', preview.totalRows.toLocaleString()) : '' }}
       </button>
     </template>
   </Modal>

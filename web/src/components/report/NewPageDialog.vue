@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -24,8 +25,8 @@ watch(source, s => {
   if (!s) { name.value = ''; return }
   const names = new Set(pages.value.map(p => p.name))
   const base = s.name.replace(/（副本(?: \d+)?）$/, '')
-  let n = `${base}（副本）`
-  for (let i = 2; names.has(n); i++) n = `${base}（副本 ${i}）`
+  let n = tr('{0}（副本）', base)
+  for (let i = 2; names.has(n); i++) n = tr('{0}（副本 {1}）', base, i)
   name.value = n
 }, { immediate: true })
 
@@ -33,7 +34,7 @@ function confirm() {
   if (mode.value === 'copy') {
     if (!source.value) return
     report.duplicatePage(source.value.id, name.value)
-    app.notify('success', `已複製「${source.value.name}」，可以直接修改這一頁`)
+    app.notify('success', tr('已複製「{0}」，可以直接修改這一頁', source.value.name))
   } else if (mode.value === 'copilot') {
     report.newPage()
   } else {
@@ -44,43 +45,43 @@ function confirm() {
 </script>
 
 <template>
-  <Modal title="新增頁面" width="620px" @close="emit('close')">
+  <Modal :title="tr('新增頁面')" width="620px" @close="emit('close')">
     <div class="options">
       <button type="button" class="opt" :class="{ on: mode === 'copilot' }" :disabled="!aiReady" @click="mode = 'copilot'">
         <span class="ic ai"><Icon name="sparkle" :size="18" /></span>
-        <b>請 Copilot 協助建立</b>
-        <span>描述這一頁的目的，挑版面風格，AI 會整理需求並產生這一頁</span>
-        <small v-if="!aiReady" class="warn">AI 模型尚未設定</small>
+        <b>{{ tr('請 Copilot 協助建立') }}</b>
+        <span>{{ tr('描述這一頁的目的，挑版面風格，AI 會整理需求並產生這一頁') }}</span>
+        <small v-if="!aiReady" class="warn">{{ tr('AI 模型尚未設定') }}</small>
       </button>
       <button type="button" class="opt" :class="{ on: mode === 'copy' }" :disabled="!hasContent" @click="mode = 'copy'">
         <span class="ic"><Icon name="copy" :size="18" /></span>
-        <b>複製現有頁面再修改</b>
-        <span>整頁的視覺效果、版面與設定都複製一份，改成你要的樣子</span>
-        <small v-if="!hasContent" class="muted">還沒有可以複製的頁面</small>
+        <b>{{ tr('複製現有頁面再修改') }}</b>
+        <span>{{ tr('整頁的視覺效果、版面與設定都複製一份，改成你要的樣子') }}</span>
+        <small v-if="!hasContent" class="muted">{{ tr('還沒有可以複製的頁面') }}</small>
       </button>
       <button type="button" class="opt" :class="{ on: mode === 'blank' }" @click="mode = 'blank'">
         <span class="ic"><Icon name="page" :size="18" /></span>
-        <b>空白頁</b>
-        <span>從空白開始，自己加入視覺效果</span>
+        <b>{{ tr('空白頁') }}</b>
+        <span>{{ tr('從空白開始，自己加入視覺效果') }}</span>
       </button>
     </div>
 
     <div v-if="mode === 'copy' && hasContent" class="copy-form">
-      <label class="field"><span>要複製的頁面</span>
+      <label class="field"><span>{{ tr('要複製的頁面') }}</span>
         <select v-model="sourceId">
           <option v-for="p in pages" :key="p.id" :value="p.id" :disabled="!p.widgets.length">
-            {{ p.name }}（{{ p.widgets.length }} 個視覺效果）
+            {{ tr('{0}（{1} 個視覺效果）', p.name, p.widgets.length) }}
           </option>
         </select>
       </label>
-      <label class="field"><span>新頁面名稱</span><input v-model="name" maxlength="60" /></label>
-      <p class="muted small">複製的頁面會放在「{{ source?.name }}」後面。修改副本不會影響原本那一頁。</p>
+      <label class="field"><span>{{ tr('新頁面名稱') }}</span><input v-model="name" maxlength="60" /></label>
+      <p class="muted small">{{ tr('複製的頁面會放在「{0}」後面。修改副本不會影響原本那一頁。', source?.name) }}</p>
     </div>
 
     <template #footer>
-      <button class="btn" @click="emit('close')">取消</button>
+      <button class="btn" @click="emit('close')">{{ tr('取消') }}</button>
       <button class="btn primary" :disabled="mode === 'copy' && !source" @click="confirm">
-        {{ mode === 'copilot' ? '下一步：描述這一頁' : mode === 'copy' ? '複製頁面' : '新增空白頁' }}
+        {{ mode === 'copilot' ? tr('下一步：描述這一頁') : mode === 'copy' ? tr('複製頁面') : tr('新增空白頁') }}
       </button>
     </template>
   </Modal>

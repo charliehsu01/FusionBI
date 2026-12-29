@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, reactive, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import { api, errorMessage } from '@/api/client'
@@ -58,7 +59,7 @@ function addQuery() {
   while (db.value.queries.some(q => q.name === `query_${n}`)) n++
   db.value.queries.push({
     name: `query_${n}`, label: '', description: '', parameters: [],
-    sql: isOracle.value ? 'SELECT *\nFROM 結構描述.資料表\nWHERE 日期欄位 >= :start_date' : 'SELECT *\nFROM dbo.資料表\nWHERE 日期欄位 >= @start_date',
+    sql: isOracle.value ? tr('SELECT *\nFROM 結構描述.資料表\nWHERE 日期欄位 >= :start_date') : tr('SELECT *\nFROM dbo.資料表\nWHERE 日期欄位 >= @start_date'),
   })
   detectParams(db.value.queries[db.value.queries.length - 1]!)
 }
@@ -120,72 +121,72 @@ function closePreview(key: string) {
   <div class="db-form">
     <!-- 連線 -->
     <section>
-      <h4>連線</h4>
+      <h4>{{ tr('連線') }}</h4>
       <div class="field">
-        <span>資料庫</span>
+        <span>{{ tr('資料庫') }}</span>
         <div class="seg">
           <button type="button" :class="{ on: db.engine === 'sqlServer' }" @click="db.engine = 'sqlServer'">SQL Server</button>
           <button type="button" :class="{ on: db.engine === 'oracle' }" @click="db.engine = 'oracle'">Oracle</button>
         </div>
       </div>
       <div class="grid3">
-        <label class="field host"><span>主機名稱或 IP</span><input v-model.trim="db.host" :placeholder="isOracle ? 'oracle01.company.local' : 'sql01.company.local（具名執行個體：sql01\\SQLEXPRESS）'" /></label>
-        <label class="field"><span>連接埠</span><input v-model.number="db.port" type="number" min="1" max="65535" :placeholder="isOracle ? '1521' : '1433'" /></label>
+        <label class="field host"><span>{{ tr('主機名稱或 IP') }}</span><input v-model.trim="db.host" :placeholder="isOracle ? 'oracle01.company.local' : tr('sql01.company.local（具名執行個體：sql01\\SQLEXPRESS）')" /></label>
+        <label class="field"><span>{{ tr('連接埠') }}</span><input v-model.number="db.port" type="number" min="1" max="65535" :placeholder="isOracle ? '1521' : '1433'" /></label>
       </div>
       <div class="grid2">
-        <label class="field"><span>{{ isOracle ? '服務名稱（必填）' : '資料庫名稱' }}</span><input v-model.trim="db.database" :placeholder="isOracle ? 'ORCLPDB1' : 'SalesDW（留空用帳號的預設資料庫）'" /></label>
-        <label class="field"><span>每次最多取回列數</span><input v-model.number="db.maxRows" type="number" min="1" max="1000000" /></label>
+        <label class="field"><span>{{ isOracle ? tr('服務名稱（必填）') : tr('資料庫名稱') }}</span><input v-model.trim="db.database" :placeholder="isOracle ? 'ORCLPDB1' : tr('SalesDW（留空用帳號的預設資料庫）')" /></label>
+        <label class="field"><span>{{ tr('每次最多取回列數') }}</span><input v-model.number="db.maxRows" type="number" min="1" max="1000000" /></label>
       </div>
       <div class="grid2">
-        <label class="field"><span>帳號{{ isOracle ? '' : '（留空 = Windows 驗證）' }}</span><input v-model.trim="db.user" autocomplete="off" placeholder="report_readonly" /></label>
-        <label class="field"><span>密碼</span><input v-model="db.password" type="password" autocomplete="new-password" placeholder="也可以寫 ${DB_PASSWORD}" /></label>
+        <label class="field"><span>{{ tr('帳號{0}', isOracle ? '' : tr('（留空 = Windows 驗證）')) }}</span><input v-model.trim="db.user" autocomplete="off" placeholder="report_readonly" /></label>
+        <label class="field"><span>{{ tr('密碼') }}</span><input v-model="db.password" type="password" autocomplete="new-password" :placeholder="tr('也可以寫 ${DB_PASSWORD}')" /></label>
       </div>
       <div class="grid2">
-        <label class="field"><span>其他連線參數（選填）</span><input v-model.trim="db.options" :placeholder="isOracle ? '例如：Pooling=true' : '例如：Encrypt=True;TrustServerCertificate=True'" /></label>
-        <label class="field"><span>查詢逾時（秒）</span><input v-model.number="source.timeoutSeconds" type="number" min="5" /></label>
+        <label class="field"><span>{{ tr('其他連線參數（選填）') }}</span><input v-model.trim="db.options" :placeholder="isOracle ? tr('例如：Pooling=true') : tr('例如：Encrypt=True;TrustServerCertificate=True')" /></label>
+        <label class="field"><span>{{ tr('查詢逾時（秒）') }}</span><input v-model.number="source.timeoutSeconds" type="number" min="5" /></label>
       </div>
-      <p class="note"><Icon name="key" :size="12" /> 建議使用<b>唯讀帳號</b>。密碼加密後才存檔、畫面上只顯示遮罩；只會執行讀取資料的 SELECT。
-        <template v-if="!isOracle">SQL Server 的憑證若是自行簽發，請在其他連線參數加上 <code>TrustServerCertificate=True</code>。</template></p>
+      <p class="note"><Icon name="key" :size="12" /> {{ tr('建議使用') }}<b>{{ tr('唯讀帳號') }}</b>{{ tr('。密碼加密後才存檔、畫面上只顯示遮罩；只會執行讀取資料的 SELECT。') }}
+        <template v-if="!isOracle">{{ tr('SQL Server 的憑證若是自行簽發，請在其他連線參數加上') }} <code>TrustServerCertificate=True</code>。</template></p>
     </section>
 
     <!-- 資料表 / 檢視表 -->
     <section>
       <div class="sec-head">
-        <h4>開放的資料表 / 檢視表 <span class="count">{{ db.tables.length }}</span></h4>
+        <h4>{{ tr('開放的資料表 / 檢視表') }} <span class="count">{{ db.tables.length }}</span></h4>
         <button type="button" class="btn sm" :disabled="loadingObjects || !db.host" @click="loadObjects">
-          <span v-if="loadingObjects" class="spinner sm" /><Icon v-else name="refresh" :size="12" /> 從資料庫讀取清單
+          <span v-if="loadingObjects" class="spinner sm" /><Icon v-else name="refresh" :size="12" /> {{ tr('從資料庫讀取清單') }}
         </button>
       </div>
-      <p class="muted small">勾選的資料表會整張取回（最多 {{ db.maxRows?.toLocaleString() }} 列）。資料量大的表建議改用下面的自訂查詢先篩選或彙總。</p>
+      <p class="muted small">{{ tr('勾選的資料表會整張取回（最多 {0} 列）。資料量大的表建議改用下面的自訂查詢先篩選或彙總。', db.maxRows?.toLocaleString()) }}</p>
       <div v-if="objectsError" class="bad-box">{{ objectsError }}</div>
       <template v-if="objects">
-        <input v-model="search" class="search" :placeholder="`搜尋 ${objects.length} 個資料表 / 檢視表`" />
+        <input v-model="search" class="search" :placeholder="tr('搜尋 {0} 個資料表 / 檢視表', objects.length)" />
         <div class="objects">
           <label v-for="o in filtered" :key="fullName(o)" class="obj">
             <input type="checkbox" :checked="selected.has(fullName(o).toLowerCase())" @change="toggleTable(fullName(o), ($event.target as HTMLInputElement).checked)" />
-            <span class="nm">{{ fullName(o) }}</span><span class="tag">{{ o.type === 'VIEW' ? '檢視表' : '資料表' }}</span>
+            <span class="nm">{{ fullName(o) }}</span><span class="tag">{{ o.type === 'VIEW' ? tr('檢視表') : tr('資料表') }}</span>
           </label>
-          <p v-if="!filtered.length" class="muted small">找不到符合的資料表。</p>
+          <p v-if="!filtered.length" class="muted small">{{ tr('找不到符合的資料表。') }}</p>
         </div>
       </template>
       <div class="manual">
-        <input v-model="manualTable" placeholder="或直接輸入名稱，例如 dbo.Orders" @keydown.enter.prevent="addManual" />
-        <button type="button" class="btn sm" :disabled="!manualTable.trim()" @click="addManual"><Icon name="plus" :size="12" /> 加入</button>
+        <input v-model="manualTable" :placeholder="tr('或直接輸入名稱，例如 dbo.Orders')" @keydown.enter.prevent="addManual" />
+        <button type="button" class="btn sm" :disabled="!manualTable.trim()" @click="addManual"><Icon name="plus" :size="12" /> {{ tr('加入') }}</button>
       </div>
       <div v-for="t in db.tables" :key="t.name" class="item">
         <div class="item-head">
           <Icon name="database" :size="14" />
           <b>{{ t.name }}</b>
-          <input v-model="t.description" class="desc" placeholder="說明（選填，AI 與使用者會看到）" />
-          <button type="button" class="btn sm" :disabled="state('t:' + t.name).loading" @click="preview('t:' + t.name, { table: t.name })">預覽</button>
-          <button type="button" class="btn-icon sm" title="移除" @click="toggleTable(t.name, false)"><Icon name="close" :size="12" /></button>
+          <input v-model="t.description" class="desc" :placeholder="tr('說明（選填，AI 與使用者會看到）')" />
+          <button type="button" class="btn sm" :disabled="state('t:' + t.name).loading" @click="preview('t:' + t.name, { table: t.name })">{{ tr('預覽') }}</button>
+          <button type="button" class="btn-icon sm" :title="tr('移除')" @click="toggleTable(t.name, false)"><Icon name="close" :size="12" /></button>
         </div>
         <div v-if="previews['t:' + t.name]" class="preview-wrap">
-          <div v-if="previews['t:' + t.name]!.loading" class="muted small"><span class="spinner sm" /> 查詢中…</div>
+          <div v-if="previews['t:' + t.name]!.loading" class="muted small"><span class="spinner sm" /> {{ tr('查詢中…') }}</div>
           <div v-else-if="previews['t:' + t.name]!.error" class="bad-box">{{ previews['t:' + t.name]!.error }}</div>
           <template v-else-if="previews['t:' + t.name]!.result">
-            <div class="pv-meta">{{ previews['t:' + t.name]!.result!.rows.length }} 列{{ previews['t:' + t.name]!.result!.truncated ? '（只顯示前 50 列）' : '' }} · {{ previews['t:' + t.name]!.result!.elapsedMs }} ms
-              <button type="button" class="btn-icon sm" title="關閉預覽" @click="closePreview('t:' + t.name)"><Icon name="close" :size="10" /></button></div>
+            <div class="pv-meta">{{ tr('{0} 列{1} · {2} ms', previews['t:' + t.name]!.result!.rows.length, previews['t:' + t.name]!.result!.truncated ? tr('（只顯示前 50 列）') : '', previews['t:' + t.name]!.result!.elapsedMs) }}
+              <button type="button" class="btn-icon sm" :title="tr('關閉預覽')" @click="closePreview('t:' + t.name)"><Icon name="close" :size="10" /></button></div>
             <div class="pv"><table><thead><tr><th v-for="c in previews['t:' + t.name]!.result!.columns" :key="c.name">{{ c.name }}<small>{{ c.type }}</small></th></tr></thead>
               <tbody><tr v-for="(r, i) in previews['t:' + t.name]!.result!.rows" :key="i"><td v-for="c in previews['t:' + t.name]!.result!.columns" :key="c.name">{{ r[c.name] ?? '' }}</td></tr></tbody></table></div>
           </template>
@@ -196,34 +197,34 @@ function closePreview(key: string) {
     <!-- 自訂查詢 -->
     <section>
       <div class="sec-head">
-        <h4>自訂查詢 <span class="count">{{ db.queries.length }}</span></h4>
-        <button type="button" class="btn sm" @click="addQuery"><Icon name="plus" :size="12" /> 新增查詢</button>
+        <h4>{{ tr('自訂查詢') }} <span class="count">{{ db.queries.length }}</span></h4>
+        <button type="button" class="btn sm" @click="addQuery"><Icon name="plus" :size="12" /> {{ tr('新增查詢') }}</button>
       </div>
-      <p class="muted small">每個查詢就是一個資料集，只能用 <code>SELECT</code> 或 <code>WITH</code> 開頭。參數寫成 <code>{{ paramPrefix }}名稱</code>（例如 <code>{{ paramPrefix }}start_date</code>），報表可以把篩選條件傳進來，只取需要的資料。</p>
+      <p class="muted small">{{ tr('每個查詢就是一個資料集，只能用') }} <code>SELECT</code> {{ tr('或') }} <code>WITH</code> {{ tr('開頭。參數寫成') }} <code>{{ tr('{0}名稱', paramPrefix) }}</code>{{ tr('（例如') }} <code>{{ paramPrefix }}start_date</code>{{ tr('），報表可以把篩選條件傳進來，只取需要的資料。') }}</p>
       <div v-for="(q, qi) in db.queries" :key="qi" class="item query">
         <div class="grid3q">
-          <label class="field"><span>顯示名稱</span><input v-model="q.label" placeholder="例如：每月銷售" /></label>
-          <label class="field"><span>識別碼（小寫英數與 _）</span><input v-model.trim="q.name" placeholder="monthly_sales" /></label>
-          <button type="button" class="btn-icon sm rm" title="刪除這個查詢" @click="db.queries.splice(qi, 1)"><Icon name="trash" :size="14" /></button>
+          <label class="field"><span>{{ tr('顯示名稱') }}</span><input v-model="q.label" :placeholder="tr('例如：每月銷售')" /></label>
+          <label class="field"><span>{{ tr('識別碼（小寫英數與 _）') }}</span><input v-model.trim="q.name" placeholder="monthly_sales" /></label>
+          <button type="button" class="btn-icon sm rm" :title="tr('刪除這個查詢')" @click="db.queries.splice(qi, 1)"><Icon name="trash" :size="14" /></button>
         </div>
-        <label class="field"><span>說明（選填）</span><input v-model="q.description" placeholder="這個查詢回傳什麼，AI 會參考" /></label>
+        <label class="field"><span>{{ tr('說明（選填）') }}</span><input v-model="q.description" :placeholder="tr('這個查詢回傳什麼，AI 會參考')" /></label>
         <label class="field"><span>SQL</span><textarea v-model="q.sql" class="code" rows="5" spellcheck="false" @blur="detectParams(q)" /></label>
 
         <div class="params">
           <div class="params-head">
-            <span>參數</span>
-            <button type="button" class="btn sm" @click="detectParams(q)">從 SQL 找出參數</button>
-            <button type="button" class="btn sm" @click="q.parameters.push({ name: '', type: 'string', required: false, default: '' })"><Icon name="plus" :size="12" /> 新增</button>
+            <span>{{ tr('參數') }}</span>
+            <button type="button" class="btn sm" @click="detectParams(q)">{{ tr('從 SQL 找出參數') }}</button>
+            <button type="button" class="btn sm" @click="q.parameters.push({ name: '', type: 'string', required: false, default: '' })"><Icon name="plus" :size="12" /> {{ tr('新增') }}</button>
           </div>
           <div v-for="(p, pi) in q.parameters" :key="pi" class="param">
-            <input v-model.trim="p.name" placeholder="名稱" />
-            <select v-model="p.type"><option value="string">文字</option><option value="number">數字</option><option value="date">日期</option></select>
-            <input v-model="p.default" :placeholder="p.type === 'date' ? '預設值 yyyy-MM-dd' : '預設值（選填）'" />
-            <label class="check sm"><input v-model="p.required" type="checkbox" /> 必填</label>
+            <input v-model.trim="p.name" :placeholder="tr('名稱')" />
+            <select v-model="p.type"><option value="string">{{ tr('文字') }}</option><option value="number">{{ tr('數字') }}</option><option value="date">{{ tr('日期') }}</option></select>
+            <input v-model="p.default" :placeholder="p.type === 'date' ? tr('預設值 yyyy-MM-dd') : tr('預設值（選填）')" />
+            <label class="check sm"><input v-model="p.required" type="checkbox" /> {{ tr('必填') }}</label>
             <button type="button" class="btn-icon sm" @click="q.parameters.splice(pi, 1)"><Icon name="close" :size="12" /></button>
           </div>
-          <p v-if="missingParams(q).length" class="warn small">SQL 用到但還沒設定：{{ missingParams(q).join('、') }}</p>
-          <p v-if="unusedParams(q).length" class="warn small">沒有在 SQL 中使用：{{ unusedParams(q).join('、') }}</p>
+          <p v-if="missingParams(q).length" class="warn small">{{ tr('SQL 用到但還沒設定：{0}', missingParams(q).join('、')) }}</p>
+          <p v-if="unusedParams(q).length" class="warn small">{{ tr('沒有在 SQL 中使用：{0}', unusedParams(q).join('、')) }}</p>
         </div>
 
         <div class="pv-row">
@@ -231,18 +232,18 @@ function closePreview(key: string) {
             <label class="pv-arg">{{ p.name }}<input v-model="state('q:' + qi).args[p.name]" :placeholder="p.default || (p.type === 'date' ? 'yyyy-MM-dd' : '')" /></label>
           </template>
           <button type="button" class="btn sm" :disabled="state('q:' + qi).loading || !q.sql.trim()" @click="preview('q:' + qi, { query: q })">
-            <span v-if="state('q:' + qi).loading" class="spinner sm" /><Icon v-else name="play" :size="12" /> 預覽結果
+            <span v-if="state('q:' + qi).loading" class="spinner sm" /><Icon v-else name="play" :size="12" /> {{ tr('預覽結果') }}
           </button>
         </div>
         <div v-if="previews['q:' + qi]?.error" class="bad-box">{{ previews['q:' + qi]!.error }}</div>
         <template v-else-if="previews['q:' + qi]?.result">
-          <div class="pv-meta">{{ previews['q:' + qi]!.result!.rows.length }} 列{{ previews['q:' + qi]!.result!.truncated ? '（只顯示前 50 列）' : '' }} · {{ previews['q:' + qi]!.result!.elapsedMs }} ms
-            <button type="button" class="btn-icon sm" title="關閉預覽" @click="closePreview('q:' + qi)"><Icon name="close" :size="10" /></button></div>
+          <div class="pv-meta">{{ tr('{0} 列{1} · {2} ms', previews['q:' + qi]!.result!.rows.length, previews['q:' + qi]!.result!.truncated ? tr('（只顯示前 50 列）') : '', previews['q:' + qi]!.result!.elapsedMs) }}
+            <button type="button" class="btn-icon sm" :title="tr('關閉預覽')" @click="closePreview('q:' + qi)"><Icon name="close" :size="10" /></button></div>
           <div class="pv"><table><thead><tr><th v-for="c in previews['q:' + qi]!.result!.columns" :key="c.name">{{ c.name }}<small>{{ c.type }}</small></th></tr></thead>
             <tbody><tr v-for="(r, i) in previews['q:' + qi]!.result!.rows" :key="i"><td v-for="c in previews['q:' + qi]!.result!.columns" :key="c.name">{{ r[c.name] ?? '' }}</td></tr></tbody></table></div>
         </template>
       </div>
-      <p v-if="!db.queries.length && !db.tables.length" class="warn small">至少開放一個資料表或一個查詢，報表才有資料可用。</p>
+      <p v-if="!db.queries.length && !db.tables.length" class="warn small">{{ tr('至少開放一個資料表或一個查詢，報表才有資料可用。') }}</p>
     </section>
   </div>
 </template>

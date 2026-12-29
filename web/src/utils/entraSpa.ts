@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { api } from '@/api/client'
 import type { UserInfo } from '@/api/types'
 
@@ -34,7 +35,7 @@ function randomString(bytes = 48) {
 /** 按下「使用 Microsoft 帳號登入」：向後端取得設定，轉到 Microsoft 登入頁 */
 export async function startSpaLogin(returnUrl: string) {
   if (!window.crypto?.subtle) {
-    throw new Error('瀏覽器只允許在 HTTPS（或 localhost）網址使用 Microsoft 登入，請改用 https:// 開啟 FusionBI。')
+    throw new Error(tr('瀏覽器只允許在 HTTPS（或 localhost）網址使用 Microsoft 登入，請改用 https:// 開啟 FusionBI。'))
   }
   const cfg = await api.entraSpaStart()
   const verifier = randomString(48)
@@ -68,11 +69,11 @@ export async function completeSpaLogin(query: URLSearchParams): Promise<{ user: 
 
   const error = query.get('error')
   if (error) {
-    throw new Error(error === 'access_denied' ? '已取消 Microsoft 登入。' : `Microsoft 登入失敗：${(query.get('error_description') ?? error).split('\n')[0]}`)
+    throw new Error(error === 'access_denied' ? tr('已取消 Microsoft 登入。') : tr('Microsoft 登入失敗：{0}', (query.get('error_description') ?? error).split('\n')[0]))
   }
-  if (!raw) throw new Error('找不到這次登入的資訊（可能在不同分頁完成登入），請重新按一次 Microsoft 登入。')
+  if (!raw) throw new Error(tr('找不到這次登入的資訊（可能在不同分頁完成登入），請重新按一次 Microsoft 登入。'))
   const p = JSON.parse(raw) as Pending
-  if (query.get('state') !== p.state) throw new Error('登入驗證資訊不符，請重新按一次 Microsoft 登入。')
+  if (query.get('state') !== p.state) throw new Error(tr('登入驗證資訊不符，請重新按一次 Microsoft 登入。'))
 
   let res: Response
   try {
@@ -89,12 +90,12 @@ export async function completeSpaLogin(query: URLSearchParams): Promise<{ user: 
       }),
     })
   } catch {
-    throw new Error('連不到 Microsoft 登入服務。請確認 Azure 上這個回傳網址登記在「單一頁面應用程式（SPA）」平台下。')
+    throw new Error(tr('連不到 Microsoft 登入服務。請確認 Azure 上這個回傳網址登記在「單一頁面應用程式（SPA）」平台下。'))
   }
   const json = await res.json().catch(() => ({}))
   if (!res.ok || !json.id_token) {
     const desc = String(json.error_description ?? json.error ?? `HTTP ${res.status}`).split('\n')[0]
-    throw new Error(`Microsoft 拒絕了這次登入：${desc}`)
+    throw new Error(tr('Microsoft 拒絕了這次登入：{0}', desc))
   }
 
   const user = await api.entraSpaComplete(json.id_token, p.state)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, inject } from 'vue'
 import type { Scalar, VisualResult, WidgetSpec } from '@/api/types'
 import { formatValue } from '@/utils/format'
@@ -59,7 +60,7 @@ const delta = computed(() => {
   const good = props.widget.kpiStyle?.invert ? !up : up
   return { text: `${Math.abs(pct) >= 100 ? Math.abs(pct).toFixed(0) : Math.abs(pct).toFixed(1)}%`, up, good }
 })
-const compareLabel = computed(() => props.widget.kpiStyle?.compareLabel || (trend.value ? '較前期' : '較基準'))
+const compareLabel = computed(() => props.widget.kpiStyle?.compareLabel || (trend.value ? tr('較前期') : tr('較基準')))
 
 /** 這張 KPI 在頁面上是第幾張：輪流用主題配色，讓卡片有各自的顏色 */
 const color = computed(() => {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
@@ -17,7 +18,7 @@ const error = ref<string>()
 const search = ref('')
 
 const opLabels: Record<FilterOperator, string> = {
-  in: '等於（可複選）', notIn: '不等於（可複選）', between: '介於', gte: '大於等於', lte: '小於等於', contains: '包含文字',
+  in: tr('等於（可複選）'), notIn: tr('不等於（可複選）'), between: tr('介於'), gte: tr('大於等於'), lte: tr('小於等於'), contains: tr('包含文字'),
 }
 
 const isList = computed(() => props.filter.operator === 'in' || props.filter.operator === 'notIn')
@@ -67,34 +68,34 @@ function setField(v: string | undefined) {
   <div class="card">
     <div class="head">
       <FieldSelect :model-value="filter.field" class="grow" :disabled="!editable" @update:model-value="setField" />
-      <button v-if="editable" class="btn-icon sm" title="移除" @click="emit('remove')"><Icon name="close" :size="12" /></button>
+      <button v-if="editable" class="btn-icon sm" :title="tr('移除')" @click="emit('remove')"><Icon name="close" :size="12" /></button>
     </div>
 
     <select v-model="filter.operator" :disabled="!editable">
       <option v-for="(label, op) in opLabels" :key="op" :value="op">{{ label }}</option>
     </select>
 
-    <div v-if="loading" class="muted small"><span class="spinner sm" /> 讀取值…</div>
+    <div v-if="loading" class="muted small"><span class="spinner sm" /> {{ tr('讀取值…') }}</div>
     <div v-else-if="error" class="err small">{{ error }}</div>
 
     <template v-else-if="filter.field">
       <!-- 等於 / 不等於：勾選清單 -->
       <div v-if="isList" class="values">
-        <input v-if="values.length > 8" v-model="search" placeholder="搜尋值" class="search" />
+        <input v-if="values.length > 8" v-model="search" :placeholder="tr('搜尋值')" class="search" />
         <ul>
           <li v-for="v in shown" :key="String(v)" :class="{ on: filter.values.includes(v) }" @click="editable && toggle(v)">
             <span class="box" />{{ v }}
           </li>
         </ul>
-        <div class="muted small">已選 {{ filter.values.length }} / {{ values.length }}<span v-if="values.length >= 500">（只列出前 500 個值）</span></div>
+        <div class="muted small">{{ tr('已選 {0} / {1}', filter.values.length, values.length) }}<span v-if="values.length >= 500">{{ tr('（只列出前 500 個值）') }}</span></div>
       </div>
 
       <!-- 範圍 / 單一值：下拉（也可自行輸入） -->
       <template v-else>
         <div v-for="i in (filter.operator === 'between' ? 2 : 1)" :key="i" class="one">
-          <span v-if="filter.operator === 'between'" class="muted small">{{ i === 1 ? '從' : '到' }}</span>
+          <span v-if="filter.operator === 'between'" class="muted small">{{ i === 1 ? tr('從') : tr('到') }}</span>
           <input :value="filter.values[i - 1] ?? ''" :list="`vals-${filter.field}`" :disabled="!editable"
-                 :placeholder="filter.operator === 'contains' ? '輸入文字' : '選擇或輸入值'"
+                 :placeholder="filter.operator === 'contains' ? tr('輸入文字') : tr('選擇或輸入值')"
                  @change="e => setAt(i - 1, (e.target as HTMLInputElement).value)" />
         </div>
         <datalist :id="`vals-${filter.field}`"><option v-for="v in values" :key="String(v)" :value="String(v)" /></datalist>

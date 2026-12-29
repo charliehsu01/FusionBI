@@ -2,6 +2,8 @@
 
 所有 `/api` 都需要登入，標註「不需登入」或嵌入用的除外；設定類端點只有系統管理員能用。回到 [README](../README.md)。
 
+**語言**：請求帶標頭 `X-FusionBI-Lang: zh-TW | zh-CN | en`（或網址 `?lang=`）時，回傳 JSON 裡的錯誤、警告與驗證訊息（`title`、`detail`、`error`、`warnings`…）會翻成那個語言，AI 也用那個語言回答；不帶就是繁體中文。資料與報表內容不會翻譯。
+
 | 方法 | 路徑 | 說明 |
 |---|---|---|
 | GET | `/healthz` | 健康檢查（不需登入） |
@@ -17,7 +19,9 @@
 | PUT / POST / PUT / POST / DELETE | `/api/settings/embed`、`/api/settings/embed/apps`、`…/apps/{id}`、`…/apps/{id}/key`、`…/apps/{id}` | 嵌入設定與系統管理（管理員） |
 | PUT | `/api/settings/login` | 登入方式（管理員） |
 | PUT / POST / GET | `/api/settings/company-sso`、`/api/settings/company-sso/test`、`/api/settings/company-sso/probe/{id}` | 公司內部登入設定、用 token 測試、實際登入測試的結果（管理員） |
-| GET / POST / PUT / DELETE | `/api/users/…` | 使用者管理（管理員） |
+| GET / POST / PUT / DELETE | `/api/users/…` | 使用者管理（管理員；角色可設為 `admin`、`toolAdmin`、`member`） |
+| GET / POST / POST | `/api/access/import/template`、`/api/access/import/preview`、`/api/access/import/apply` | 匯入組織成員：下載範本、上傳 CSV / Excel 預覽、套用（只加入成員、自動建立不存在的角色；`createAccounts` 只有系統管理員有效） |
+| GET / PUT | `/api/access/` | 角色與工具權限：讀取角色、所有資料來源的工具清單與使用者；整批儲存角色（系統管理員或工具管理員） |
 | GET | `/api/status` | 版本、AI 模型、資料來源 |
 | GET | `/api/settings/` | 設定（機密已遮罩，管理員） |
 | PUT / POST | `/api/settings/llm`、`/api/settings/llm/test` | 儲存 / 測試 AI 模型 |

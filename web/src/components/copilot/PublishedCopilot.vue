@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import Icon from '@/components/common/Icon.vue'
 import CopilotPane from '@/components/copilot/CopilotPane.vue'
 import { useReportStore } from '@/stores/report'
@@ -14,14 +15,14 @@ const close = () => { report.pane = null }
 </script>
 
 <template>
-  <button v-if="report.pane !== 'copilot'" class="fab" title="問 Copilot（Ask 模式：只能詢問這份報表的資料）" aria-label="問 Copilot" @click="open">
+  <button v-if="report.pane !== 'copilot'" class="fab" :title="tr('問 Copilot（Ask 模式：只能詢問這份報表的資料）')" :aria-label="tr('問 Copilot')" @click="open">
     <Icon name="sparkle" :size="20" />
   </button>
   <aside v-show="report.pane === 'copilot'" class="panel" aria-label="Copilot">
     <div class="head">
-      <Icon name="sparkle" :size="14" /> <b>Copilot</b><span class="muted small">Ask 模式</span>
+      <Icon name="sparkle" :size="14" /> <b>Copilot</b><span class="muted small">{{ tr('Ask 模式') }}</span>
       <span class="spacer" />
-      <button class="x" title="關閉" @click="close"><Icon name="close" :size="12" /></button>
+      <button class="x" :title="tr('關閉')" @click="close"><Icon name="close" :size="12" /></button>
     </div>
     <CopilotPane class="pane" />
   </aside>

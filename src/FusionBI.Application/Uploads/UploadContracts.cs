@@ -11,6 +11,9 @@ public interface IUserContext
     string? UserId { get; }
     string? DisplayName { get; }
     bool IsAdmin { get; }
+
+    /// <summary>看得到全部工具（系統管理員、工具管理員）；其他人依角色限制</summary>
+    bool SeesAllTools => IsAdmin;
 }
 
 /// <summary>上傳資料集的存放：說明存在後台資料庫，資料存成壓縮檔。</summary>

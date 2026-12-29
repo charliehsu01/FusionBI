@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -23,9 +24,9 @@ const askAdmin = computed(() => !!e.value.action && !canAct.value)
     </ol>
     <div class="foot">
       <button v-if="canAct" class="btn sm" @click="router.push(e.action!.to)">{{ e.action!.label }}</button>
-      <span v-if="askAdmin" class="admin-note">這需要系統管理員處理，請把這則訊息轉給管理員。</span>
+      <span v-if="askAdmin" class="admin-note">{{ tr('這需要系統管理員處理，請把這則訊息轉給管理員。') }}</span>
       <details v-if="e.raw && e.raw !== e.title">
-        <summary>詳細訊息</summary>
+        <summary>{{ tr('詳細訊息') }}</summary>
         <pre>{{ e.raw }}</pre>
       </details>
     </div>

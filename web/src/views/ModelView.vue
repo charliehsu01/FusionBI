@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import { useAppStore } from '@/stores/app'
@@ -142,7 +143,7 @@ async function save() {
     model.value.datasets ??= []
     savedJson.value = normalized(model.value)
     if (selected.value) selAnn.value = annotation(selected.value)
-    app.notify('success', '模型已儲存，AI 與報表會使用新的關聯')
+    app.notify('success', tr('模型已儲存，AI 與報表會使用新的關聯'))
     void app.loadCatalog(true)
   } catch (e) {
     app.notify('error', errorMessage(e))
@@ -164,37 +165,37 @@ const stamp = () => new Date().toISOString().slice(0, 10)
 async function doExport(kind: 'excel' | 'yaml') {
   showExport.value = false
   if (kind === 'excel') {
-    await exportExcel(model.value, app.catalog, `FusionBI-資料字典-${stamp()}.xlsx`)
+    await exportExcel(model.value, app.catalog, tr('FusionBI-資料字典-{0}.xlsx', stamp()))
     return
   }
   const blob = new Blob([exportYaml(model.value, app.catalog)], { type: 'text/yaml;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `FusionBI-定義檔-${stamp()}.yaml`
+  a.download = tr('FusionBI-定義檔-{0}.yaml', stamp())
   a.click()
   URL.revokeObjectURL(a.href)
 }
 
-const cardLabel = (c: string) => ({ manyToOne: '多對一 (*:1)', oneToOne: '一對一 (1:1)', oneToMany: '一對多 (1:*)', manyToMany: '多對多 (*:*)' }[c] ?? c)
+const cardLabel = (c: string) => ({ manyToOne: tr('多對一 (*:1)'), oneToOne: tr('一對一 (1:1)'), oneToMany: tr('一對多 (1:*)'), manyToMany: tr('多對多 (*:*)') }[c] ?? c)
 </script>
 
 <template>
   <div class="model-view">
     <ModelImportDialog v-if="showImport" :model="model" @close="showImport = false" @applied="onImported" />
     <div class="toolbar">
-      <h1>治理</h1>
-      <span class="muted small">資料治理（語意層）：定義跨資料來源的關聯、欄位說明與隱藏欄位。所有報表共用；篩選會沿關聯傳遞，Copilot 也依這裡的定義理解資料。</span>
+      <h1>{{ tr('治理') }}</h1>
+      <span class="muted small">{{ tr('資料治理（語意層）：定義跨資料來源的關聯、欄位說明與隱藏欄位。所有報表共用；篩選會沿關聯傳遞，Copilot 也依這裡的定義理解資料。') }}</span>
       <div class="spacer" />
-      <button class="btn" :disabled="app.catalogLoading" @click="app.loadCatalog(true).then(layout)"><Icon name="refresh" :size="12" /> 重新整理</button>
-      <button v-if="auth.isAdmin" class="btn" title="上傳資料字典或定義檔，一次匯入說明、關聯與指標" @click="showImport = true"><Icon name="upload" :size="12" /> 匯入定義</button>
+      <button class="btn" :disabled="app.catalogLoading" @click="app.loadCatalog(true).then(layout)"><Icon name="refresh" :size="12" /> {{ tr('重新整理') }}</button>
+      <button v-if="auth.isAdmin" class="btn" :title="tr('上傳資料字典或定義檔，一次匯入說明、關聯與指標')" @click="showImport = true"><Icon name="upload" :size="12" /> {{ tr('匯入定義') }}</button>
       <div class="export">
-        <button class="btn" @click="showExport = !showExport"><Icon name="download" :size="12" /> 匯出</button>
+        <button class="btn" @click="showExport = !showExport"><Icon name="download" :size="12" /> {{ tr('匯出') }}</button>
         <div v-if="showExport" class="menu" @mouseleave="showExport = false">
-          <button @click="doExport('excel')"><b>Excel 資料字典</b><span>所有資料集與欄位，可當範本填寫後匯入</span></button>
-          <button @click="doExport('yaml')"><b>FusionBI 定義檔（YAML）</b><span>完整定義：說明、關聯、指標、範例參數</span></button>
+          <button @click="doExport('excel')"><b>{{ tr('Excel 資料字典') }}</b><span>{{ tr('所有資料集與欄位，可當範本填寫後匯入') }}</span></button>
+          <button @click="doExport('yaml')"><b>{{ tr('FusionBI 定義檔（YAML）') }}</b><span>{{ tr('完整定義：說明、關聯、指標、範例參數') }}</span></button>
         </div>
       </div>
-      <button class="btn primary" :disabled="!dirty" @click="save"><Icon name="save" :size="12" /> 儲存</button>
+      <button class="btn primary" :disabled="!dirty" @click="save"><Icon name="save" :size="12" /> {{ tr('儲存') }}</button>
     </div>
 
     <div class="body">
@@ -206,7 +207,7 @@ const cardLabel = (c: string) => ({ manyToOne: '多對一 (*:1)', oneToOne: '一
             <text :x="l.x2 + (l.c2 < l.x2 ? -12 : 6)" :y="l.y2 - 4">1</text>
           </g>
         </svg>
-        <div v-if="app.catalogLoading" class="muted pad"><span class="spinner sm" /> 讀取資料來源…</div>
+        <div v-if="app.catalogLoading" class="muted pad"><span class="spinner sm" /> {{ tr('讀取資料來源…') }}</div>
         <div class="cards">
           <div v-for="s in app.catalog?.sources ?? []" :key="s.sourceId" class="column">
             <div class="col-head"><Icon :name="kindIcon[s.kind]" /> {{ s.sourceName }}</div>
@@ -218,7 +219,7 @@ const cardLabel = (c: string) => ({ manyToOne: '多對一 (*:1)', oneToOne: '一
                      :data-field="fieldId(d.source, d.key, f.name)">
                   <span class="t">{{ f.role === 'measure' ? 'Σ' : '' }}</span>{{ f.name }}
                 </div>
-                <div v-if="!d.fields.length" class="muted small">{{ d.error ?? '無欄位資訊' }}</div>
+                <div v-if="!d.fields.length" class="muted small">{{ d.error ?? tr('無欄位資訊') }}</div>
               </div>
             </div>
           </div>
@@ -227,62 +228,62 @@ const cardLabel = (c: string) => ({ manyToOne: '多對一 (*:1)', oneToOne: '一
 
       <aside class="props">
         <section class="section">
-          <h3>關聯（{{ model.relationships.length }}）</h3>
+          <h3>{{ tr('關聯（{0}）', model.relationships.length) }}</h3>
           <div v-for="(r, i) in model.relationships" :key="i" class="rel" :class="{ hot: hover === i }" @mouseenter="hover = i" @mouseleave="hover = undefined">
             <div class="grow">
               <div><b>{{ r.from.dataset }}</b>.{{ r.from.field }}</div>
               <div class="muted small">→ <b>{{ r.to.dataset }}</b>.{{ r.to.field }} · {{ cardLabel(r.cardinality) }}</div>
             </div>
-            <button class="btn-icon sm" title="刪除" @click="removeRelationship(i)"><Icon name="trash" :size="12" /></button>
+            <button class="btn-icon sm" :title="tr('刪除')" @click="removeRelationship(i)"><Icon name="trash" :size="12" /></button>
           </div>
 
           <div class="new-rel">
-            <b class="small">新增關聯</b>
+            <b class="small">{{ tr('新增關聯') }}</b>
             <select @change="e => pickDataset('from', (e.target as HTMLSelectElement).value)">
-              <option value="">「多」端資料集…</option>
+              <option value="">{{ tr('「多」端資料集…') }}</option>
               <option v-for="d in datasets" :key="d.source + d.key" :value="d.source + '|' + d.key">{{ d.sourceName }} / {{ d.name }}</option>
             </select>
             <select v-model="draft.from.field" :disabled="!draft.from.dataset">
-              <option value="">欄位…</option>
+              <option value="">{{ tr('欄位…') }}</option>
               <option v-for="f in fieldsOf(draft.from.source, draft.from.dataset)" :key="f" :value="f">{{ f }}</option>
             </select>
             <select @change="e => pickDataset('to', (e.target as HTMLSelectElement).value)">
-              <option value="">「一」端資料集…</option>
+              <option value="">{{ tr('「一」端資料集…') }}</option>
               <option v-for="d in datasets" :key="d.source + d.key" :value="d.source + '|' + d.key">{{ d.sourceName }} / {{ d.name }}</option>
             </select>
             <select v-model="draft.to.field" :disabled="!draft.to.dataset">
-              <option value="">欄位…</option>
+              <option value="">{{ tr('欄位…') }}</option>
               <option v-for="f in fieldsOf(draft.to.source, draft.to.dataset)" :key="f" :value="f">{{ f }}</option>
             </select>
             <select v-model="draft.cardinality">
-              <option value="manyToOne">多對一 (*:1)</option>
-              <option value="oneToOne">一對一 (1:1)</option>
-              <option value="manyToMany">多對多 (*:*)</option>
+              <option value="manyToOne">{{ tr('多對一 (*:1)') }}</option>
+              <option value="oneToOne">{{ tr('一對一 (1:1)') }}</option>
+              <option value="manyToMany">{{ tr('多對多 (*:*)') }}</option>
             </select>
-            <button class="btn sm primary" :disabled="!draft.from.field || !draft.to.field" @click="addRelationship"><Icon name="plus" :size="12" /> 加入</button>
+            <button class="btn sm primary" :disabled="!draft.from.field || !draft.to.field" @click="addRelationship"><Icon name="plus" :size="12" /> {{ tr('加入') }}</button>
           </div>
         </section>
 
         <section v-if="selected && selAnn" class="section">
           <h3>{{ selected.name }}</h3>
-          <label class="field"><span>說明（給 AI 看）</span>
+          <label class="field"><span>{{ tr('說明（給 AI 看）') }}</span>
             <textarea v-model="selAnn.description" rows="2" :placeholder="selected.description" />
           </label>
-          <label class="check"><input v-model="selAnn.hidden" type="checkbox" /> 從目錄隱藏（AI 不會使用）</label>
-          <label class="field"><span>範例參數（推斷欄位 / Tableau 預設查詢用，JSON）</span>
+          <label class="check"><input v-model="selAnn.hidden" type="checkbox" /> {{ tr('從目錄隱藏（AI 不會使用）') }}</label>
+          <label class="field"><span>{{ tr('範例參數（推斷欄位 / Tableau 預設查詢用，JSON）') }}</span>
             <textarea class="code" rows="4" :value="sampleText" spellcheck="false" @change="e => setSample((e.target as HTMLTextAreaElement).value)" />
           </label>
           <div v-if="sampleError" class="error small">{{ sampleError }}</div>
-          <div class="field"><span>欄位說明</span></div>
+          <div class="field"><span>{{ tr('欄位說明') }}</span></div>
           <div v-for="f in selected.fields" :key="f.name" class="fdesc">
             <span>{{ f.name }}</span>
-            <input v-model="selAnn.fieldDescriptions[f.name]" :placeholder="f.description ?? '說明'" />
+            <input v-model="selAnn.fieldDescriptions[f.name]" :placeholder="f.description ?? tr('說明')" />
           </div>
         </section>
 
         <section class="section">
-          <h3>業務說明 / 指標定義</h3>
-          <textarea v-model="model.notes" rows="7" class="notes" placeholder="例如：營收 = SUM(orders.amount)；毛利率 = 毛利 / 營收" />
+          <h3>{{ tr('業務說明 / 指標定義') }}</h3>
+          <textarea v-model="model.notes" rows="7" class="notes" :placeholder="tr('例如：營收 = SUM(orders.amount)；毛利率 = 毛利 / 營收')" />
         </section>
       </aside>
     </div>

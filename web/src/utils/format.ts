@@ -1,10 +1,11 @@
+import { tr, dateLocale } from '@/i18n'
 import type { Row, Scalar, ValueFormat } from '@/api/types'
 
-const nf = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
-const compact = new Intl.NumberFormat('zh-TW', { notation: 'compact', maximumFractionDigits: 1 })
+const nf = new Intl.NumberFormat(dateLocale, { maximumFractionDigits: 2 })
+const compact = new Intl.NumberFormat(dateLocale, { notation: 'compact', maximumFractionDigits: 1 })
 
 export function formatValue(v: Scalar | undefined, format?: ValueFormat | string, short = false): string {
-  if (v === null || v === undefined || v === '') return '(空白)'
+  if (v === null || v === undefined || v === '') return tr('(空白)')
   if (typeof v !== 'number') return String(v)
   switch (format) {
     case 'percent':
@@ -43,10 +44,10 @@ export function download(filename: string, text: string, mime = 'text/csv;charse
 
 export function timeAgo(iso: string): string {
   const s = (Date.now() - new Date(iso).getTime()) / 1000
-  if (s < 60) return '剛剛'
-  if (s < 3600) return `${Math.floor(s / 60)} 分鐘前`
-  if (s < 86400) return `${Math.floor(s / 3600)} 小時前`
-  return new Date(iso).toLocaleDateString('zh-TW')
+  if (s < 60) return tr('剛剛')
+  if (s < 3600) return tr('{0} 分鐘前', Math.floor(s / 60))
+  if (s < 86400) return tr('{0} 小時前', Math.floor(s / 3600))
+  return new Date(iso).toLocaleDateString(dateLocale)
 }
 
 /** Power BI 預設主題色 */

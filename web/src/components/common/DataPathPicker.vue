@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
@@ -85,19 +86,19 @@ function pickAuto() {
 const autoLabel = computed(() => {
   const s = shape.value
   if (!s) return '…'
-  if (s.autoPath === null) return '整份當成一列'
-  if (s.autoPath === '') return '最外層的清單'
-  return find(s.root, s.autoPath)?.kind === 'object' ? `${s.autoPath}（整組當成一列）` : s.autoPath
+  if (s.autoPath === null) return tr('整份當成一列')
+  if (s.autoPath === '') return tr('最外層的清單')
+  return find(s.root, s.autoPath)?.kind === 'object' ? tr('{0}（整組當成一列）', s.autoPath) : s.autoPath
 })
 
 const effectivePath = computed(() => selected.value ?? shape.value?.autoPath ?? '')
 /** 麵包屑：回傳內容 › data › data */
 const crumbs = computed(() => {
-  const out = [{ name: '回傳內容', path: '' }]
+  const out = [{ name: tr('回傳內容'), path: '' }]
   let p = ''
   for (const seg of effectivePath.value.split('/').filter(Boolean)) {
     p += '/' + seg
-    out.push({ name: /^\d+$/.test(seg) ? `第 ${Number(seg) + 1} 筆` : seg.replace(/~1/g, '/').replace(/~0/g, '~'), path: p })
+    out.push({ name: /^\d+$/.test(seg) ? tr('第 {0} 筆', Number(seg) + 1) : seg.replace(/~1/g, '/').replace(/~0/g, '~'), path: p })
   }
   return out
 })
@@ -113,8 +114,8 @@ function find(n: DataShapeNode | undefined, path: string): DataShapeNode | undef
 }
 
 function describe(n: DataShapeNode, isItem: boolean): string {
-  if (n.kind === 'array') return `${n.count ?? 0} 筆` + (n.children.length ? '' : n.preview ? `：${n.preview}` : '')
-  if (n.kind === 'object') return isItem ? '每一筆的欄位' : `${n.count ?? 0} 個項目`
+  if (n.kind === 'array') return tr('{0} 筆', n.count ?? 0) + (n.children.length ? '' : n.preview ? `：${n.preview}` : '')
+  if (n.kind === 'object') return isItem ? tr('每一筆的欄位') : tr('{0} 個項目', n.count ?? 0)
   return n.preview ?? ''
 }
 const icon = (n: DataShapeNode) => (n.kind === 'array' ? 'table' : n.kind === 'object' ? 'folder' : 'braces')
@@ -146,22 +147,22 @@ const widget: WidgetSpec = { id: 'path-preview', type: 'table', title: '', sql: 
 </script>
 
 <template>
-  <Modal :title="title ?? '選擇資料位置'" width="1040px" @close="emit('close')">
+  <Modal :title="title ?? tr('選擇資料位置')" width="1040px" @close="emit('close')">
     <p class="muted small intro">
-      tool 回傳的內容可能有好幾層。像選資料夾一樣，挑出要當成資料表的那一層：
-      <span class="legend"><Icon name="folder" :size="12" /> 一組欄位</span>
-      <span class="legend"><Icon name="table" :size="12" /> 清單（每一筆變成一列）</span>
+      {{ tr('tool 回傳的內容可能有好幾層。像選資料夾一樣，挑出要當成資料表的那一層：') }}
+      <span class="legend"><Icon name="folder" :size="12" /> {{ tr('一組欄位') }}</span>
+      <span class="legend"><Icon name="table" :size="12" /> {{ tr('清單（每一筆變成一列）') }}</span>
     </p>
     <div class="layout">
       <div class="tree">
         <div class="auto" :class="{ on: selected === null }" @click="pickAuto">
           <Icon name="sparkle" :size="13" />
-          <span><b>自動</b>（建議）<br><span class="muted small">{{ autoLabel }}</span></span>
+          <span><b>{{ tr('自動') }}</b>{{ tr('（建議）') }}<br><span class="muted small">{{ autoLabel }}</span></span>
         </div>
-        <div v-if="loading" class="muted small pad"><span class="spinner sm" /> 呼叫 tool 讀取回傳內容…</div>
+        <div v-if="loading" class="muted small pad"><span class="spinner sm" /> {{ tr('呼叫 tool 讀取回傳內容…') }}</div>
         <ErrorHint v-else-if="loadError" :error="loadError" />
         <div v-else-if="flat" class="flat-hint small">
-          <Icon name="warning" :size="13" /> 回傳內容看起來不是 JSON，無法往下展開。按右上角「原始回傳」看 tool 實際回傳了什麼；可以把內容貼給管理員或開發者確認格式。
+          <Icon name="warning" :size="13" /> {{ tr('回傳內容看起來不是 JSON，無法往下展開。按右上角「原始回傳」看 tool 實際回傳了什麼；可以把內容貼給管理員或開發者確認格式。') }}
         </div>
         <div v-for="r in rows" :key="r.node.path" class="node"
              :class="{ on: selected === r.node.path, auto: selected === null && shape?.autoPath === r.node.path, leaf: !selectable(r.node), item: r.isItem }"
@@ -171,7 +172,7 @@ const widget: WidgetSpec = { id: 'path-preview', type: 'table', title: '', sql: 
           </button>
           <Icon :name="icon(r.node)" :size="13" class="ic" />
           <span class="name">{{ r.node.name }}</span>
-          <span v-if="r.node.fromString" class="tag" title="這一層原本是一段 JSON 文字，系統會自動解開">JSON 文字</span>
+          <span v-if="r.node.fromString" class="tag" :title="tr('這一層原本是一段 JSON 文字，系統會自動解開')">{{ tr('JSON 文字') }}</span>
           <span class="desc">{{ describe(r.node, r.isItem) }}</span>
         </div>
       </div>
@@ -181,14 +182,14 @@ const widget: WidgetSpec = { id: 'path-preview', type: 'table', title: '', sql: 
             <span v-if="i" class="sep">›</span>
             <a href="#" @click.prevent="crumb(c.path)">{{ c.name }}</a>
           </template>
-          <span v-if="selected === null" class="badge">自動</span>
-          <button v-if="shape?.raw" class="link small raw-btn" @click="showRaw = !showRaw">{{ showRaw ? '回到預覽' : '原始回傳' }}</button>
+          <span v-if="selected === null" class="badge">{{ tr('自動') }}</span>
+          <button v-if="shape?.raw" class="link small raw-btn" @click="showRaw = !showRaw">{{ showRaw ? tr('回到預覽') : tr('原始回傳') }}</button>
         </div>
         <pre v-if="showRaw && shape?.raw" class="raw">{{ shape.raw }}</pre>
         <template v-else>
         <div class="muted small">
-          <template v-if="previewing"><span class="spinner sm" /> 取資料中…</template>
-          <template v-else-if="preview">共 {{ previewRows?.toLocaleString() }} 列、{{ preview.columns.length }} 個欄位{{ (previewRows ?? 0) > 50 ? '，顯示前 50 列' : '' }}</template>
+          <template v-if="previewing"><span class="spinner sm" /> {{ tr('取資料中…') }}</template>
+          <template v-else-if="preview">{{ tr('共 {0} 列、{1} 個欄位{2}', previewRows?.toLocaleString(), preview.columns.length, (previewRows ?? 0) > 50 ? tr('，顯示前 50 列') : '') }}</template>
         </div>
         <ErrorHint v-if="previewError && !previewing" :error="previewError" />
         <div v-else-if="preview && !previewing" class="grid-wrap"><TableVisual :widget="widget" :result="preview" /></div>
@@ -196,9 +197,9 @@ const widget: WidgetSpec = { id: 'path-preview', type: 'table', title: '', sql: 
       </div>
     </div>
     <template #footer>
-      <span class="muted small foot-hint">tool 的回傳格式改變時，指定的位置可能找不到；改回「自動」或重新選擇即可。</span>
-      <button class="btn" @click="emit('close')">取消</button>
-      <button class="btn primary" :disabled="previewing || !!previewError" @click="emit('apply', selected)">使用這個位置</button>
+      <span class="muted small foot-hint">{{ tr('tool 的回傳格式改變時，指定的位置可能找不到；改回「自動」或重新選擇即可。') }}</span>
+      <button class="btn" @click="emit('close')">{{ tr('取消') }}</button>
+      <button class="btn primary" :disabled="previewing || !!previewError" @click="emit('apply', selected)">{{ tr('使用這個位置') }}</button>
     </template>
   </Modal>
 </template>

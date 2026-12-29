@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import type { VisualComponentDef, WidgetSpec } from '@/api/types'
 
 /** SQL 模式：把查詢結果的欄位對應到組件的角色（roles）。 */
@@ -14,14 +15,14 @@ function set(role: string, value: string) {
 
 <template>
   <div class="well">
-    <h4>欄位對應</h4>
-    <div v-if="!columns.length" class="muted small">先執行查詢以取得欄位</div>
+    <h4>{{ tr('欄位對應') }}</h4>
+    <div v-if="!columns.length" class="muted small">{{ tr('先執行查詢以取得欄位') }}</div>
     <label v-for="r in def.roles" :key="r.name" class="map" :title="r.help">
       <span>{{ r.label }}<b v-if="r.required" class="req">*</b></span>
       <select :value="widget.roles?.[r.name] ?? ''" @change="set(r.name, ($event.target as HTMLSelectElement).value)">
-        <option value="">{{ r.required ? '（自動）' : '（不使用）' }}</option>
+        <option value="">{{ r.required ? tr('（自動）') : tr('（不使用）') }}</option>
         <option v-for="c in columns" :key="c" :value="c">{{ c }}</option>
-        <option v-if="widget.roles?.[r.name] && !columns.includes(widget.roles[r.name])" :value="widget.roles[r.name]">{{ widget.roles[r.name] }}（找不到）</option>
+        <option v-if="widget.roles?.[r.name] && !columns.includes(widget.roles[r.name])" :value="widget.roles[r.name]">{{ tr('{0}（找不到）', widget.roles[r.name]) }}</option>
       </select>
     </label>
   </div>

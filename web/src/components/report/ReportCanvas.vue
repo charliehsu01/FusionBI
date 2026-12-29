@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, provide, ref, watch } from 'vue'
 import VisualHost from '@/components/visuals/VisualHost.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -136,12 +137,12 @@ function select(w: WidgetSpec) {
   <div class="canvas" :class="{ themed: !!theme }" :style="themeStyle" @mousedown.self="report.selectedId = undefined" @mouseup="onMouseUp" @scroll="selection = undefined">
     <Teleport to="body">
       <button v-if="selection" class="ask-selection" :style="{ left: selection.x + 'px', top: selection.y + 6 + 'px' }"
-              @mousedown.prevent @click="askSelection"><Icon name="sparkle" :size="13" /> 問 Copilot</button>
+              @mousedown.prevent @click="askSelection"><Icon name="sparkle" :size="13" /> {{ tr('問 Copilot') }}</button>
     </Teleport>
     <div class="page" @mousedown.self="report.selectedId = undefined">
       <ErrorHint v-if="report.runError" :error="report.runError" />
       <ErrorHint v-for="d in report.result?.datasets.filter(d => d.error) ?? []" :key="d.name"
-                 :error="`資料集「${d.name}」取資料失敗：${d.error}`" />
+                 :error="tr('資料集「{0}」取資料失敗：{1}', d.name, d.error)" />
 
       <div v-if="report.page && report.page.widgets.length" ref="grid" class="grid" :class="{ busy: resizing || moving }">
         <div
@@ -170,29 +171,29 @@ function select(w: WidgetSpec) {
             @ask="p => ask(w, p)"
           />
           <template v-if="editable">
-            <div class="rh rh-x" title="拖拉調整寬度" @pointerdown="startResize($event, w, 'x')" />
-            <div class="rh rh-y" title="拖拉調整高度" @pointerdown="startResize($event, w, 'y')" />
-            <div class="rh rh-xy" title="拖拉調整大小" @pointerdown="startResize($event, w, 'xy')" />
-            <div v-if="resizing?.id === w.id" class="size-badge">{{ resizing.w }} 欄 × {{ resizing.h }} 列</div>
+            <div class="rh rh-x" :title="tr('拖拉調整寬度')" @pointerdown="startResize($event, w, 'x')" />
+            <div class="rh rh-y" :title="tr('拖拉調整高度')" @pointerdown="startResize($event, w, 'y')" />
+            <div class="rh rh-xy" :title="tr('拖拉調整大小')" @pointerdown="startResize($event, w, 'xy')" />
+            <div v-if="resizing?.id === w.id" class="size-badge">{{ tr('{0} 欄 × {1} 列', resizing.w, resizing.h) }}</div>
           </template>
         </div>
       </div>
 
       <div v-else-if="!report.spec?.datasets.length" class="empty">
         <div class="empty-art"><Icon name="database" :size="48" /></div>
-        <h2>先加入資料</h2>
-        <p>從既有的 MCP 資料來源（Google Toolbox、Tableau、政府開放資料…）挑選要放進這份報表的資料集。</p>
+        <h2>{{ tr('先加入資料') }}</h2>
+        <p>{{ tr('從既有的 MCP 資料來源（Google Toolbox、Tableau、政府開放資料…）挑選要放進這份報表的資料集。') }}</p>
         <div class="row">
-          <button class="btn primary" :disabled="report.mode === 'read'" @click="report.showAddData = true"><Icon name="plus" /> 加入資料集</button>
+          <button class="btn primary" :disabled="report.mode === 'read'" @click="report.showAddData = true"><Icon name="plus" /> {{ tr('加入資料集') }}</button>
         </div>
       </div>
       <div v-else class="empty">
         <div class="empty-art"><Icon name="viz" :size="48" /></div>
-        <h2>建立視覺效果</h2>
-        <p>從右側「視覺效果」窗格選一種圖表，或請 Copilot 根據你的 MCP 資料來源幫你建立。</p>
+        <h2>{{ tr('建立視覺效果') }}</h2>
+        <p>{{ tr('從右側「視覺效果」窗格選一種圖表，或請 Copilot 根據你的 MCP 資料來源幫你建立。') }}</p>
         <div class="row">
-          <button class="btn primary" @click="report.startBrief()"><Icon name="sparkle" /> 請 Copilot 建立</button>
-          <button class="btn" @click="report.addWidget('bar')"><Icon name="plus" /> 新增視覺效果</button>
+          <button class="btn primary" @click="report.startBrief()"><Icon name="sparkle" /> {{ tr('請 Copilot 建立') }}</button>
+          <button class="btn" @click="report.addWidget('bar')"><Icon name="plus" /> {{ tr('新增視覺效果') }}</button>
         </div>
       </div>
     </div>
@@ -200,7 +201,7 @@ function select(w: WidgetSpec) {
     <Teleport to="body">
       <div v-if="focused" class="focus-overlay" :style="themeStyle" @mousedown.self="focused = undefined">
         <div class="focus-box">
-          <button class="btn back" @click="focused = undefined"><Icon name="left" /> 返回報表</button>
+          <button class="btn back" @click="focused = undefined"><Icon name="left" /> {{ tr('返回報表') }}</button>
           <VisualHost :widget="focused" :result="report.results[focused.id]" :loading="report.running" class="focus-visual"
                       :askable="true" @ask="p => { ask(focused!, p); focused = undefined }"
                       @pick="v => pick(focused!, v)" />

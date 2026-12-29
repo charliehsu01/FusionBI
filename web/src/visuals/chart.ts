@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 // 一般圖表（長條、橫條、堆疊、折線、面積、圓餅、甜甜圈、散佈）的 ECharts 設定。
 // 由 ChartVisual 使用；「樣式」窗格的設定（配色、圖例、座標軸標題、資料標籤、格線、平滑）都在這裡轉成 ECharts 設定。
 import type { EChartsOption } from 'echarts'
@@ -124,7 +125,7 @@ export function buildChartOption(input: ChartInput): ChartOutput {
         legend,
         // 甜甜圈中間顯示合計
         title: donut && m ? {
-          text: fmt(total), subtext: '合計', left: right ? '38%' : 'center', top: st.legend === 'top' ? '46%' : '36%', textAlign: right ? 'center' : undefined,
+          text: fmt(total), subtext: tr('合計'), left: right ? '38%' : 'center', top: st.legend === 'top' ? '46%' : '36%', textAlign: right ? 'center' : undefined,
           textStyle: { fontSize: 22, fontWeight: 700, color: c.text }, subtextStyle: { fontSize: 11, color: c.label }, itemGap: 2,
         } : undefined,
         series: [{

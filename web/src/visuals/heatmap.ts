@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { BuildResult, Cell, ComponentContext } from './common'
 import { esc, guess, missingRoles, mix, opt, optColor, optNumber, readableOn, textWidth } from './common'
 
@@ -21,8 +22,8 @@ export function heatmap(ctx: ComponentContext): BuildResult {
   if (roles.row) used.add(roles.row)
   const col = roles.column || guess(result.columns, used, (_, t) => t !== 'number')
   const val = roles.value || guess(result.columns, new Set([row ?? '', col ?? '']), (n, t) => t === 'number' && !/(^|_)id$/i.test(n))
-  if (!row || !col || !val) return { error: '熱力圖需要「列」與「欄」兩個類別欄位，加上一個數值欄位。' }
-  const missing = missingRoles('熱力圖', { row, column: col, value: val }, result.columns)
+  if (!row || !col || !val) return { error: tr('熱力圖需要「列」與「欄」兩個類別欄位，加上一個數值欄位。') }
+  const missing = missingRoles(tr('熱力圖'), { row, column: col, value: val }, result.columns)
   if (missing) return { error: missing }
 
   // 彙總成格子（同一格有多列時加總）
@@ -32,7 +33,7 @@ export function heatmap(ctx: ComponentContext): BuildResult {
   const cells = new Map<string, number>()
   const names = new Map<string, Cell>()
   for (const r of result.rows) {
-    const rk = String(r[row] ?? '(空白)'), ck = String(r[col] ?? '(空白)')
+    const rk = String(r[row] ?? tr('(空白)')), ck = String(r[col] ?? tr('(空白)'))
     if (!rowSeen.has(rk)) { rowSeen.add(rk); rowLabels.push(rk); names.set(rk, r[row]) }
     if (!colSeen.has(ck)) { colSeen.add(ck); colLabels.push(ck); names.set(ck, r[col]) }
     const v = r[val]
@@ -43,7 +44,7 @@ export function heatmap(ctx: ComponentContext): BuildResult {
     rowTotals.set(rk, (rowTotals.get(rk) ?? 0) + n)
     colTotals.set(ck, (colTotals.get(ck) ?? 0) + n)
   }
-  if (!cells.size) return { error: '沒有可以上色的數值。' }
+  if (!cells.size) return { error: tr('沒有可以上色的數值。') }
 
   const rows = ordered(rowLabels, rowTotals, opt(w, 'rowOrder', 'data') as Order)
   const cols = ordered(colLabels, colTotals, opt(w, 'columnOrder', 'data') as Order)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onBeforeUnmount } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import { useReportStore } from '@/stores/report'
@@ -14,10 +15,10 @@ const theme = computed(() => report.spec?.theme ?? null)
 
 type ColorKey = 'background' | 'card' | 'text' | 'accent'
 const fields: { key: ColorKey; label: string; fallback: string; hint: string }[] = [
-  { key: 'background', label: '頁面背景', fallback: '#FFFFFF', hint: '報表頁面底色' },
-  { key: 'card', label: '卡片背景', fallback: '#FFFFFF', hint: '每個視覺效果的底色' },
-  { key: 'text', label: '文字', fallback: '#252423', hint: '標題、座標軸、表格文字' },
-  { key: 'accent', label: '強調色', fallback: '#252423', hint: 'KPI 數值、選取狀態' },
+  { key: 'background', label: tr('頁面背景'), fallback: '#FFFFFF', hint: tr('報表頁面底色') },
+  { key: 'card', label: tr('卡片背景'), fallback: '#FFFFFF', hint: tr('每個視覺效果的底色') },
+  { key: 'text', label: tr('文字'), fallback: '#252423', hint: tr('標題、座標軸、表格文字') },
+  { key: 'accent', label: tr('強調色'), fallback: '#252423', hint: tr('KPI 數值、選取狀態') },
 ]
 
 // HTML 區塊的樣式在伺服器套用，主題變更後稍等一下再重新執行（只有用到 HTML 區塊時）
@@ -86,24 +87,24 @@ const six = (c?: string | null) => {
 <template>
   <div class="pane theme-pane">
     <div class="pane-head">
-      <h2><Icon name="palette" /> 報表主題</h2>
-      <button class="btn-icon" title="關閉" @click="emit('close')"><Icon name="close" /></button>
+      <h2><Icon name="palette" /> {{ tr('報表主題') }}</h2>
+      <button class="btn-icon" :title="tr('關閉')" @click="emit('close')"><Icon name="close" /></button>
     </div>
     <div class="pane-body">
-      <p v-if="!editable" class="muted small note">切換到「編輯」模式才能修改主題。</p>
-      <p class="muted small">改了會立刻套用到畫面，跟著報表一起儲存。也可以在 Copilot 貼上參考圖片，讓 AI 照圖片的版面與配色設計。</p>
+      <p v-if="!editable" class="muted small note">{{ tr('切換到「編輯」模式才能修改主題。') }}</p>
+      <p class="muted small">{{ tr('改了會立刻套用到畫面，跟著報表一起儲存。也可以在 Copilot 貼上參考圖片，讓 AI 照圖片的版面與配色設計。') }}</p>
 
-      <h3>整體風格</h3>
+      <h3>{{ tr('整體風格') }}</h3>
       <div class="looks">
         <button :class="{ on: theme?.look !== 'classic' }" :disabled="!editable" @click="update({ look: undefined })">
-          <b>精緻</b><span>柔和陰影、圓角卡片、平滑曲線與漸層</span>
+          <b>{{ tr('精緻') }}</b><span>{{ tr('柔和陰影、圓角卡片、平滑曲線與漸層') }}</span>
         </button>
         <button :class="{ on: theme?.look === 'classic' }" :disabled="!editable" @click="update({ look: 'classic' })">
-          <b>經典</b><span>樸素的商業報表樣式</span>
+          <b>{{ tr('經典') }}</b><span>{{ tr('樸素的商業報表樣式') }}</span>
         </button>
       </div>
 
-      <h3>快速套用</h3>
+      <h3>{{ tr('快速套用') }}</h3>
       <div class="presets">
         <button v-for="p in THEME_PRESETS" :key="p.name" class="preset" :class="{ on: currentKey === presetKey(p.theme) }"
                 :disabled="!editable" @click="applyPreset(p.theme)">
@@ -116,29 +117,29 @@ const six = (c?: string | null) => {
         </button>
       </div>
 
-      <h3>顏色</h3>
+      <h3>{{ tr('顏色') }}</h3>
       <div v-for="f in fields" :key="f.key" class="color-row" :title="f.hint">
         <span class="label">{{ f.label }}</span>
         <input type="color" :value="six(theme?.[f.key] ?? f.fallback)" :disabled="!editable" @input="setColor(f.key, ($event.target as HTMLInputElement).value.toUpperCase())" />
-        <input class="hex" :value="theme?.[f.key] ?? ''" :placeholder="'預設 ' + f.fallback" :disabled="!editable" spellcheck="false" @change="setHex(f.key, $event)" />
-        <button v-if="theme?.[f.key]" class="btn-icon sm" title="改回預設" :disabled="!editable" @click="update({ [f.key]: undefined })"><Icon name="close" :size="12" /></button>
+        <input class="hex" :value="theme?.[f.key] ?? ''" :placeholder="tr('預設 ') + f.fallback" :disabled="!editable" spellcheck="false" @change="setHex(f.key, $event)" />
+        <button v-if="theme?.[f.key]" class="btn-icon sm" :title="tr('改回預設')" :disabled="!editable" @click="update({ [f.key]: undefined })"><Icon name="close" :size="12" /></button>
       </div>
 
-      <h3>圖表配色 <span v-if="!palette" class="muted small">（預設）</span></h3>
+      <h3>{{ tr('圖表配色') }} <span v-if="!palette" class="muted small">{{ tr('（預設）') }}</span></h3>
       <div class="palette">
         <span v-for="(c, i) in (palette ?? PALETTE)" :key="i" class="swatch">
           <input type="color" :value="six(c)" :disabled="!editable" :title="c" @input="setPaletteColor(i, ($event.target as HTMLInputElement).value)" />
-          <button v-if="palette && palette.length > 2" class="rm" title="移除" :disabled="!editable" @click="removePaletteColor(i)">×</button>
+          <button v-if="palette && palette.length > 2" class="rm" :title="tr('移除')" :disabled="!editable" @click="removePaletteColor(i)">×</button>
         </span>
-        <button class="btn-icon add" title="新增顏色" :disabled="!editable || (palette?.length ?? 0) >= 12" @click="addPaletteColor"><Icon name="plus" :size="12" /></button>
+        <button class="btn-icon add" :title="tr('新增顏色')" :disabled="!editable || (palette?.length ?? 0) >= 12" @click="addPaletteColor"><Icon name="plus" :size="12" /></button>
       </div>
-      <button v-if="palette" class="link small" :disabled="!editable" @click="update({ palette: undefined })">改回預設配色</button>
+      <button v-if="palette" class="link small" :disabled="!editable" @click="update({ palette: undefined })">{{ tr('改回預設配色') }}</button>
 
-      <h3>卡片圓角 <span class="muted small">{{ theme?.radius ?? (theme?.look === 'classic' ? 0 : 12) }} px</span></h3>
+      <h3>{{ tr('卡片圓角') }} <span class="muted small">{{ theme?.radius ?? (theme?.look === 'classic' ? 0 : 12) }} px</span></h3>
       <input type="range" min="0" max="24" :value="theme?.radius ?? (theme?.look === 'classic' ? 0 : 12)" :disabled="!editable" class="range"
              @input="update({ radius: Number(($event.target as HTMLInputElement).value) || undefined })" />
 
-      <button class="btn sm reset" :disabled="!editable || !theme" @click="applyPreset(null)"><Icon name="refresh" :size="12" /> 清除主題（恢復預設樣式）</button>
+      <button class="btn sm reset" :disabled="!editable || !theme" @click="applyPreset(null)"><Icon name="refresh" :size="12" /> {{ tr('清除主題（恢復預設樣式）') }}</button>
     </div>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, nextTick, ref } from 'vue'
 import type { WidgetSpec } from '@/api/types'
 import { useReportStore } from '@/stores/report'
@@ -49,7 +50,7 @@ function onKey(e: KeyboardEvent) {
       v-model="widget.text"
       class="inline-edit"
       :style="style"
-      placeholder="輸入文字…"
+      :placeholder="tr('輸入文字…')"
       @blur="editing = false"
       @keydown="onKey"
       @mousedown.stop
@@ -58,7 +59,7 @@ function onKey(e: KeyboardEvent) {
       <div class="txt" :style="style">{{ display }}</div>
       <div v-if="widget.subtitle" class="sub">{{ widget.subtitle }}</div>
     </div>
-    <div v-else class="txt empty" :style="style">{{ editable ? '雙擊輸入文字' : '' }}</div>
+    <div v-else class="txt empty" :style="style">{{ editable ? tr('雙擊輸入文字') : '' }}</div>
   </div>
 </template>
 

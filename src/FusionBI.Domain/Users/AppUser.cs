@@ -7,6 +7,8 @@ public enum UserRole
 {
     Admin,
     Member,
+    /// <summary>工具管理員：一般員工的權限，加上管理角色、把使用者加進角色、定義角色能用哪些工具；看得到全部工具，但看不到連線設定與金鑰</summary>
+    ToolAdmin,
 }
 
 /// <summary>系統內建帳號。密碼只存 PBKDF2 雜湊，不存明文。</summary>

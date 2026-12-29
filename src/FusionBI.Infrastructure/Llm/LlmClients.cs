@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FusionBI.Application.Abstractions;
+using FusionBI.Application.Ai;
 using FusionBI.Application.Common;
 using FusionBI.Domain.Settings;
 using Microsoft.Extensions.Logging;
@@ -14,7 +15,7 @@ public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory
     public async Task<ILlmClient?> CreateAsync(CancellationToken ct)
     {
         var s = Resolve((await settings.GetAsync(ct)).Llm);
-        return s.Provider switch
+        ILlmClient? client = s.Provider switch
         {
             LlmProvider.AzureOpenAi when s.AzureOpenAi.IsConfigured => Create(s),
             LlmProvider.Anthropic when s.Anthropic.IsConfigured => Create(s),
@@ -22,6 +23,8 @@ public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory
             LlmProvider.OpenAi when s.OpenAi.IsConfigured => Create(s),
             _ => null,
         };
+        // 依使用者選的介面語言，請 AI 用同一種語言回答
+        return client is null ? null : new LanguageAwareLlmClient(client);
     }
 
     /// <summary>

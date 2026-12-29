@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, trc } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -10,8 +11,10 @@ import type { ConnectionTestResult, DataSourceConnection, DataSourceKind, Databa
 const props = defineProps<{ source?: DataSourceConnection }>()
 const emit = defineEmits<{ close: []; saved: [s: DataSourceConnection] }>()
 
+type PresetCat = 'database' | 'api' | 'mcp' | 'file'
 interface Preset {
   key: string
+  cat: PresetCat
   title: string
   desc: string
   icon: string
@@ -32,31 +35,31 @@ const blankOpenApi = (): OpenApiSourceSettings => ({
 
 const presets: Preset[] = [
   {
-    key: 'database', title: '資料庫直接連線（SQL Server / Oracle）', icon: 'database',
-    desc: '直接連公司的 SQL Server 或 Oracle。由管理員勾選開放的資料表、或寫好查詢（只能 SELECT），員工只看得到開放的部分。',
-    make: () => ({ name: '公司資料庫', kind: 'database', timeoutSeconds: 120, database: blankDatabase() }),
+    key: 'database', cat: 'database', title: tr('資料庫直接連線（SQL Server / Oracle）'), icon: 'database',
+    desc: tr('直接連公司的 SQL Server 或 Oracle。由管理員勾選開放的資料表、或寫好查詢（只能 SELECT），員工只看得到開放的部分。'),
+    make: () => ({ name: tr('公司資料庫'), kind: 'database', timeoutSeconds: 120, database: blankDatabase() }),
   },
   {
-    key: 'openApi', title: 'REST API（OpenAPI / Swagger）', icon: 'braces',
-    desc: '公司內部系統有 Swagger 文件（例如 /swagger/v1/swagger.json）就能直接接。由管理員勾選要開放的 GET 端點，每個端點就是一個資料集；金鑰加密存放。',
+    key: 'openApi', cat: 'api', title: 'REST API（OpenAPI / Swagger）', icon: 'braces',
+    desc: tr('公司內部系統有 Swagger 文件（例如 /swagger/v1/swagger.json）就能直接接。由管理員勾選要開放的 GET 端點，每個端點就是一個資料集；金鑰加密存放。'),
     make: () => ({ name: 'REST API', kind: 'openApi', timeoutSeconds: 60, openApi: blankOpenApi() }),
   },
   {
-    key: 'toolbox', title: 'Google MCP Toolbox', icon: 'google',
-    desc: 'MCP Toolbox for Databases（tools.yaml），HTTP 連線。每個 tool 是一個資料集。',
+    key: 'toolbox', cat: 'mcp', title: 'Google MCP Toolbox', icon: 'google',
+    desc: tr('MCP Toolbox for Databases（tools.yaml），HTTP 連線。每個 tool 是一個資料集。'),
     make: () => ({ name: 'Google Toolbox', kind: 'googleToolbox', transport: 'http', endpoint: 'http://127.0.0.1:5000/mcp' }),
   },
   {
-    key: 'toolbox-stdio', title: 'Google MCP Toolbox（本機啟動）', icon: 'google',
-    desc: '以 npx 啟動 @toolbox-sdk/server（stdio），讀你的 tools.yaml。第一次啟動需要能連到 npm 下載 Toolbox（或公司內部的 npm 鏡像）。',
+    key: 'toolbox-stdio', cat: 'mcp', title: tr('Google MCP Toolbox（本機啟動）'), icon: 'google',
+    desc: tr('以 npx 啟動 @toolbox-sdk/server（stdio），讀你的 tools.yaml。第一次啟動需要能連到 npm 下載 Toolbox（或公司內部的 npm 鏡像）。'),
     make: () => ({
-      name: 'Google Toolbox（本機）', kind: 'googleToolbox', transport: 'stdio', command: 'npx', timeoutSeconds: 180,
+      name: tr('Google Toolbox（本機）'), kind: 'googleToolbox', transport: 'stdio', command: 'npx', timeoutSeconds: 180,
       args: ['-y', '@toolbox-sdk/server@1.20.0', '--stdio', '--disable-version-check', '--config', '{dataDir}/toolbox/tools.yaml'],
     }),
   },
   {
-    key: 'tableau-stdio', title: 'Tableau MCP（本機啟動）', icon: 'tableau',
-    desc: '以 npx 啟動官方 @tableau/mcp-server，使用 Personal Access Token。需安裝 Node.js。',
+    key: 'tableau-stdio', cat: 'mcp', title: tr('Tableau MCP（本機啟動）'), icon: 'tableau',
+    desc: tr('以 npx 啟動官方 @tableau/mcp-server，使用 Personal Access Token。需安裝 Node.js。'),
     make: () => ({
       name: 'Tableau', kind: 'tableau', transport: 'stdio', command: 'npx', args: ['-y', '@tableau/mcp-server@latest'],
       env: [
@@ -70,26 +73,37 @@ const presets: Preset[] = [
     }),
   },
   {
-    key: 'tableau-http', title: 'Tableau MCP（HTTP 服務）', icon: 'tableau',
-    desc: '連到已部署的 Tableau MCP（TRANSPORT=http，預設 port 3927）。',
+    key: 'tableau-http', cat: 'mcp', title: tr('Tableau MCP（HTTP 服務）'), icon: 'tableau',
+    desc: tr('連到已部署的 Tableau MCP（TRANSPORT=http，預設 port 3927）。'),
     make: () => ({ name: 'Tableau', kind: 'tableau', transport: 'http', endpoint: 'http://127.0.0.1:3927/mcp' }),
   },
   {
-    key: 'generic', title: '其他 MCP Server', icon: 'mcp',
-    desc: '任何回傳表格資料（JSON / CSV）的 MCP server，HTTP 或 stdio。',
+    key: 'generic', cat: 'mcp', title: tr('其他 MCP Server'), icon: 'mcp',
+    desc: tr('任何回傳表格資料（JSON / CSV）的 MCP server，HTTP 或 stdio。'),
     make: () => ({ name: 'MCP Server', kind: 'genericMcp', transport: 'http', endpoint: 'http://127.0.0.1:8080/mcp' }),
   },
   {
-    key: 'opendata', title: '政府開放資料（本機 CSV）', icon: 'database',
-    desc: '把 data.gov.tw 下載的 CSV / JSON 放進 data/opendata，每個檔案就是一個資料集。',
-    make: () => ({ name: '政府開放資料', kind: 'mock', sampleDataPath: 'opendata' }),
+    key: 'opendata', cat: 'file', title: tr('政府開放資料（本機 CSV）'), icon: 'database',
+    desc: tr('把 data.gov.tw 下載的 CSV / JSON 放進 data/opendata，每個檔案就是一個資料集。'),
+    make: () => ({ name: tr('政府開放資料'), kind: 'mock', sampleDataPath: 'opendata' }),
   },
   {
-    key: 'mock', title: '範例資料', icon: 'database',
-    desc: '讀取 data/samples 下的 JSON 檔，用於展示與開發。',
-    make: () => ({ name: '範例資料', kind: 'mock', sampleDataPath: 'samples/tableau' }),
+    key: 'mock', cat: 'file', title: tr('範例資料'), icon: 'database',
+    desc: tr('讀取 data/samples 下的 JSON 檔，用於展示與開發。'),
+    make: () => ({ name: tr('範例資料'), kind: 'mock', sampleDataPath: 'samples/tableau' }),
   },
 ]
+
+// 選範本時的篩選：類別＋關鍵字
+const CATS: { key: PresetCat | ''; label: string }[] = [
+  { key: '', label: tr('全部') }, { key: 'database', label: tr('資料庫') }, { key: 'api', label: 'REST API' }, { key: 'mcp', label: 'MCP server' }, { key: 'file', label: tr('本機檔案') },
+]
+const presetCat = ref<PresetCat | ''>('')
+const presetSearch = ref('')
+const shownPresets = computed(() => {
+  const q = presetSearch.value.trim().toLowerCase()
+  return presets.filter(p => (!presetCat.value || p.cat === presetCat.value) && (!q || (p.title + ' ' + p.desc).toLowerCase().includes(q)))
+})
 
 const blank = (): DataSourceConnection => ({
   id: '', name: '', kind: 'genericMcp', transport: 'http', enabled: true, endpoint: '',
@@ -107,9 +121,9 @@ const error = ref<string>()
 const kinds: { value: DataSourceKind; label: string }[] = [
   { value: 'googleToolbox', label: 'Google MCP Toolbox' },
   { value: 'tableau', label: 'Tableau MCP' },
-  { value: 'genericMcp', label: '其他 MCP Server' },
-  { value: 'mock', label: '本機檔案（CSV / JSON）' },
-  { value: 'database', label: '資料庫直接連線（SQL Server / Oracle）' },
+  { value: 'genericMcp', label: tr('其他 MCP Server') },
+  { value: 'mock', label: tr('本機檔案（CSV / JSON）') },
+  { value: 'database', label: tr('資料庫直接連線（SQL Server / Oracle）') },
   { value: 'openApi', label: 'REST API（OpenAPI / Swagger）' },
 ]
 
@@ -168,111 +182,124 @@ function setTransport(t: McpTransportKind) {
 </script>
 
 <template>
-  <Modal :title="source ? '編輯資料來源' : '新增資料來源'" :width="(isDb || isOpenApi) && step === 'form' ? '900px' : '720px'" @close="emit('close')">
-    <div v-if="step === 'preset'" class="presets">
-      <button v-for="p in presets" :key="p.key" class="preset" @click="usePreset(p)">
-        <Icon :name="p.icon" :size="26" />
-        <div><b>{{ p.title }}</b><p>{{ p.desc }}</p></div>
-      </button>
+  <Modal :title="source ? tr('編輯資料來源') : tr('新增資料來源')" :width="(isDb || isOpenApi) && step === 'form' ? '900px' : '720px'" @close="emit('close')">
+    <div v-if="step === 'preset'" class="preset-step">
+      <div class="preset-filter">
+        <input v-model="presetSearch" :placeholder="tr('搜尋，例如 SQL Server、Swagger、Tableau')" />
+        <div class="cats">
+          <button v-for="c in CATS" :key="c.key" class="chip-btn" :class="{ on: presetCat === c.key }" @click="presetCat = c.key">{{ c.label }}</button>
+        </div>
+      </div>
+      <div class="presets">
+        <button v-for="p in shownPresets" :key="p.key" class="preset" @click="usePreset(p)">
+          <Icon :name="p.icon" :size="26" />
+          <div><b>{{ p.title }}</b><p>{{ p.desc }}</p></div>
+        </button>
+      </div>
+      <p v-if="!shownPresets.length" class="muted small">{{ tr('沒有符合的類型。找不到的話，可以用「其他 MCP Server」連接任何 MCP server。') }}</p>
     </div>
 
     <div v-else class="form">
       <div class="grid2">
-        <label class="field"><span>名稱</span><input v-model="form.name" placeholder="例如：BigQuery 銷售倉儲" /></label>
-        <label class="field"><span>類型</span>
+        <label class="field"><span>{{ tr('名稱') }}</span><input v-model="form.name" :placeholder="tr('例如：BigQuery 銷售倉儲')" /></label>
+        <label class="field"><span>{{ tr('類型') }}</span>
           <select v-model="form.kind"><option v-for="k in kinds" :key="k.value" :value="k.value">{{ k.label }}</option></select>
         </label>
       </div>
 
       <template v-if="isMock">
-        <label class="field"><span>範例資料夾（相對於 data/）</span><input v-model="form.sampleDataPath" placeholder="samples/tableau" /></label>
+        <label class="field"><span>{{ tr('範例資料夾（相對於 data/）') }}</span><input v-model="form.sampleDataPath" placeholder="samples/tableau" /></label>
       </template>
 
       <template v-else-if="isDb && form.database">
         <DatabaseSourceForm :source="form" :current="current" />
-        <label class="field"><span>識別碼（報表引用，留空自動產生）</span><input v-model="form.id" :disabled="!!source" placeholder="自動" /></label>
+        <label class="field"><span>{{ tr('識別碼（報表引用，留空自動產生）') }}</span><input v-model="form.id" :disabled="!!source" :placeholder="tr('自動')" /></label>
       </template>
 
       <template v-else-if="isOpenApi && form.openApi">
         <OpenApiSourceForm :source="form" :current="current" />
-        <label class="field"><span>識別碼（報表引用，留空自動產生）</span><input v-model="form.id" :disabled="!!source" placeholder="自動" /></label>
+        <label class="field"><span>{{ tr('識別碼（報表引用，留空自動產生）') }}</span><input v-model="form.id" :disabled="!!source" :placeholder="tr('自動')" /></label>
       </template>
 
       <template v-else>
         <div class="field">
-          <span>連線方式</span>
+          <span>{{ tr('連線方式') }}</span>
           <div class="seg">
             <button :class="{ on: form.transport === 'http' }" @click="setTransport('http')">HTTP（Streamable HTTP）</button>
-            <button :class="{ on: form.transport === 'sse' }" @click="setTransport('sse')">SSE（舊版 HTTP+SSE）</button>
-            <button :class="{ on: form.transport === 'stdio' }" @click="setTransport('stdio')">stdio（由本服務啟動程序）</button>
+            <button :class="{ on: form.transport === 'sse' }" @click="setTransport('sse')">{{ tr('SSE（舊版 HTTP+SSE）') }}</button>
+            <button :class="{ on: form.transport === 'stdio' }" @click="setTransport('stdio')">{{ tr('stdio（由本服務啟動程序）') }}</button>
           </div>
-          <small v-if="form.transport === 'http'" class="muted">目前的 MCP 標準。如果伺服器不支援，會自動改用舊版 SSE 再試一次。</small>
-          <small v-else-if="form.transport === 'sse'" class="muted">給還沒支援 Streamable HTTP 的舊版 MCP server，端點網址通常結尾是 <code>/sse</code>。</small>
+          <small v-if="form.transport === 'http'" class="muted">{{ tr('目前的 MCP 標準。如果伺服器不支援，會自動改用舊版 SSE 再試一次。') }}</small>
+          <small v-else-if="form.transport === 'sse'" class="muted">{{ tr('給還沒支援 Streamable HTTP 的舊版 MCP server，端點網址通常結尾是') }} <code>/sse</code>。</small>
         </div>
 
         <template v-if="form.transport === 'http' || form.transport === 'sse'">
-          <label class="field"><span>端點 URL</span><input v-model="form.endpoint" :placeholder="form.transport === 'sse' ? 'http://127.0.0.1:8000/sse' : 'http://127.0.0.1:5000/mcp'" /></label>
+          <label class="field"><span>{{ tr('端點 URL') }}</span><input v-model="form.endpoint" :placeholder="form.transport === 'sse' ? 'http://127.0.0.1:8000/sse' : 'http://127.0.0.1:5000/mcp'" /></label>
           <div class="field">
-            <span>HTTP 標頭（例如 Authorization）</span>
+            <span>{{ tr('HTTP 標頭（例如 Authorization）') }}</span>
             <div v-for="(h, i) in form.headers" :key="i" class="pair">
-              <input v-model="h.name" placeholder="名稱" />
-              <input v-model="h.value" :type="h.secret ? 'password' : 'text'" placeholder="值" />
-              <label class="secret"><input v-model="h.secret" type="checkbox" /> 機密</label>
+              <input v-model="h.name" :placeholder="tr('名稱')" />
+              <input v-model="h.value" :type="h.secret ? 'password' : 'text'" :placeholder="tr('值')" />
+              <label class="secret"><input v-model="h.secret" type="checkbox" /> {{ tr('機密') }}</label>
               <button class="btn-icon sm" @click="form.headers.splice(i, 1)"><Icon name="close" :size="12" /></button>
             </div>
-            <button class="btn sm" @click="addPair(form.headers, true)"><Icon name="plus" :size="12" /> 新增標頭</button>
+            <button class="btn sm" @click="addPair(form.headers, true)"><Icon name="plus" :size="12" /> {{ tr('新增標頭') }}</button>
           </div>
         </template>
 
         <template v-else>
-          <label class="field"><span>指令</span><input v-model="form.command" placeholder="npx" /></label>
-          <label class="field"><span>參數（一行一個）</span><textarea v-model="argsText" class="code" rows="3" /></label>
+          <label class="field"><span>{{ tr('指令') }}</span><input v-model="form.command" placeholder="npx" /></label>
+          <label class="field"><span>{{ tr('參數（一行一個）') }}</span><textarea v-model="argsText" class="code" rows="3" /></label>
           <div class="field">
-            <span>環境變數</span>
+            <span>{{ tr('環境變數') }}</span>
             <div v-for="(e, i) in form.env" :key="i" class="pair">
-              <input v-model="e.name" placeholder="名稱" />
-              <input v-model="e.value" :type="e.secret ? 'password' : 'text'" placeholder="值" />
-              <label class="secret"><input v-model="e.secret" type="checkbox" /> 機密</label>
+              <input v-model="e.name" :placeholder="tr('名稱')" />
+              <input v-model="e.value" :type="e.secret ? 'password' : 'text'" :placeholder="tr('值')" />
+              <label class="secret"><input v-model="e.secret" type="checkbox" /> {{ tr('機密') }}</label>
               <button class="btn-icon sm" @click="form.env.splice(i, 1)"><Icon name="close" :size="12" /></button>
             </div>
-            <button class="btn sm" @click="addPair(form.env)"><Icon name="plus" :size="12" /> 新增環境變數</button>
+            <button class="btn sm" @click="addPair(form.env)"><Icon name="plus" :size="12" /> {{ tr('新增環境變數') }}</button>
           </div>
         </template>
 
         <div class="grid2">
-          <label class="field"><span>逾時（秒）</span><input v-model.number="form.timeoutSeconds" type="number" min="5" /></label>
-          <label class="field"><span>識別碼（報表引用，留空自動產生）</span><input v-model="form.id" :disabled="!!source" placeholder="自動" /></label>
+          <label class="field"><span>{{ tr('逾時（秒）') }}</span><input v-model.number="form.timeoutSeconds" type="number" min="5" /></label>
+          <label class="field"><span>{{ tr('識別碼（報表引用，留空自動產生）') }}</span><input v-model="form.id" :disabled="!!source" :placeholder="tr('自動')" /></label>
         </div>
       </template>
 
-      <label class="check"><input v-model="form.enabled" type="checkbox" /> 啟用</label>
-      <p class="muted small"><Icon name="key" :size="12" /> 標記為「機密」的值會加密後才寫入磁碟，畫面上只顯示遮罩。
-        也可以填 <code>${環境變數名稱}</code>（例如 <code>${TABLEAU_PAT_VALUE}</code>），實際值放在專案根目錄的 <code>.env</code>（不會進 git）；
-        參數中的 <code>{dataDir}</code> 代表 data 資料夾。</p>
+      <label class="check"><input v-model="form.enabled" type="checkbox" /> {{ trc('status', '啟用') }}</label>
+      <p class="muted small"><Icon name="key" :size="12" /> {{ tr('標記為「機密」的值會加密後才寫入磁碟，畫面上只顯示遮罩。 也可以填') }} <code>{{ tr('${環境變數名稱}') }}</code>{{ tr('（例如') }} <code>${TABLEAU_PAT_VALUE}</code>{{ tr('），實際值放在專案根目錄的') }} <code>.env</code>{{ tr('（不會進 git）； 參數中的') }} <code>{dataDir}</code> {{ tr('代表 data 資料夾。') }}</p>
 
       <div v-if="test" class="test" :class="test.ok ? 'ok' : 'bad'">
         <template v-if="test.ok">
-          <Icon name="check" /> 連線成功（{{ test.elapsedMs }} ms），{{ isDb ? `目前開放 ${test.toolCount} 個資料表 / 查詢` : isOpenApi ? `規格讀取成功，目前開放 ${test.toolCount} 個端點` : `共 ${test.toolCount} 個 tools` }}：
+          <Icon name="check" /> {{ tr('連線成功（{0} ms），{1}：', test.elapsedMs, isDb ? tr('目前開放 {0} 個資料表 / 查詢', test.toolCount) : isOpenApi ? tr('規格讀取成功，目前開放 {0} 個端點', test.toolCount) : tr('共 {0} 個 tools', test.toolCount)) }}
           <div class="tools"><code v-for="t in test.tools.slice(0, 40)" :key="t">{{ t }}</code></div>
         </template>
-        <template v-else><Icon name="warning" /> 連線失敗：{{ test.error }}</template>
+        <template v-else><Icon name="warning" /> {{ tr('連線失敗：{0}', test.error) }}</template>
       </div>
       <div v-if="error" class="test bad"><Icon name="warning" /> {{ error }}</div>
     </div>
 
     <template #footer>
-      <button v-if="step === 'form' && !source" class="btn" @click="step = 'preset'"><Icon name="left" :size="12" /> 選擇範本</button>
+      <button v-if="step === 'form' && !source" class="btn" @click="step = 'preset'"><Icon name="left" :size="12" /> {{ tr('選擇範本') }}</button>
       <div class="spacer" />
-      <button class="btn" @click="emit('close')">取消</button>
+      <button class="btn" @click="emit('close')">{{ tr('取消') }}</button>
       <template v-if="step === 'form'">
-        <button class="btn" :disabled="testing" @click="runTest"><span v-if="testing" class="spinner sm" /> 測試連線</button>
-        <button class="btn primary" :disabled="saving || !form.name" @click="save">儲存</button>
+        <button class="btn" :disabled="testing" @click="runTest"><span v-if="testing" class="spinner sm" /> {{ tr('測試連線') }}</button>
+        <button class="btn primary" :disabled="saving || !form.name" @click="save">{{ tr('儲存') }}</button>
       </template>
     </template>
   </Modal>
 </template>
 
 <style scoped>
+.preset-filter { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.preset-filter input { width: 100%; box-sizing: border-box; }
+.cats { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip-btn { border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 3px 12px; font: inherit; font-size: 12px; cursor: pointer; color: var(--fg-2); }
+.chip-btn:hover { border-color: var(--accent); }
+.chip-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .preset { display: flex; gap: 12px; align-items: flex-start; text-align: left; border: 1px solid var(--line); background: #fff; padding: 14px; cursor: pointer; font: inherit; }
 .preset:hover { border-color: var(--accent); background: #F3F9FF; }

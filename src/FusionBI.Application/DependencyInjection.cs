@@ -16,6 +16,7 @@ public static class DependencyInjection
 
         services.AddSingleton<Uploads.UploadService>();
         services.AddSingleton<DatasetLoader>();
+        services.AddSingleton<Access.ToolAccessService>();
         services.AddSingleton<DataSourceService>();
         services.AddSingleton<CatalogService>();
         services.AddSingleton<ReportExecutionService>();

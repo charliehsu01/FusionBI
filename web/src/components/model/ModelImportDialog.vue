@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -52,7 +53,7 @@ async function load(file: File | undefined) {
   try {
     def.value = await parseDefinitionFile(file)
     if (!def.value.datasets.length && !def.value.relationships.length && !def.value.metrics.length && !def.value.notes)
-      parseError.value = '檔案裡沒有讀到任何定義。'
+      parseError.value = tr('檔案裡沒有讀到任何定義。')
   } catch (e) {
     parseError.value = (e as Error).message
   }
@@ -70,7 +71,7 @@ async function apply() {
   try {
     const saved = await api.saveModel(plan.value.result)
     emit('applied', saved)
-    app.notify('success', `已匯入「${fileName.value}」的定義`)
+    app.notify('success', tr('已匯入「{0}」的定義', fileName.value))
     // 目錄上的說明是讀取時套上去的，重新取一次就會看到新的說明
     void app.loadCatalog(false)
     emit('close')
@@ -81,85 +82,84 @@ async function apply() {
   }
 }
 
-const template = () => exportExcel({ relationships: [], datasets: [], notes: '' }, app.catalog, 'FusionBI-資料字典範本.xlsx')
+const template = () => exportExcel({ relationships: [], datasets: [], notes: '' }, app.catalog, tr('FusionBI-資料字典範本.xlsx'))
 
-const statusText = { update: '更新', same: '不變', notFound: '找不到', ambiguous: '名稱重複' } as const
+const statusText = { update: tr('更新'), same: tr('不變'), notFound: tr('找不到'), ambiguous: tr('名稱重複') } as const
 </script>
 
 <template>
-  <Modal title="匯入資料治理定義" width="820px" @close="emit('close')">
+  <Modal :title="tr('匯入資料治理定義')" width="820px" @close="emit('close')">
     <div class="intro muted small">
-      上傳定義檔，一次匯入資料集與欄位說明、關聯和指標定義。AI 寫 SQL、選圖時都會參考這些說明。
-      匯入只會改 FusionBI 裡的說明，不會改到 MCP server 本身。
+      {{ tr('上傳定義檔，一次匯入資料集與欄位說明、關聯和指標定義。AI 寫 SQL、選圖時都會參考這些說明。 匯入只會改 FusionBI 裡的說明，不會改到 MCP server 本身。') }}
     </div>
 
     <label class="drop" :class="{ on: dragging }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop">
       <input type="file" accept=".yaml,.yml,.json,.xlsx,.csv,.tsv,.txt" @change="e => load((e.target as HTMLInputElement).files?.[0])" />
       <Icon name="upload" :size="20" />
       <div>
-        <b>{{ fileName ?? '選擇檔案或拖曳到這裡' }}</b>
+        <b>{{ fileName ?? tr('選擇檔案或拖曳到這裡') }}</b>
         <div class="muted small">
-          支援：Excel / CSV 資料字典、FusionBI 定義檔（.yaml / .json）、dbt <code>schema.yml</code>、Google Toolbox <code>tools.yaml</code>
+          {{ tr('支援：Excel / CSV 資料字典、FusionBI 定義檔（.yaml / .json）、dbt') }} <code>schema.yml</code>、Google Toolbox <code>tools.yaml</code>
         </div>
       </div>
     </label>
     <div class="links small">
-      沒有現成的檔案？
-      <button class="link" @click="template">下載 Excel 範本</button>（已列出目前所有資料集與欄位，填好「欄位說明」再上傳即可）
+      {{ tr('沒有現成的檔案？') }}
+      <button class="link" @click="template">{{ tr('下載 Excel 範本') }}</button>{{ tr('（已列出目前所有資料集與欄位，填好「欄位說明」再上傳即可）') }}
     </div>
 
     <ErrorHint v-if="parseError" :error="parseError" />
 
     <template v-if="def && plan && summary && !parseError">
-      <div class="detected small">偵測到：<b>{{ def.format }}</b> · {{ def.datasets.length }} 個資料集 · {{ def.relationships.length }} 個關聯 · {{ def.metrics.length }} 個指標</div>
+      <div class="detected small">{{ tr('偵測到：') }}<b>{{ def.format }}</b> {{ tr('· {0} 個資料集 · {1} 個關聯 · {2} 個指標', def.datasets.length, def.relationships.length, def.metrics.length) }}</div>
 
       <div class="modes">
         <label :class="{ on: mode === 'merge' }"><input v-model="mode" type="radio" value="merge" />
-          <span><b>合併</b>（建議）<br /><span class="muted small">只更新檔案裡有填的項目，其他說明與關聯保留</span></span>
+          <span><b>{{ tr('合併') }}</b>{{ tr('（建議）') }}<br /><span class="muted small">{{ tr('只更新檔案裡有填的項目，其他說明與關聯保留') }}</span></span>
         </label>
         <label :class="{ on: mode === 'replace' }"><input v-model="mode" type="radio" value="replace" />
-          <span><b>覆蓋</b><br /><span class="muted small">先清除目前所有說明、關聯與指標，只保留檔案內容（範例參數保留）</span></span>
+          <span><b>{{ tr('覆蓋') }}</b><br /><span class="muted small">{{ tr('先清除目前所有說明、關聯與指標，只保留檔案內容（範例參數保留）') }}</span></span>
         </label>
       </div>
 
       <div class="chips">
-        <span class="chip ok">更新 {{ summary.updated }} 個資料集</span>
-        <span class="chip ok">{{ summary.fields }} 個欄位說明</span>
-        <span v-if="summary.relAdded" class="chip ok">新增 {{ summary.relAdded }} 個關聯</span>
-        <span v-if="plan.notesChanged" class="chip ok">指標 / 筆記更新</span>
-        <span v-if="summary.same" class="chip">{{ summary.same }} 個不變</span>
-        <span v-if="summary.missing" class="chip warn">{{ summary.missing }} 個找不到對應資料集</span>
-        <span v-if="plan.removedRelationships" class="chip warn">移除 {{ plan.removedRelationships }} 個關聯</span>
+        <span class="chip ok">{{ tr('更新 {0} 個資料集', summary.updated) }}</span>
+        <span class="chip ok">{{ tr('{0} 個欄位說明', summary.fields) }}</span>
+        <span v-if="summary.relAdded" class="chip ok">{{ tr('新增 {0} 個關聯', summary.relAdded) }}</span>
+        <span v-if="plan.notesChanged" class="chip ok">{{ tr('指標 / 筆記更新') }}</span>
+        <span v-if="summary.same" class="chip">{{ tr('{0} 個不變', summary.same) }}</span>
+        <span v-if="summary.missing" class="chip warn">{{ tr('{0} 個找不到對應資料集', summary.missing) }}</span>
+        <span v-if="plan.removedRelationships" class="chip warn">{{ tr('移除 {0} 個關聯', plan.removedRelationships) }}</span>
       </div>
 
       <table class="grid">
-        <thead><tr><th>檔案中的資料集</th><th>對應到</th><th>變更</th><th>狀態</th></tr></thead>
+        <thead><tr><th>{{ tr('檔案中的資料集') }}</th><th>{{ tr('對應到') }}</th><th>{{ tr('變更') }}</th><th>{{ tr('狀態') }}</th></tr></thead>
         <tbody>
           <tr v-for="(d, i) in rows" :key="i" :class="d.status">
             <td><code>{{ d.def.source ? d.def.source + ' / ' : '' }}{{ d.def.dataset }}</code></td>
-            <td>{{ d.target?.label ?? (d.candidates?.length ? '多個同名：' + d.candidates.join('、') : '—') }}</td>
+            <td>{{ d.target?.label ?? (d.candidates?.length ? tr('多個同名：') + d.candidates.join('、') : '—') }}</td>
             <td class="small">
               <template v-if="d.target">
-                <span v-if="d.descriptionChanged">資料集說明 · </span>
-                <span v-if="d.fieldsChanged">{{ d.fieldsChanged }} 個欄位說明 · </span>
-                <span v-if="d.hiddenChanged">隱藏 · </span>
-                <span v-if="d.sampleArgsChanged">範例參數 · </span>
-                <span v-if="d.unknownFields.length" class="warn-text" :title="d.unknownFields.join('、')">{{ d.unknownFields.length }} 個欄位目前資料裡沒有（仍會匯入）</span>
+                <span v-if="d.descriptionChanged">{{ tr('資料集說明 ·') }} </span>
+                <span v-if="d.fieldsChanged">{{ tr('{0} 個欄位說明 ·', d.fieldsChanged) }} </span>
+                <span v-if="d.hiddenChanged">{{ tr('隱藏 ·') }} </span>
+                <span v-if="d.sampleArgsChanged">{{ tr('範例參數 ·') }} </span>
+                <span v-if="d.unknownFields.length" class="warn-text" :title="d.unknownFields.join('、')">{{ tr('{0} 個欄位目前資料裡沒有（仍會匯入）', d.unknownFields.length) }}</span>
               </template>
-              <span v-else-if="d.status === 'ambiguous'" class="warn-text">請在檔案加上「資料來源」欄區分</span>
-              <span v-else class="warn-text">目前的資料來源沒有這個資料集，會略過</span>
+              <span v-else-if="d.status === 'ambiguous'" class="warn-text">{{ tr('請在檔案加上「資料來源」欄區分') }}</span>
+              <span v-else class="warn-text">{{ tr('目前的資料來源沒有這個資料集，會略過') }}</span>
             </td>
             <td><span class="st" :class="d.status">{{ statusText[d.status] }}</span></td>
           </tr>
-          <tr v-if="!rows.length"><td colspan="4" class="muted">沒有需要變更的資料集。</td></tr>
+          <tr v-if="!rows.length"><td colspan="4" class="muted">{{ tr('沒有需要變更的資料集。') }}</td></tr>
         </tbody>
       </table>
-      <button v-if="summary.same" class="link small" @click="showSame = !showSame">{{ showSame ? '隱藏' : '顯示' }}不變的資料集</button>
+      <button v-if="summary.same" class="link small" @click="showSame = !showSame">{{ tr('{0}不變的資料集', showSame ? tr('隱藏') : tr('顯示')) }}</button>
 
       <div v-if="plan.relationships.length" class="rels small">
-        <b>關聯</b>
+        <b>{{ tr('關聯') }}</b>
         <div v-for="(r, i) in plan.relationships" :key="i" :class="r.status">
-          <code>{{ r.label }}</code> — {{ r.status === 'add' ? '新增' : r.status === 'exists' ? '已存在' : '略過（' + r.reason + '）' }}
+          <code>{{ r.label }}</code> — {{ r.status === 'add' ? tr('新增') : r.status === 'exists' ? tr('已存在') : tr('略過（') + r.reason + '）' }}
         </div>
       </div>
 
@@ -170,9 +170,9 @@ const statusText = { update: '更新', same: '不變', notFound: '找不到', am
     </template>
 
     <template #footer>
-      <button class="btn" @click="emit('close')">取消</button>
+      <button class="btn" @click="emit('close')">{{ tr('取消') }}</button>
       <button class="btn primary" :disabled="!hasChanges || saving" @click="apply">
-        <span v-if="saving" class="spinner sm" /> {{ mode === 'replace' ? '覆蓋並儲存' : '套用並儲存' }}
+        <span v-if="saving" class="spinner sm" /> {{ mode === 'replace' ? tr('覆蓋並儲存') : tr('套用並儲存') }}
       </button>
     </template>
   </Modal>

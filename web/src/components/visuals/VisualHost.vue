@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
@@ -55,7 +56,7 @@ function closeMenu(e?: Event) {
 onBeforeUnmount(() => window.removeEventListener('mousedown', closeMenu, { capture: true }))
 const pointLabel = computed(() => {
   const c = menu.value?.category
-  return c === null || c === undefined ? '這個點' : `「${formatValue(c as Scalar)}」`
+  return c === null || c === undefined ? tr('這個點') : `「${formatValue(c as Scalar)}」`
 })
 function askPoint() {
   const p = menu.value
@@ -105,8 +106,8 @@ function exportCsv() {
     @mousedown="emit('select')"
   >
     <div v-if="isText && editable" class="text-tools tools" @mousedown.stop>
-      <button class="btn-icon sm" title="複製" @click="emit('duplicate')"><Icon name="copy" :size="14" /></button>
-      <button class="btn-icon sm" title="刪除" @click="emit('remove')"><Icon name="trash" :size="14" /></button>
+      <button class="btn-icon sm" :title="tr('複製')" @click="emit('duplicate')"><Icon name="copy" :size="14" /></button>
+      <button class="btn-icon sm" :title="tr('刪除')" @click="emit('remove')"><Icon name="trash" :size="14" /></button>
     </div>
     <header v-if="!isText">
       <div class="titles">
@@ -114,13 +115,13 @@ function exportCsv() {
         <div v-if="widget.subtitle" class="subtitle" :title="widget.subtitle">{{ widget.subtitle }}</div>
       </div>
       <div class="tools" @mousedown.stop>
-        <span v-if="widget.field && isChart" class="hint" title="點選圖表中的項目可交叉篩選整份報表"><Icon name="filter" :size="12" /></span>
-        <button v-if="askable" class="btn-icon sm ask" title="問 Copilot：針對這張圖提問（也可以在資料點上按右鍵）" @click="emit('ask')"><Icon name="sparkle" :size="14" /></button>
-        <button class="btn-icon sm" title="焦點模式" @click="emit('focus')"><Icon name="focus" :size="14" /></button>
-        <button class="btn-icon sm" title="匯出資料（CSV）" :disabled="!result?.rows.length" @click="exportCsv"><Icon name="download" :size="14" /></button>
+        <span v-if="widget.field && isChart" class="hint" :title="tr('點選圖表中的項目可交叉篩選整份報表')"><Icon name="filter" :size="12" /></span>
+        <button v-if="askable" class="btn-icon sm ask" :title="tr('問 Copilot：針對這張圖提問（也可以在資料點上按右鍵）')" @click="emit('ask')"><Icon name="sparkle" :size="14" /></button>
+        <button class="btn-icon sm" :title="tr('焦點模式')" @click="emit('focus')"><Icon name="focus" :size="14" /></button>
+        <button class="btn-icon sm" :title="tr('匯出資料（CSV）')" :disabled="!result?.rows.length" @click="exportCsv"><Icon name="download" :size="14" /></button>
         <template v-if="editable">
-          <button class="btn-icon sm" title="複製" @click="emit('duplicate')"><Icon name="copy" :size="14" /></button>
-          <button class="btn-icon sm" title="刪除" @click="emit('remove')"><Icon name="trash" :size="14" /></button>
+          <button class="btn-icon sm" :title="tr('複製')" @click="emit('duplicate')"><Icon name="copy" :size="14" /></button>
+          <button class="btn-icon sm" :title="tr('刪除')" @click="emit('remove')"><Icon name="trash" :size="14" /></button>
         </template>
       </div>
     </header>
@@ -129,13 +130,13 @@ function exportCsv() {
       <TextVisual v-if="isText" :widget="widget" :editable="editable" />
       <div v-else-if="!result" class="state">
         <span v-if="loading" class="spinner" />
-        <span v-else class="muted">尚未執行</span>
+        <span v-else class="muted">{{ tr('尚未執行') }}</span>
       </div>
       <div v-else-if="result.error" class="state error">
         <ErrorHint :error="result.error" compact class="hint-box" />
       </div>
       <HtmlVisual v-else-if="widget.type === 'html'" :result="result" />
-      <div v-else-if="!result.rows.length && widget.type !== 'kpi'" class="state muted">沒有資料</div>
+      <div v-else-if="!result.rows.length && widget.type !== 'kpi'" class="state muted">{{ tr('沒有資料') }}</div>
 
       <KpiVisual v-else-if="widget.type === 'kpi'" :widget="widget" :result="result" />
       <TableVisual v-else-if="widget.type === 'table'" :widget="widget" :result="result" :highlight="highlight" @pick="v => emit('pick', v)" @point="openMenu" />
@@ -147,11 +148,11 @@ function exportCsv() {
     </div>
     <Teleport to="body">
       <div v-if="menu" class="point-menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @mousedown.stop>
-        <button v-if="askable" @click="askPoint"><Icon name="sparkle" :size="13" /> 問 Copilot：{{ pointLabel }}</button>
-        <button v-if="widget.field && menu.category !== undefined" @click="filterPoint"><Icon name="filter" :size="13" /> 用{{ pointLabel }}篩選報表</button>
+        <button v-if="askable" @click="askPoint"><Icon name="sparkle" :size="13" /> {{ tr('問 Copilot：{0}', pointLabel) }}</button>
+        <button v-if="widget.field && menu.category !== undefined" @click="filterPoint"><Icon name="filter" :size="13" /> {{ tr('用{0}篩選報表', pointLabel) }}</button>
       </div>
     </Teleport>
-    <footer v-if="result?.truncated" class="muted">僅顯示前 {{ result.rows.length.toLocaleString() }} 列</footer>
+    <footer v-if="result?.truncated" class="muted">{{ tr('僅顯示前 {0} 列', result.rows.length.toLocaleString()) }}</footer>
   </section>
 </template>
 

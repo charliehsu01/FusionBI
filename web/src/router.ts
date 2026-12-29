@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { createRouter, createWebHistory } from 'vue-router'
 import { setPageTitle } from '@/utils/brand'
 import { BASE } from '@/utils/base'
@@ -7,18 +8,20 @@ import { useAuthStore } from '@/stores/auth'
 export const router = createRouter({
   history: createWebHistory(BASE),
   routes: [
-    { path: '/', name: 'home', component: HomeView, meta: { title: '首頁' } },
-    { path: '/reports/:id', name: 'report', component: () => import('@/views/ReportView.vue'), meta: { title: '報表' } },
-    { path: '/data', name: 'data', component: () => import('@/views/DataView.vue'), meta: { title: '工具' } },
-    { path: '/model', name: 'model', component: () => import('@/views/ModelView.vue'), meta: { title: '治理' } },
-    { path: '/view/:id', name: 'view', component: () => import('@/views/ViewerView.vue'), meta: { title: '常駐顯示', bare: true, public: true } },
-    { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { title: '設定', admin: true } },
+    { path: '/', name: 'home', component: HomeView, meta: { title: tr('首頁') } },
+    { path: '/reports/:id', name: 'report', component: () => import('@/views/ReportView.vue'), meta: { title: tr('報表') } },
+    { path: '/data', name: 'data', component: () => import('@/views/DataView.vue'), meta: { title: tr('工具') } },
+    { path: '/model', name: 'model', component: () => import('@/views/ModelView.vue'), meta: { title: tr('治理') } },
+    { path: '/my-data', name: 'mydata', component: () => import('@/views/MyDataView.vue'), meta: { title: tr('個人資料') } },
+    { path: '/view/:id', name: 'view', component: () => import('@/views/ViewerView.vue'), meta: { title: tr('常駐顯示'), bare: true, public: true } },
+    { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { title: tr('設定'), admin: true } },
+    { path: '/access', name: 'access', component: () => import('@/views/AccessView.vue'), meta: { title: tr('角色與權限'), accessAdmin: true } },
     // 其他系統的 iframe 嵌入（用短效 token 換嵌入連線，不需要登入 FusionBI）
-    { path: '/embed/:id', name: 'embed', component: () => import('@/views/EmbedView.vue'), meta: { title: '報表', bare: true, public: true } },
-    { path: '/auth/entra/callback', name: 'entra-callback', component: () => import('@/views/EntraCallbackView.vue'), meta: { title: '登入中', bare: true, public: true } },
+    { path: '/embed/:id', name: 'embed', component: () => import('@/views/EmbedView.vue'), meta: { title: tr('報表'), bare: true, public: true } },
+    { path: '/auth/entra/callback', name: 'entra-callback', component: () => import('@/views/EntraCallbackView.vue'), meta: { title: tr('登入中'), bare: true, public: true } },
     // 系統管理員的帳號密碼登入（設定了單一登入也一定進得來；可以加入書籤）
     { path: '/admin-login', redirect: { name: 'login', query: { local: '1' } } },
-    { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: '登入', bare: true, public: true } },
+    { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: tr('登入'), bare: true, public: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
@@ -37,6 +40,7 @@ router.beforeEach(async to => {
     return { name: 'login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} }
   }
   if (to.meta.admin && !auth.isAdmin) return { name: 'home' }
+  if (to.meta.accessAdmin && !auth.canManageAccess) return { name: 'home' }
   return true
 })
 

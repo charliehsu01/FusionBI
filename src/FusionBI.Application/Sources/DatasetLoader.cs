@@ -16,6 +16,7 @@ public sealed class DatasetLoader(
     ISettingsStore settingsStore,
     IMemoryCache cache,
     Uploads.UploadService uploads,
+    Access.ToolAccessService access,
     ILogger<DatasetLoader> logger)
 {
     public async Task<DatasetLoadResult> LoadAsync(string name, string sourceId, string tool, JsonObject args, bool refresh, CancellationToken ct, string? dataPath = null)
@@ -29,6 +30,9 @@ public sealed class DatasetLoader(
             return new(name, sourceId, tool, [], false, 0, $"找不到資料來源「{sourceId}」，請到設定頁確認。");
         if (!connection.Enabled)
             return new(name, sourceId, tool, [], false, 0, $"資料來源「{connection.Name}」已停用。");
+        // 角色權限：沒有開放這個工具就不取資料（快取裡有也不給）
+        if (!(await access.ScopeAsync(ct)).Allows(connection, tool))
+            return new(name, sourceId, tool, [], false, 0, Access.ToolAccessService.DeniedMessage(connection, tool));
 
         var key = $"data|{sourceId}|{connection.Fingerprint().GetHashCode(StringComparison.Ordinal)}|{tool}|{FusionJson.Canonical(args)}|{dataPath}";
         if (!refresh && cache.TryGetValue(key, out IReadOnlyList<JsonObject>? cached) && cached is not null)
@@ -85,7 +89,7 @@ public sealed class DatasetLoader(
 }
 
 /// <summary>資料來源的 CRUD 與連線測試。</summary>
-public sealed class DataSourceService(ISettingsStore settingsStore, IConnectorRegistry connectors)
+public sealed class DataSourceService(ISettingsStore settingsStore, IConnectorRegistry connectors, Access.ToolAccessService access)
 {
     /// <summary>呼叫 tool 一次，回傳內容的結構（「資料位置」選擇器用）。一般使用者也可以：只用管理員設定好的連線。</summary>
     public async Task<DataShape> ExploreAsync(string sourceId, string tool, JsonObject args, CancellationToken ct)
@@ -93,6 +97,7 @@ public sealed class DataSourceService(ISettingsStore settingsStore, IConnectorRe
         var connection = (await settingsStore.GetAsync(ct)).Sources.FirstOrDefault(s => s.Id == sourceId)
                          ?? throw new KeyNotFoundException($"找不到資料來源「{sourceId}」。");
         if (!connection.Enabled) throw new ArgumentException($"資料來源「{connection.Name}」已停用。");
+        await access.EnsureAsync(connection, tool, ct);
         return await connectors.Get(connection.Kind).ExploreAsync(connection, tool, args, ct);
     }
 

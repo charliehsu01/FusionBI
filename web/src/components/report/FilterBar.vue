@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import FilterEditor from '@/components/panes/FilterEditor.vue'
@@ -48,17 +49,17 @@ const filters = computed(() => report.spec?.filters ?? [])
 const short = (f: string) => f.split('.').pop() || f
 
 function summary(f: FilterSpec) {
-  if (!f.field) return { name: '新篩選', text: '選擇欄位' }
+  if (!f.field) return { name: tr('新篩選'), text: tr('選擇欄位') }
   const name = short(f.field)
   const v = f.values.filter(x => x !== null && x !== '')
-  if (!v.length) return { name, text: '全部' }
+  if (!v.length) return { name, text: tr('全部') }
   switch (f.operator) {
-    case 'in': return { name, text: v.length > 2 ? `${v.slice(0, 2).join('、')} 等 ${v.length} 項` : v.join('、') }
-    case 'notIn': return { name, text: '排除 ' + (v.length > 2 ? `${v.length} 項` : v.join('、')) }
+    case 'in': return { name, text: v.length > 2 ? tr('{0} 等 {1} 項', v.slice(0, 2).join('、'), v.length) : v.join('、') }
+    case 'notIn': return { name, text: tr('排除 ') + (v.length > 2 ? tr('{0} 項', v.length) : v.join('、')) }
     case 'between': return { name, text: `${v[0] ?? '…'} ~ ${v[1] ?? '…'}` }
     case 'gte': return { name, text: `≥ ${v[0]}` }
     case 'lte': return { name, text: `≤ ${v[0]}` }
-    case 'contains': return { name, text: `包含「${v[0]}」` }
+    case 'contains': return { name, text: tr('包含「{0}」', v[0]) }
     default: return { name, text: v.join('、') }
   }
 }
@@ -114,11 +115,11 @@ const empty = computed(() => !params.value.length && !filters.value.length && !a
 
 <template>
   <div v-if="!(props.viewer && empty)" ref="bar" class="fbar">
-    <span class="lead"><Icon name="filter" :size="14" /> 篩選</span>
+    <span class="lead"><Icon name="filter" :size="14" /> {{ tr('篩選') }}</span>
 
     <!-- 日期區間 -->
     <div v-if="range" class="ctl" :title="`${range.s.name} / ${range.e.name}`">
-      <span class="lbl">日期</span>
+      <span class="lbl">{{ tr('日期') }}</span>
       <input type="date" :value="report.params[range.s.name] ?? ''" @change="e => setParam(range!.s.name, (e.target as HTMLInputElement).value)" />
       <span class="arrow">→</span>
       <input type="date" :value="report.params[range.e.name] ?? ''" @change="e => setParam(range!.e.name, (e.target as HTMLInputElement).value)" />
@@ -140,24 +141,24 @@ const empty = computed(() => !params.value.length && !filters.value.length && !a
       <div v-if="openIdx === i" class="pop">
         <FilterEditor :filter="f" :editable="editable" @remove="removeFilter(i)" />
         <div class="pop-foot">
-          <span class="muted small">{{ editable ? '關閉後自動套用' : props.viewer ? '報表設定的篩選條件' : '閱讀模式只能查看，切到「編輯」才能修改' }}</span>
-          <button class="btn sm primary" @click="close">完成</button>
+          <span class="muted small">{{ editable ? tr('關閉後自動套用') : props.viewer ? tr('報表設定的篩選條件') : tr('閱讀模式只能查看，切到「編輯」才能修改') }}</span>
+          <button class="btn sm primary" @click="close">{{ tr('完成') }}</button>
         </div>
       </div>
     </div>
-    <button v-if="editable" class="add" title="新增報表篩選" @click="addFilter"><Icon name="plus" :size="12" /> 篩選</button>
+    <button v-if="editable" class="add" :title="tr('新增報表篩選')" @click="addFilter"><Icon name="plus" :size="12" /> {{ tr('篩選') }}</button>
 
     <!-- 作用中的交叉篩選 -->
     <template v-if="active.length">
       <span class="sep" />
-      <span v-for="a in active" :key="a.key" class="chip" :title="'由圖表點選或交叉分析篩選器產生'">
+      <span v-for="a in active" :key="a.key" class="chip" :title="tr('由圖表點選或交叉分析篩選器產生')">
         <Icon name="filter" :size="10" /> {{ a.label }}：{{ a.values }}
-        <button title="清除" @click="a.clear()"><Icon name="close" :size="10" /></button>
+        <button :title="tr('清除')" @click="a.clear()"><Icon name="close" :size="10" /></button>
       </span>
-      <button class="clear" @click="report.clearFilters()">全部清除</button>
+      <button class="clear" @click="report.clearFilters()">{{ tr('全部清除') }}</button>
     </template>
 
-    <span v-if="empty && !props.viewer" class="muted small">這份報表還沒有篩選。點圖表中的項目可以交叉篩選。</span>
+    <span v-if="empty && !props.viewer" class="muted small">{{ tr('這份報表還沒有篩選。點圖表中的項目可以交叉篩選。') }}</span>
     <span v-if="report.running" class="spinner sm" />
   </div>
 </template>

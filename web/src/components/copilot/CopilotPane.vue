@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, dateLocale } from '@/i18n'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
@@ -73,7 +74,7 @@ const dragging = ref(false)
 async function addImages(files: File[]) {
   for (const f of files) {
     if (images.value.length >= MAX_IMAGES) {
-      app.notify('error', `一次最多附 ${MAX_IMAGES} 張圖片`)
+      app.notify('error', tr('一次最多附 {0} 張圖片', MAX_IMAGES))
       break
     }
     try {
@@ -106,7 +107,7 @@ const enabledSources = computed(() => app.status?.sources.filter(s => s.enabled)
 /** 這份報表用到的資料來源（歡迎訊息只列這些，不列出所有已開放的來源） */
 const reportSourceNames = computed(() => {
   const ids = [...new Set(report.spec?.datasets.map(d => d.source) ?? [])]
-  return ids.map(id => shortName(app.status?.sources.find(s => s.id === id)?.name ?? (id === 'uploads' ? '上傳的檔案' : id)))
+  return ids.map(id => shortName(app.status?.sources.find(s => s.id === id)?.name ?? (id === 'uploads' ? tr('上傳的檔案') : id)))
 })
 /** 名稱後面括號裡的補充說明（例如「（本機模擬資料，練習用）」）在這裡省略，讓句子好讀 */
 const shortName = (name: string) => name.replace(/\s*[（(][^（）()]*[）)]\s*$/, '') || name
@@ -138,9 +139,9 @@ function removeFocus(kind: 'visual' | 'point' | 'text', id?: string) {
   if (!f.visualIds.length && !f.point && !f.text) report.copilotFocus = undefined
 }
 function focusLabel() {
-  const parts = focusVisuals.value.map(w => `「${w!.title || '未命名'}」`)
-  if (pointText.value) parts.push(`資料點「${pointText.value}」`)
-  if (focus.value?.text) parts.push(`反白「${shortText(focus.value.text)}」`)
+  const parts = focusVisuals.value.map(w => `「${w!.title || tr('未命名')}」`)
+  if (pointText.value) parts.push(tr('資料點「{0}」', pointText.value))
+  if (focus.value?.text) parts.push(tr('反白「{0}」', shortText(focus.value.text)))
   return parts.join('、')
 }
 /** 依聚焦內容建議問題 */
@@ -148,13 +149,13 @@ const focusSuggestions = computed(() => {
   if (!hasFocus.value) return []
   if (focus.value?.point && pointText.value) {
     const c = `「${pointText.value}」`
-    return [`為什麼${c}是這個數字？`, `拆解${c}的組成`, `${c}和前一期比較`, `列出${c}的明細`]
+    return [tr('為什麼{0}是這個數字？', c), tr('拆解{0}的組成', c), tr('{0}和前一期比較', c), tr('列出{0}的明細', c)]
   }
   if (focus.value?.text) {
     const t = `「${shortText(focus.value.text, 30)}」`
-    return [`解釋${t}`, `${t}背後的資料重點是什麼？`]
+    return [tr('解釋{0}', t), tr('{0}背後的資料重點是什麼？', t)]
   }
-  return ['總結這張圖的重點', '有哪些異常或值得注意的地方？', '拆解成更細的維度', '和前一期比較']
+  return [tr('總結這張圖的重點'), tr('有哪些異常或值得注意的地方？'), tr('拆解成更細的維度'), tr('和前一期比較')]
 })
 watch(() => report.copilotFocusSeq, async () => {
   await nextTick()
@@ -163,11 +164,11 @@ watch(() => report.copilotFocusSeq, async () => {
 })
 
 const imageSuggestions = computed(() => mode.value === 'agent'
-  ? ['照這張圖的版面與配色設計報表', '只參考這張圖的配色，套用到目前的報表', '說明這張圖的重點']
-  : ['這張圖和我們的資料比起來有什麼差異？', '說明這張圖的重點'])
+  ? [tr('照這張圖的版面與配色設計報表'), tr('只參考這張圖的配色，套用到目前的報表'), tr('說明這張圖的重點')]
+  : [tr('這張圖和我們的資料比起來有什麼差異？'), tr('說明這張圖的重點')])
 
-const askSuggestions = ['哪一區的營收最高？跟去年同期比較如何？', '毛利率最低的 5 個產品是哪些？', '各通路每月訂單數的趨勢', '企業客群中，哪些客戶最近 90 天沒有下單？']
-const editSuggestions = ['加一張各產品類別毛利率的橫條圖', '新增一頁「通路分析」：各通路營收、訂單數、客單價', '把明細表改成只顯示前 20 大客戶，並加上毛利欄位']
+const askSuggestions = [tr('哪一區的營收最高？跟去年同期比較如何？'), tr('毛利率最低的 5 個產品是哪些？'), tr('各通路每月訂單數的趨勢'), tr('企業客群中，哪些客戶最近 90 天沒有下單？')]
+const editSuggestions = [tr('加一張各產品類別毛利率的橫條圖'), tr('新增一頁「通路分析」：各通路營收、訂單數、客單價'), tr('把明細表改成只顯示前 20 大客戶，並加上毛利欄位')]
 const suggestions = computed(() => mode.value === 'ask' ? askSuggestions : [askSuggestions[0], askSuggestions[2], editSuggestions[0], editSuggestions[1]])
 /** 正在做什麼（顯示在「思考中」） */
 const phase = ref<'ask' | 'edit'>('ask')
@@ -205,7 +206,7 @@ async function generateFromBrief(g: NonNullable<typeof report.pendingGenerate>) 
   busy.value = true
   phase.value = 'edit'
   const tasks = taskList(!!g.polish, true)
-  const refineLabel = g.images?.length ? `整理需求、看 ${g.images.length} 張參考圖片` : '整理需求、對照資料欄位'
+  const refineLabel = g.images?.length ? tr('整理需求、看 {0} 張參考圖片', g.images.length) : tr('整理需求、對照資料欄位')
   setTask(tasks, { id: 'refine', label: refineLabel, state: 'running' })
   void scrollDown()
   try {
@@ -235,12 +236,12 @@ async function generateFromBrief(g: NonNullable<typeof report.pendingGenerate>) 
 
 // ── 任務清單：產生報表時每個步驟完成就打勾（後端即時回報） ──
 const TASK_PLAN: GenerationStep[] = [
-  { id: 'design', label: 'AI 設計版面、撰寫查詢', state: 'pending' },
-  { id: 'check', label: '驗證規格並試跑查詢', state: 'pending' },
+  { id: 'design', label: tr('AI 設計版面、撰寫查詢'), state: 'pending' },
+  { id: 'check', label: tr('驗證規格並試跑查詢'), state: 'pending' },
 ]
 const POLISH_PLAN: GenerationStep[] = [
-  { id: 'polish', label: '美化檢查：標題、副標題、KPI 樣式、配色', state: 'pending' },
-  { id: 'polish-check', label: '驗證美化後的結果', state: 'pending' },
+  { id: 'polish', label: tr('美化檢查：標題、副標題、KPI 樣式、配色'), state: 'pending' },
+  { id: 'polish-check', label: tr('驗證美化後的結果'), state: 'pending' },
 ]
 /** 新增一則任務清單訊息，先列出預計的步驟（灰色），之後依後端回報更新 */
 function taskList(polish: boolean, refine = false): Message {
@@ -248,7 +249,7 @@ function taskList(polish: boolean, refine = false): Message {
     role: 'assistant',
     text: '',
     tasks: [
-      ...(refine ? [{ id: 'refine', label: '整理需求、對照資料欄位', state: 'pending' as const }] : []),
+      ...(refine ? [{ id: 'refine', label: tr('整理需求、對照資料欄位'), state: 'pending' as const }] : []),
       ...TASK_PLAN.map(t => ({ ...t })),
       ...(polish ? POLISH_PLAN.map(t => ({ ...t })) : []),
     ],
@@ -269,8 +270,8 @@ function finishTasks(m: Message, ok: boolean, problems = 0) {
     else if (t.state === 'pending') t.state = 'skipped'
   }
   if (ok) m.tasks?.push(problems
-    ? { id: 'finish', label: '已放到報表上，但仍有問題需要手動修正', detail: `${problems} 個問題，詳見下方說明`, state: 'failed' }
-    : { id: 'finish', label: '完成，視覺效果已放到報表上', state: 'done' })
+    ? { id: 'finish', label: tr('已放到報表上，但仍有問題需要手動修正'), detail: tr('{0} 個問題，詳見下方說明', problems), state: 'failed' }
+    : { id: 'finish', label: tr('完成，視覺效果已放到報表上'), state: 'done' })
 }
 /** 中途驗證發現問題、後面會自動修正的那一步：用黃色「需修正」，不算失敗 */
 function isRetry(tasks: GenerationStep[], i: number) {
@@ -289,12 +290,12 @@ watch(() => [report.pendingGenerate, hasData.value, configured.value], flushGene
 /** 清除這份報表的對話紀錄：之後的提問不會再帶入先前的對話（報表本身不變） */
 function clearChat() {
   if (busy.value || !messages.value.length) return
-  if (!confirm('清除這份報表的 Copilot 對話紀錄？\n\n報表本身不會改變；之後的提問不會再參考先前的對話。')) return
+  if (!confirm(tr('清除這份報表的 Copilot 對話紀錄？\n\n報表本身不會改變；之後的提問不會再參考先前的對話。'))) return
   copilot.clear(sessionKey.value)
 }
 
 async function send(text = input.value) {
-  const q = text.trim() || (images.value.length && mode.value === 'agent' ? '照這張圖的版面與配色設計報表' : '')
+  const q = text.trim() || (images.value.length && mode.value === 'agent' ? tr('照這張圖的版面與配色設計報表') : '')
   if (!q || busy.value) return
   input.value = ''
   const attached = images.value
@@ -322,7 +323,7 @@ async function send(text = input.value) {
       if (!hasData.value) {
         report.pendingPrompt = r.editInstruction
         report.showAddData = true
-        push({ role: 'assistant', text: '要建立報表，請先選擇要用的資料集；選好後我會接著建立。' })
+        push({ role: 'assistant', text: tr('要建立報表，請先選擇要用的資料集；選好後我會接著建立。') })
         return
       }
       await runEdit(r.editInstruction, attached, false)
@@ -367,12 +368,12 @@ async function runEdit(instruction: string, attached: string[], standalone: bool
     push({
       role: 'assistant',
       text: (target
-        ? `已製作頁面「${target.name}」，共 ${target.widgets.length} 個視覺效果。`
-        : (before && before.pages.some(p => p.widgets.length) ? '已依需求修改報表' : '已建立報表') + `「${r.spec.title}」，共 ${r.spec.pages.length} 頁、${r.spec.pages.reduce((n, p) => n + p.widgets.length, 0)} 個視覺效果。`) +
-        (landing && r.spec.pages.length > 1 && !target ? `\n\n目前顯示「${r.spec.pages.find(p => p.id === landing)?.name}」。` : '') +
-        (attached.length && r.spec.theme ? '\n\n已依參考圖片設定報表主題，可在「常用 → 主題」微調顏色。' : '') +
-        (r.warnings.length ? '\n\n**仍有問題需要手動修正：**\n' + r.warnings.map(w => '- ' + w).join('\n') : '\n\n確認畫面無誤後，按上方「儲存」即可。之後每次開啟都會依這份規格固定產生，不再經過 AI。'),
-      meta: `${r.model} · 呼叫 ${r.attempts} 次${r.polished ? ' · 已美化' : ''} · ${Math.round((Date.now() - started) / 1000)} 秒`,
+        ? tr('已製作頁面「{0}」，共 {1} 個視覺效果。', target.name, target.widgets.length)
+        : (before && before.pages.some(p => p.widgets.length) ? tr('已依需求修改報表') : tr('已建立報表')) + tr('「{0}」，共 {1} 頁、{2} 個視覺效果。', r.spec.title, r.spec.pages.length, r.spec.pages.reduce((n, p) => n + p.widgets.length, 0))) +
+        (landing && r.spec.pages.length > 1 && !target ? tr('\n\n目前顯示「{0}」。', r.spec.pages.find(p => p.id === landing)?.name) : '') +
+        (attached.length && r.spec.theme ? tr('\n\n已依參考圖片設定報表主題，可在「常用 → 主題」微調顏色。') : '') +
+        (r.warnings.length ? tr('\n\n**仍有問題需要手動修正：**\n') + r.warnings.map(w => '- ' + w).join('\n') : tr('\n\n確認畫面無誤後，按上方「儲存」即可。之後每次開啟都會依這份規格固定產生，不再經過 AI。')),
+      meta: tr('{0} · 呼叫 {1} 次{2} · {3} 秒', r.model, r.attempts, r.polished ? tr(' · 已美化') : '', Math.round((Date.now() - started) / 1000)),
       error: r.warnings.length > 0,
     })
   } catch (e) {
@@ -403,7 +404,7 @@ function pin(m: Message) {
   if (!m.visual) return
   report.pin(m.visual)
   m.pinned = true
-  app.notify('success', '已釘選到「' + (report.page?.name ?? '') + '」')
+  app.notify('success', tr('已釘選到「') + (report.page?.name ?? '') + '」')
 }
 </script>
 
@@ -412,49 +413,49 @@ function pin(m: Message) {
     <div class="pane-head">
       <h2><Icon name="sparkle" /> Copilot</h2>
       <div class="head-actions">
-        <button class="btn-icon" title="清除對話紀錄（重新開始）" :disabled="busy || !messages.length" @click="clearChat"><Icon name="trash" /></button>
-        <button class="btn-icon" title="關閉" @click="report.pane = null"><Icon name="right" /></button>
+        <button class="btn-icon" :title="tr('清除對話紀錄（重新開始）')" :disabled="busy || !messages.length" @click="clearChat"><Icon name="trash" /></button>
+        <button class="btn-icon" :title="tr('關閉')" @click="report.pane = null"><Icon name="right" /></button>
       </div>
     </div>
 
     <div ref="list" class="messages">
-      <div v-if="report.embed && embedAvailable === false" class="notice"><Icon name="info" /> 這個畫面目前沒有開放 Copilot（系統還沒有設定 AI 模型）。</div>
+      <div v-if="report.embed && embedAvailable === false" class="notice"><Icon name="info" /> {{ tr('這個畫面目前沒有開放 Copilot（系統還沒有設定 AI 模型）。') }}</div>
       <div v-else-if="!configured && !report.embed" class="notice">
-        <Icon name="key" /> 尚未設定 AI 模型。
+        <Icon name="key" /> {{ tr('尚未設定 AI 模型。') }}
         <template v-if="auth.isAdmin">
-          <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'ai' } })">前往設定</a>
-          選擇 OpenAI、Azure OpenAI、Azure AI Foundry 或 Anthropic Claude。
+          <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'ai' } })">{{ tr('前往設定') }}</a>
+          {{ tr('選擇 OpenAI、Azure OpenAI、Azure AI Foundry 或 Anthropic Claude。') }}
         </template>
-        <template v-else>請聯絡系統管理員設定 AI 模型。你仍然可以用「新增視覺效果」手動建立報表。</template>
+        <template v-else>{{ tr('請聯絡系統管理員設定 AI 模型。你仍然可以用「新增視覺效果」手動建立報表。') }}</template>
       </div>
 
       <div v-if="!messages.length" class="welcome">
         <div class="logo"><Icon name="sparkle" :size="28" /></div>
         <p>
-          用自然語言詢問資料，我會附上{{ askOnly ? '圖表說明' : '可以釘選到報表的圖表' }}。
-          <template v-if="reportSourceNames.length">主要使用<span :title="reportSourceNames.join('\n')">這份報表的資料</span>，需要時也會查詢其他已開放的資料來源並跨來源融合。</template>
-          <template v-else>資料來自系統管理員開放的 <b :title="enabledSources.map(s => s.name).join('\n')">{{ enabledSources.length }} 個資料來源</b>，需要時跨來源融合後回答。</template>
+          {{ tr('用自然語言詢問資料，我會附上{0}。', askOnly ? tr('圖表說明') : tr('可以釘選到報表的圖表')) }}
+          <template v-if="reportSourceNames.length">{{ tr('主要使用') }}<span :title="reportSourceNames.join('\n')">{{ tr('這份報表的資料') }}</span>{{ tr('，需要時也會查詢其他已開放的資料來源並跨來源融合。') }}</template>
+          <template v-else>{{ tr('資料來自系統管理員開放的') }} <b :title="enabledSources.map(s => s.name).join('\n')">{{ tr('{0} 個資料來源', enabledSources.length) }}</b>{{ tr('，需要時跨來源融合後回答。') }}</template>
         </p>
-        <p v-if="askOnly" class="mode-note"><b>Ask 模式</b>：{{ report.snapshot ? `根據 ${new Date(report.snapshot.publishedAt).toLocaleString('zh-TW')} 發佈的快照回答，` : '只查詢這份報表的資料，' }}不會修改報表。</p>
+        <p v-if="askOnly" class="mode-note"><b>{{ tr('Ask 模式') }}</b>{{ tr('：{0}不會修改報表。', report.snapshot ? tr('根據 {0} 發佈的快照回答，', new Date(report.snapshot.publishedAt).toLocaleString(dateLocale)) : tr('只查詢這份報表的資料，')) }}</p>
         <p v-else-if="mode === 'agent'" class="mode-note">
-          <b>Agent 模式</b>：也可以直接說「加一張…的圖」「把這張改成…」，我會修改報表並先試跑驗證{{ hasData ? `（只使用這份報表的 ${report.spec?.datasets.length} 個資料集）` : '；還沒選資料集時會先請你選擇' }}。
+          <b>{{ tr('Agent 模式') }}</b>{{ tr('：也可以直接說「加一張…的圖」「把這張改成…」，我會修改報表並先試跑驗證{0}。', hasData ? tr('（只使用這份報表的 {0} 個資料集）', report.spec?.datasets.length) : tr('；還沒選資料集時會先請你選擇')) }}
         </p>
-        <p v-else class="mode-note"><b>Ask 模式</b>：只回答問題，不會修改報表。</p>
+        <p v-else class="mode-note"><b>{{ tr('Ask 模式') }}</b>{{ tr('：只回答問題，不會修改報表。') }}</p>
         <button v-for="s in suggestions" :key="s" class="suggestion" :disabled="!configured" @click="send(s)">{{ s }}</button>
       </div>
 
       <div v-for="(m, i) in messages" :key="i" class="msg" :class="[m.role, { error: m.error }]">
         <template v-if="m.role === 'user'">
-          <div v-if="m.focus" class="asked-about"><Icon name="target" :size="11" /> 針對 {{ m.focus }}</div>
-          <div v-if="m.images" class="sent-images"><img v-for="(src, j) in m.images" :key="j" :src="src" alt="附加的圖片" /></div>
+          <div v-if="m.focus" class="asked-about"><Icon name="target" :size="11" /> {{ tr('針對 {0}', m.focus) }}</div>
+          <div v-if="m.images" class="sent-images"><img v-for="(src, j) in m.images" :key="j" :src="src" :alt="tr('附加的圖片')" /></div>
           <div class="bubble">{{ m.text }}</div>
-          <details v-if="m.detail" class="detail"><summary>製作指示</summary><div class="detail-body">{{ m.detail }}</div></details>
+          <details v-if="m.detail" class="detail"><summary>{{ tr('製作指示') }}</summary><div class="detail-body">{{ m.detail }}</div></details>
         </template>
         <template v-else>
           <details v-if="m.steps?.length" class="steps">
             <summary>
               <Icon name="database" :size="12" />
-              執行了 {{ m.steps.length }} 個步驟（{{ (m.steps.reduce((s, x) => s + x.elapsedMs, 0) / 1000).toFixed(1) }} 秒）
+              {{ tr('執行了 {0} 個步驟（{1} 秒）', m.steps.length, (m.steps.reduce((s, x) => s + x.elapsedMs, 0) / 1000).toFixed(1)) }}
             </summary>
             <ol>
               <li v-for="(s, j) in m.steps" :key="j" :class="{ bad: s.isError }">{{ s.summary }}</li>
@@ -463,7 +464,7 @@ function pin(m: Message) {
           <div v-if="m.visual" class="visual-card">
             <VisualHost :widget="m.visual.widget" :result="m.visual.result" class="mini" />
             <button v-if="!askOnly" class="btn sm" :disabled="m.pinned || !report.spec" @click="pin(m)">
-              <Icon :name="m.pinned ? 'check' : 'pin'" :size="12" /> {{ m.pinned ? '已釘選' : '釘選到目前頁面' }}
+              <Icon :name="m.pinned ? 'check' : 'pin'" :size="12" /> {{ m.pinned ? tr('已釘選') : tr('釘選到目前頁面') }}
             </button>
           </div>
           <div v-if="m.text" class="answer" v-html="renderMarkdown(m.text)" />
@@ -478,32 +479,32 @@ function pin(m: Message) {
               </span>
               <span class="tl">{{ t.label }}<small v-if="t.detail">{{ t.detail }}</small></span>
               <span v-if="t.state === 'done'" class="tag done">Done</span>
-              <span v-else-if="t.state === 'running'" class="tag run">進行中</span>
-              <span v-else-if="isRetry(m.tasks, ti)" class="tag warn">需修正</span>
-              <span v-else-if="t.state === 'failed'" class="tag fail">有問題</span>
+              <span v-else-if="t.state === 'running'" class="tag run">{{ tr('進行中') }}</span>
+              <span v-else-if="isRetry(m.tasks, ti)" class="tag warn">{{ tr('需修正') }}</span>
+              <span v-else-if="t.state === 'failed'" class="tag fail">{{ tr('有問題') }}</span>
             </li>
           </ol>
-          <details v-if="m.detail" class="detail mine"><summary>整理好的製作指示</summary><div class="detail-body answer" v-html="renderMarkdown(m.detail)" /></details>
+          <details v-if="m.detail" class="detail mine"><summary>{{ tr('整理好的製作指示') }}</summary><div class="detail-body answer" v-html="renderMarkdown(m.detail)" /></details>
           <div v-if="m.meta" class="meta">{{ m.meta }}</div>
         </template>
       </div>
 
       <div v-if="busy" class="msg assistant">
-        <div v-if="phase === 'ask' || !messages[messages.length - 1]?.tasks" class="thinking"><span class="spinner sm" /> {{ phase === 'ask' ? '正在查詢資料來源並分析…' : 'AI 正在處理…' }}
-          <button v-if="phase === 'ask'" class="link" @click="stop">停止</button>
+        <div v-if="phase === 'ask' || !messages[messages.length - 1]?.tasks" class="thinking"><span class="spinner sm" /> {{ phase === 'ask' ? tr('正在查詢資料來源並分析…') : tr('AI 正在處理…') }}
+          <button v-if="phase === 'ask'" class="link" @click="stop">{{ tr('停止') }}</button>
         </div>
       </div>
     </div>
 
     <div v-if="hasFocus" class="focusbar">
       <div class="chips">
-        <span class="label">聚焦</span>
-        <span v-for="w in focusVisuals" :key="w!.id" class="chip" :title="w!.title"><Icon name="viz" :size="11" /> {{ shortText(w!.title || '未命名') }}
-          <button title="移除" @click="removeFocus('visual', w!.id)">×</button></span>
+        <span class="label">{{ tr('聚焦') }}</span>
+        <span v-for="w in focusVisuals" :key="w!.id" class="chip" :title="w!.title"><Icon name="viz" :size="11" /> {{ shortText(w!.title || tr('未命名')) }}
+          <button :title="tr('移除')" @click="removeFocus('visual', w!.id)">×</button></span>
         <span v-if="pointText" class="chip"><Icon name="target" :size="11" /> {{ shortText(pointText) }}
-          <button title="移除" @click="removeFocus('point')">×</button></span>
+          <button :title="tr('移除')" @click="removeFocus('point')">×</button></span>
         <span v-if="focus?.text" class="chip" :title="focus.text"><Icon name="quote" :size="11" /> 「{{ shortText(focus.text) }}」
-          <button title="移除" @click="removeFocus('text')">×</button></span>
+          <button :title="tr('移除')" @click="removeFocus('text')">×</button></span>
       </div>
       <div v-if="!busy" class="fsugg">
         <button v-for="s in focusSuggestions" :key="s" :disabled="!configured" @click="send(s)">{{ s }}</button>
@@ -511,10 +512,10 @@ function pin(m: Message) {
     </div>
     <div v-if="images.length" class="attachments">
       <span v-for="(src, i) in images" :key="i" class="thumb">
-        <img :src="src" alt="附加的圖片" />
-        <button title="移除" @click="images.splice(i, 1)">×</button>
+        <img :src="src" :alt="tr('附加的圖片')" />
+        <button :title="tr('移除')" @click="images.splice(i, 1)">×</button>
       </span>
-      <span class="att-hint">{{ mode === 'agent' ? 'AI 會參考圖片；要做報表時會參考版面、圖表類型與配色（不會照抄圖上的數字）' : '圖片會一起送給 AI 參考' }}</span>
+      <span class="att-hint">{{ mode === 'agent' ? tr('AI 會參考圖片；要做報表時會參考版面、圖表類型與配色（不會照抄圖上的數字）') : tr('圖片會一起送給 AI 參考') }}</span>
     </div>
     <div v-if="images.length && !busy && !input.trim()" class="img-sugg">
       <button v-for="s in imageSuggestions" :key="s" :disabled="!configured" @click="send(s)">{{ s }}</button>
@@ -525,23 +526,23 @@ function pin(m: Message) {
         v-model="input"
         rows="3"
         :disabled="!configured || busy"
-        :placeholder="mode === 'agent' ? (hasFocus ? '針對聚焦的內容提問，或請我修改它…' : '問資料，或請我建立 / 修改報表…') : (hasFocus ? '針對聚焦的內容提問…' : '詢問有關資料的問題（不會修改報表）…')"
+        :placeholder="mode === 'agent' ? (hasFocus ? tr('針對聚焦的內容提問，或請我修改它…') : tr('問資料，或請我建立 / 修改報表…')) : (hasFocus ? tr('針對聚焦的內容提問…') : tr('詢問有關資料的問題（不會修改報表）…'))"
         @keydown.enter.exact.prevent="send()"
         @paste="onPaste"
       />
       <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onPick" />
       <div class="toolbar">
-        <button v-if="!askOnly" class="attach" :disabled="!configured || busy || images.length >= MAX_IMAGES" title="附加圖片（也可以直接貼上或拖曳）" @click="fileInput?.click()"><Icon name="image" /></button>
-        <span v-if="askOnly" class="ask-only"><Icon name="eye" :size="12" /> Ask 模式</span>
-        <select v-else v-model="mode" class="mode-select" :disabled="busy" :title="mode === 'agent' ? 'Agent：可以問資料，也可以直接建立 / 修改報表' : 'Ask：只回答問題，不會修改報表'">
+        <button v-if="!askOnly" class="attach" :disabled="!configured || busy || images.length >= MAX_IMAGES" :title="tr('附加圖片（也可以直接貼上或拖曳）')" @click="fileInput?.click()"><Icon name="image" /></button>
+        <span v-if="askOnly" class="ask-only"><Icon name="eye" :size="12" /> {{ tr('Ask 模式') }}</span>
+        <select v-else v-model="mode" class="mode-select" :disabled="busy" :title="mode === 'agent' ? tr('Agent：可以問資料，也可以直接建立 / 修改報表') : tr('Ask：只回答問題，不會修改報表')">
           <option value="agent">Agent</option>
           <option value="ask">Ask</option>
         </select>
         <span class="spacer" />
-        <button class="send" :disabled="!configured || busy || (!input.trim() && !(images.length && mode === 'agent'))" title="送出（Enter）" @click="send()"><Icon name="send" /></button>
+        <button class="send" :disabled="!configured || busy || (!input.trim() && !(images.length && mode === 'agent'))" :title="tr('送出（Enter）')" @click="send()"><Icon name="send" /></button>
       </div>
     </div>
-    <div class="disclaimer">AI 產生的內容可能有誤，數字皆來自{{ report.snapshot ? '快照的結果' : '實際查詢結果' }}。Shift+Enter 換行{{ askOnly ? '。' : '，可直接貼上截圖當作樣式參考。' }}</div>
+    <div class="disclaimer">{{ tr('AI 產生的內容可能有誤，數字皆來自{0}。Shift+Enter 換行{1}', report.snapshot ? tr('快照的結果') : tr('實際查詢結果'), askOnly ? '。' : tr('，可直接貼上截圖當作樣式參考。')) }}</div>
   </div>
 </template>
 

@@ -38,6 +38,8 @@ export const useAuthStore = defineStore('auth', () => {
   let loading: Promise<void> | undefined
 
   const isAdmin = computed(() => user.value?.role === 'admin')
+  /** 可以管理角色與工具權限：系統管理員或工具管理員 */
+  const canManageAccess = computed(() => user.value?.role === 'admin' || user.value?.role === 'toolAdmin')
 
   /** 只在第一次呼叫時向後端確認；之後直接用快取 */
   /** 重新向後端確認（登入頁的「重新檢查」按鈕） */
@@ -98,5 +100,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
-  return { user, needsSetup, openLogin, demoAccount, entra, companySso, login, justLoggedOut, ssoRedirecting, autoCompanySso, startCompanySso, loaded, backendIssue, isAdmin, ensureLoaded, reload, signIn, setup, logout, expire }
+  return { user, needsSetup, openLogin, demoAccount, entra, companySso, login, justLoggedOut, ssoRedirecting, autoCompanySso, startCompanySso, loaded, backendIssue, isAdmin, canManageAccess, ensureLoaded, reload, signIn, setup, logout, expire }
 })

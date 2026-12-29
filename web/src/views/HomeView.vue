@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { brand } from '@/utils/brand'
+import { tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
@@ -7,7 +7,7 @@ import Modal from '@/components/common/Modal.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { api, errorMessage } from '@/api/client'
-import { sourceKindIcon, sourceKindLabel } from '@/utils/catalog'
+import { isBuiltInSource } from '@/utils/catalog'
 import { timeAgo } from '@/utils/format'
 import type { SampleReportInfo } from '@/api/types'
 
@@ -15,7 +15,32 @@ const app = useAppStore()
 const router = useRouter()
 const auth = useAuthStore()
 
-onMounted(() => { if (!auth.user?.mustChangePassword) { void app.loadReports(); void app.loadStatus(); void loadSamples() } })
+onMounted(() => {
+  if (auth.user?.mustChangePassword) return
+  void app.loadReports(); void app.loadStatus(); void loadSamples()
+  if (!app.catalog) void app.loadCatalog()
+})
+
+// ── 你可以用的資料：四種來源（目錄已依角色權限過濾） ──
+const builtInIds = computed(() => new Set((app.status?.sources ?? []).filter(s => s.builtIn || isBuiltInSource(s.id)).map(s => s.id)))
+/** 開始使用的三個步驟：依目前狀態打勾 */
+const step1Done = computed(() => data.value.companyTools + data.value.public + data.value.mine + data.value.sharedToMe > 0)
+const step2Done = computed(() => myReports.value.some(r => isMine(r)))
+const step3Done = computed(() => myReports.value.some(r => r.shared && r.myAccess === 'manage'))
+const data = computed(() => {
+  const sources = app.catalog?.sources ?? []
+  const uploads = sources.find(s => s.sourceId === 'uploads')?.datasets ?? []
+  const company = sources.filter(s => s.sourceId !== 'uploads' && !builtInIds.value.has(s.sourceId) && !isBuiltInSource(s.sourceId))
+  const samplesSrc = sources.filter(s => builtInIds.value.has(s.sourceId) || isBuiltInSource(s.sourceId))
+  return {
+    companyTools: company.reduce((n, s) => n + s.datasets.length, 0),
+    companySources: company.length,
+    public: uploads.filter(d => d.group === '公開資料集').length,
+    mine: uploads.filter(d => d.group === '我的資料').length,
+    sharedToMe: uploads.filter(d => d.group === '分享給我').length,
+    samples: samplesSrc.reduce((n, s) => n + s.datasets.length, 0),
+  }
+})
 
 // ── 示範報表：內建的範例（本機模擬資料），讓大家了解能做出什麼 ──
 /** 一般員工看不到被管理員移除的示範報表（只有管理員能還原） */
@@ -25,25 +50,17 @@ const myReports = computed(() => app.reports.filter(r => !app.isSample(r.id)))
 /** 自己建立的（清單 API 只回傳擁有者資訊給能管理的人） */
 const isMine = (r: { access?: { ownerId?: string | null } | null; ownerName?: string }) => !!auth.user && r.access?.ownerId === auth.user.id
 const restoring = ref<string>()
-const COLLAPSE_KEY = 'fusionbi.home.samples.collapsed'
-const samplesCollapsed = ref(readCollapsed())
-function readCollapsed() {
-  try { return localStorage.getItem(COLLAPSE_KEY) === '1' } catch { return false }
-}
-function toggleSamples() {
-  samplesCollapsed.value = !samplesCollapsed.value
-  try { localStorage.setItem(COLLAPSE_KEY, samplesCollapsed.value ? '1' : '0') } catch { /* 瀏覽器不允許儲存 */ }
-}
+const showSamples = ref(false)
 const loadSamples = () => app.loadSamples()
 async function restore(s: SampleReportInfo) {
-  if (s.exists && !confirm(`「${s.title}」已經被修改過。還原會把它換回內建的版本，修改的內容會不見。\n\n想保留修改的話，請先用「複製一份來改」另存。確定還原？`)) return
+  if (s.exists && !confirm(tr('「{0}」已經被修改過。還原會把它換回內建的版本，修改的內容會不見。\n\n想保留修改的話，請先用「複製一份來改」另存。確定還原？', s.title))) return
   restoring.value = s.id
   try {
     await api.restoreSample(s.id)
     await Promise.all([loadSamples(), app.loadReports()])
-    app.notify('success', `已還原「${s.title}」`)
+    app.notify('success', tr('已還原「{0}」', s.title))
   } catch (e) {
-    app.notify('error', '還原失敗：' + errorMessage(e), 8000)
+    app.notify('error', tr('還原失敗：') + errorMessage(e), 8000)
   } finally {
     restoring.value = undefined
   }
@@ -55,7 +72,7 @@ const copyTitle = ref('')
 const copying = ref(false)
 function openCopy(id: string, title: string) {
   copyFrom.value = { id, title }
-  copyTitle.value = title.endsWith('（副本）') ? title : title + '（副本）'
+  copyTitle.value = title.endsWith('（副本）') ? title : title + tr('（副本）')
 }
 async function confirmCopy() {
   if (!copyFrom.value || !copyTitle.value.trim() || copying.value) return
@@ -64,136 +81,181 @@ async function confirmCopy() {
     const copy = await api.duplicateReport(copyFrom.value.id, { title: copyTitle.value.trim() })
     copyFrom.value = undefined
     await app.loadReports()
-    app.notify('success', `已建立副本「${copy.title}」`)
+    app.notify('success', tr('已建立副本「{0}」', copy.title))
     await router.push({ name: 'report', params: { id: copy.id } })
   } catch (e) {
-    app.notify('error', '複製失敗：' + errorMessage(e), 8000)
+    app.notify('error', tr('複製失敗：') + errorMessage(e), 8000)
   } finally {
     copying.value = false
   }
 }
 
 async function remove(id: string, title: string) {
-  if (!confirm(`確定刪除報表「${title}」？此動作無法復原。`)) return
+  if (!confirm(tr('確定刪除報表「{0}」？此動作無法復原。', title))) return
   await api.deleteReport(id)
   await Promise.all([app.loadReports(), loadSamples()])
-  app.notify('success', '已刪除')
+  app.notify('success', tr('已刪除'))
 }
 </script>
 
 <template>
   <div class="home">
-    <div class="hero">
-      <div>
-        <h1>歡迎使用 {{ brand.name }}</h1>
-        <p>連接 Google MCP Toolbox、Tableau 等 MCP 資料來源，跨來源融合成報表；用自然語言提問或讓 AI 組合報表，存檔後每次固定產生。</p>
+    <header class="hero">
+      <div class="hero-text">
+        <h1><span class="line">{{ tr('把散在各處的資料，變成一份') }}</span><br><span class="line">{{ tr('看得懂的報表') }}</span></h1>
+        <p>{{ tr('公司系統、大家共用的檔案、你自己的 Excel，都能放在同一份報表裡。說出想看什麼，Copilot 幫你挑圖、排版。') }}</p>
+        <div class="cta">
+          <button class="btn primary lg" @click="router.push({ name: 'report', params: { id: 'new' } })"><Icon name="sparkle" :size="14" /> {{ tr('建立報表') }}</button>
+          <button class="btn lg" @click="router.push({ name: 'mydata' })"><Icon name="upload" :size="14" /> {{ tr('上傳 Excel') }}</button>
+        </div>
       </div>
-    </div>
 
-    <section class="create">
-      <button class="tile" @click="router.push({ name: 'report', params: { id: 'new' } })">
-        <Icon name="report" :size="28" />
-        <b>建立報表</b>
-        <span>回答報告對象、目的與說明，挑一種版面風格，AI 會整理需求並產生報表；也可以跳過，直接選資料手動建立</span>
-      </button>
-      <button v-if="auth.isAdmin" class="tile" @click="router.push({ name: 'settings', query: { tab: 'sources' } })">
-        <Icon name="plug" :size="28" />
-        <b>連接資料來源</b>
-        <span>新增 Google Toolbox、Tableau 或其他 MCP server（管理員）</span>
-      </button>
-      <button v-else class="tile" @click="router.push({ name: 'data' })">
-        <Icon name="data" :size="28" />
-        <b>工具</b>
-        <span>瀏覽系統管理員已設定好的 MCP 資料集，先預覽內容再做報表</span>
-      </button>
-    </section>
-
-    <section v-if="samples.length" class="samples">
-      <div class="samples-head">
-        <h2>示範報表</h2>
-        <span class="muted small">使用內建的本機模擬資料，不需要連線就能打開。示範報表不能修改，想動手實驗請「複製一份來改」，在自己的副本上改。</span>
-        <button class="btn-icon sm" :title="samplesCollapsed ? '展開' : '收合'" @click="toggleSamples"><Icon :name="samplesCollapsed ? 'chevronRight' : 'chevronDown'" :size="14" /></button>
-      </div>
-      <div v-if="!samplesCollapsed" class="sample-grid">
-        <article v-for="s in samples" :key="s.id" class="sample" :class="{ gone: !s.exists }">
-          <div class="sample-top" @click="s.exists && router.push({ name: 'report', params: { id: s.id } })">
-            <div class="sample-title">
-              <Icon name="report" class="ic" />
-              <b>{{ s.title }}</b>
-            </div>
-            <div class="sample-meta">
-              <span class="muted small">{{ s.pageCount }} 頁 · {{ s.visualCount }} 個視覺效果</span>
-              <span v-if="!s.exists" class="pill off">已刪除</span>
-              <span v-else-if="s.edited" class="pill warn" title="和內建的版本不同">已修改</span>
-            </div>
-            <p>{{ s.description }}</p>
+      <ol class="steps" :aria-label="tr('開始使用')">
+        <li :class="{ done: step1Done }">
+          <span class="dot"><Icon v-if="step1Done" name="check" :size="12" /><template v-else>1</template></span>
+          <div>
+            <b>{{ tr('準備資料') }}</b>
+            <p>{{ tr('用公司資料來源、公開資料集，或上傳自己的 CSV / Excel。') }}</p>
+            <a href="#" @click.prevent="router.push({ name: 'data' })">{{ tr('看看有哪些資料') }}</a>
           </div>
-          <div class="sample-foot">
-            <template v-if="s.exists">
-              <button v-if="s.edited && auth.isAdmin" class="btn sm" :disabled="restoring === s.id" title="換回內建的版本" @click="restore(s)">還原</button>
-              <button class="btn sm" @click="openCopy(s.id, s.title)"><Icon name="copy" :size="12" /> 複製一份來改</button>
-              <button class="btn sm primary" @click="router.push({ name: 'report', params: { id: s.id } })">開啟</button>
+        </li>
+        <li :class="{ done: step2Done }">
+          <span class="dot"><Icon v-if="step2Done" name="check" :size="12" /><template v-else>2</template></span>
+          <div>
+            <b>{{ tr('說出想看什麼') }}</b>
+            <p>{{ tr('例如「各區每月營收和目標達成率」，Copilot 會挑圖、排好版面，你再微調。') }}</p>
+            <a href="#" @click.prevent="router.push({ name: 'report', params: { id: 'new' } })">{{ tr('建立第一份報表') }}</a>
+          </div>
+        </li>
+        <li :class="{ done: step3Done }">
+          <span class="dot"><Icon v-if="step3Done" name="check" :size="12" /><template v-else>3</template></span>
+          <div>
+            <b>{{ tr('分享給同事') }}</b>
+            <p>{{ tr('在報表按「分享」給指定的人，或發佈成常駐畫面、嵌入其他系統。') }}</p>
+            <span class="muted small">{{ step3Done ? tr('已經分享過報表') : tr('做好報表後在「常用 → 分享」') }}</span>
+          </div>
+        </li>
+      </ol>
+    </header>
+
+    <section class="datasets">
+      <div class="sec-head">
+        <h2>{{ tr('平台資源') }}</h2>
+        <span v-if="app.catalogLoading" class="muted small"><span class="spinner sm" /> {{ tr('讀取中…') }}</span>
+      </div>
+      <div class="data-grid">
+        <button class="data-card" @click="router.push({ name: 'data' })">
+          <span class="dc-icon company"><Icon name="plug" :size="18" /></span>
+          <span class="dc-body">
+            <b>{{ tr('公司資料來源') }}</b>
+            <template v-if="data.companyTools">
+              <span class="dc-num">{{ data.companyTools }}<small> {{ tr('個工具') }}</small></span>
+              <span class="dc-desc">{{ tr('來自 {0} 個資料來源，{1}', data.companySources, auth.canManageAccess ? tr('你看得到全部工具') : tr('依你的角色開放')) }}</span>
             </template>
-            <button v-else-if="auth.isAdmin" class="btn sm" :disabled="restoring === s.id" @click="restore(s)">還原示範報表</button>
-          </div>
-        </article>
+            <template v-else>
+              <span class="dc-num muted">—</span>
+              <span class="dc-desc">{{ auth.isAdmin ? tr('還沒有連接公司的資料來源') : tr('還沒有開放給你。請工具管理員把你加進角色') }}</span>
+            </template>
+          </span>
+        </button>
+        <button class="data-card" @click="router.push({ name: 'mydata' })">
+          <span class="dc-icon mine"><Icon name="folder" :size="18" /></span>
+          <span class="dc-body">
+            <b>{{ tr('我的資料') }}</b>
+            <span class="dc-num">{{ data.mine }}<small> {{ tr('份') }}</small></span>
+            <span class="dc-desc">{{ data.sharedToMe ? tr('另外有 {0} 份是別人分享給你的', data.sharedToMe) : tr('你上傳的檔案，可以分享給指定的人') }}</span>
+          </span>
+        </button>
+        <button class="data-card" @click="router.push({ name: 'data' })">
+          <span class="dc-icon public"><Icon name="table" :size="18" /></span>
+          <span class="dc-body">
+            <b>{{ tr('公開資料集') }}</b>
+            <span class="dc-num">{{ data.public }}<small> {{ tr('份') }}</small></span>
+            <span class="dc-desc">{{ tr('管理員上傳、所有人都能用的 CSV / Excel') }}</span>
+          </span>
+        </button>
+        <button class="data-card" @click="showSamples = true">
+          <span class="dc-icon sample"><Icon name="report" :size="18" /></span>
+          <span class="dc-body">
+            <b>{{ tr('範例教學報表') }}</b>
+            <span class="dc-num">{{ samples.filter(x => x.exists).length }}<small> {{ tr('份') }}</small></span>
+            <span class="dc-desc">{{ tr('入門上手：打開看看怎麼做，複製一份就能自己改') }}</span>
+          </span>
+        </button>
       </div>
+      <p v-if="auth.isAdmin" class="admin-links small">
+        <Icon name="settings" :size="12" /> {{ tr('管理：') }}
+        <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'sources' } })">{{ tr('公司資料來源') }}</a>
+        <a href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'public' } })">{{ tr('公開資料集') }}</a>
+        <a href="#" @click.prevent="router.push({ name: 'access' })">{{ tr('角色與權限') }}</a>
+      </p>
+      <p v-else-if="auth.canManageAccess" class="admin-links small">
+        <Icon name="shield" :size="12" /> <a href="#" @click.prevent="router.push({ name: 'access' })">{{ tr('管理角色與工具權限') }}</a>
+      </p>
     </section>
 
-    <div class="cols">
+
+    <div class="reports">
       <section class="panel">
-        <h2>報表</h2>
+        <h2>{{ tr('報表') }}</h2>
         <table v-if="myReports.length" class="list">
-          <thead><tr><th>名稱</th><th>擁有者</th><th>頁面</th><th>視覺效果</th><th>更新</th><th /></tr></thead>
+          <thead><tr><th>{{ tr('名稱') }}</th><th>{{ tr('擁有者') }}</th><th>{{ tr('頁面') }}</th><th>{{ tr('視覺效果') }}</th><th>{{ tr('更新') }}</th><th /></tr></thead>
           <tbody>
             <tr v-for="r in myReports" :key="r.id" @click="router.push({ name: 'report', params: { id: r.id } })">
               <td><div class="name"><Icon name="report" class="ic" /><div><b>{{ r.title }}</b>
-                <span v-if="r.myAccess === 'view'" class="perm view" title="分享給你的權限：只能看（可以另存副本來改）">只能看</span>
-                <span v-else-if="r.myAccess === 'edit'" class="perm edit" title="分享給你的權限：可以編輯（不能刪除、不能改分享）">可以編輯</span>
-                <span v-if="r.shared && r.myAccess === 'manage'" class="perm shared" title="已分享給其他人"><Icon name="share" :size="10" /> 已分享</span>
+                <span v-if="r.myAccess === 'view'" class="perm view" :title="tr('分享給你的權限：只能看（可以另存副本來改）')">{{ tr('只能看') }}</span>
+                <span v-else-if="r.myAccess === 'edit'" class="perm edit" :title="tr('分享給你的權限：可以編輯（不能刪除、不能改分享）')">{{ tr('可以編輯') }}</span>
+                <span v-if="r.shared && r.myAccess === 'manage'" class="perm shared" :title="tr('已分享給其他人')"><Icon name="share" :size="10" /> {{ tr('已分享') }}</span>
                 <div class="muted small">{{ r.description }}</div></div></div></td>
-              <td class="muted small">{{ isMine(r) ? '我' : r.ownerName }}</td>
+              <td class="muted small">{{ isMine(r) ? tr('我') : r.ownerName }}</td>
               <td>{{ r.pageCount }}</td>
               <td>{{ r.visualCount }}</td>
               <td class="muted">{{ timeAgo(r.updatedAt) }}</td>
               <td class="acts">
-                <button class="btn-icon sm" title="複製報表" @click.stop="openCopy(r.id, r.title)"><Icon name="copy" :size="14" /></button>
-                <button v-if="r.myAccess === 'manage'" class="btn-icon sm" title="刪除" @click.stop="remove(r.id, r.title)"><Icon name="trash" :size="14" /></button>
+                <button class="btn-icon sm" :title="tr('複製報表')" @click.stop="openCopy(r.id, r.title)"><Icon name="copy" :size="14" /></button>
+                <button v-if="r.myAccess === 'manage'" class="btn-icon sm" :title="tr('刪除')" @click.stop="remove(r.id, r.title)"><Icon name="trash" :size="14" /></button>
               </td>
             </tr>
           </tbody>
         </table>
-        <p v-else class="muted">還沒有報表。{{ samples.length ? '可以從上方的示範報表「複製一份來改」，或按「建立報表」開始。' : '' }}</p>
+        <p v-else class="muted">{{ tr('還沒有報表。按上方的「建立報表」開始，或打開') }}<a href="#" @click.prevent="showSamples = true">{{ tr('範例教學報表') }}</a>{{ tr('複製一份來改。別人分享給你的報表也會出現在這裡。') }}</p>
+
       </section>
 
-      <section class="panel side">
-        <h2>資料來源</h2>
-        <div v-for="s in app.status?.sources ?? []" :key="s.id" class="source">
-          <Icon :name="sourceKindIcon(s.kind, s.id)" :size="18" />
-          <div class="grow">
-            <b>{{ s.name }}</b>
-            <div class="muted small">{{ sourceKindLabel(s.kind, s.id) }}</div>
-          </div>
-          <span class="pill" :class="s.enabled ? 'ok' : 'off'">{{ s.enabled ? '啟用' : '停用' }}</span>
-        </div>
-        <button v-if="auth.isAdmin" class="btn sm" @click="router.push({ name: 'settings', query: { tab: 'sources' } })"><Icon name="plus" :size="12" /> 新增資料來源</button>
-        <p v-else class="muted small">資料來源連線由系統管理員設定。需要新的資料請聯絡管理員。</p>
-
-        <h2 class="mt">AI 模型</h2>
-        <div class="source">
-          <Icon name="sparkle" :size="18" />
-          <div class="grow"><b>{{ app.status?.llm.model ?? '尚未設定' }}</b></div>
-          <span class="pill" :class="app.status?.llm.configured ? 'ok' : 'off'">{{ app.status?.llm.configured ? '可用' : '未設定' }}</span>
-        </div>
-      </section>
     </div>
 
-    <Modal v-if="copyFrom" title="複製報表" width="440px" @close="copyFrom = undefined">
-      <label class="field"><span>副本名稱</span><input v-model="copyTitle" maxlength="200" @keydown.enter="confirmCopy" /></label>
-      <p class="muted small">會複製「{{ copyFrom.title }}」上次儲存的版本（所有頁面、資料集、主題與設定），另外存成一份新報表；原本的報表不變。</p>
+    <Modal v-if="showSamples" :title="tr('範例教學報表')" width="760px" @close="showSamples = false">
+      <p class="muted modal-intro">{{ tr('用範例資料做好的報表，示範不同的版面和圖表。先打開看看，喜歡哪一份就「複製一份來改」，換成自己的資料或調整版面；範例本身不會被改到。') }}</p>
+      <div class="tutorials">
+        <article v-for="t in samples" :key="t.id" class="tutorial" :class="{ gone: !t.exists }">
+          <span class="t-icon"><Icon name="report" :size="18" /></span>
+          <div class="t-body">
+            <b>{{ t.title }}</b>
+            <span class="muted small">{{ tr('{0} 頁，{1} 個視覺效果', t.pageCount, t.visualCount) }}
+              <span v-if="!t.exists" class="pill off">{{ tr('已刪除') }}</span>
+              <span v-else-if="t.edited" class="pill warn" :title="tr('和內建的版本不同')">{{ tr('已修改') }}</span>
+            </span>
+            <p>{{ t.description }}</p>
+          </div>
+          <div class="t-acts">
+            <template v-if="t.exists">
+              <button class="btn sm primary" @click="showSamples = false; router.push({ name: 'report', params: { id: t.id } })">{{ tr('打開看看') }}</button>
+              <button class="btn sm" @click="showSamples = false; openCopy(t.id, t.title)"><Icon name="copy" :size="12" /> {{ tr('複製一份來改') }}</button>
+              <button v-if="t.edited && auth.isAdmin" class="btn sm" :disabled="restoring === t.id" :title="tr('換回內建的版本')" @click="restore(t)">{{ tr('還原') }}</button>
+            </template>
+            <button v-else-if="auth.isAdmin" class="btn sm" :disabled="restoring === t.id" @click="restore(t)">{{ tr('還原') }}</button>
+          </div>
+        </article>
+        <p v-if="!samples.length" class="muted">{{ tr('目前沒有範例教學報表。') }}</p>
+      </div>
+    </Modal>
+
+    <Modal v-if="copyFrom" :title="tr('複製報表')" width="440px" @close="copyFrom = undefined">
+      <label class="field"><span>{{ tr('副本名稱') }}</span><input v-model="copyTitle" maxlength="200" @keydown.enter="confirmCopy" /></label>
+      <p class="muted small">{{ tr('會複製「{0}」上次儲存的版本（所有頁面、資料集、主題與設定），另外存成一份新報表；原本的報表不變。', copyFrom.title) }}</p>
       <template #footer>
-        <button class="btn" @click="copyFrom = undefined">取消</button>
-        <button class="btn primary" :disabled="!copyTitle.trim() || copying" @click="confirmCopy">{{ copying ? '複製中…' : '建立副本並開啟' }}</button>
+        <button class="btn" @click="copyFrom = undefined">{{ tr('取消') }}</button>
+        <button class="btn primary" :disabled="!copyTitle.trim() || copying" @click="confirmCopy">{{ copying ? tr('複製中…') : tr('建立副本並開啟') }}</button>
       </template>
     </Modal>
   </div>
@@ -205,16 +267,70 @@ async function remove(id: string, title: string) {
 .perm.edit { background: #EFF8FF; color: #175CD3; }
 .perm.shared { background: #ECFDF3; color: #027A48; }
 .home { flex: 1; overflow: auto; padding: 28px 36px; background: #FAF9F8; }
-.hero h1 { margin: 0; font-size: 26px; font-weight: 600; }
-.hero p { margin: 8px 0 0; color: var(--fg-2); max-width: 760px; line-height: 1.6; }
-.create { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 24px 0; }
-.tile { background: #fff; border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; cursor: pointer; text-align: left; font: inherit; }
-.tile:hover { border-color: #8A8886; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
-.tile span { font-size: 12px; color: var(--fg-2); line-height: 1.5; }
-.tile :deep(svg) { color: var(--accent); }
-.cols { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+.home > section, .home > .hero { max-width: 1240px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 36px 40px; margin-bottom: 28px; }
+.hero h1 { margin: 0; font-size: 30px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; }
+/* 標題固定在「一份」後面換行，每一行內不再斷開 */
+.hero h1 .line { white-space: nowrap; }
+.hero-text p { margin: 14px 0 0; color: var(--fg-2); line-height: 1.7; font-size: 15px; max-width: 34em; }
+.cta { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+.btn.lg { padding: 9px 18px; font-size: 14px; display: inline-flex; gap: 8px; align-items: center; }
+
+/* 開始使用：真的有先後，所以用編號；做過的步驟打勾 */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; position: relative; }
+.steps li { display: flex; gap: 14px; padding: 12px 0; position: relative; }
+.steps li:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 42px; bottom: -6px; width: 2px; background: #EDEBE9; }
+.steps li.done:not(:last-child)::after { background: #A7D7A5; }
+.dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--accent); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; background: #fff; position: relative; z-index: 1; }
+.steps li.done .dot { background: #107C10; border-color: #107C10; color: #fff; }
+.steps b { font-size: 15px; }
+.steps p { margin: 3px 0 4px; color: var(--fg-2); font-size: 13px; line-height: 1.6; }
+.steps a { font-size: 13px; color: var(--accent); }
+.steps li.done b { color: var(--fg-2); }
+
+/* 你可以用的資料：四種資料，各一張 */
+.datasets { margin-bottom: 28px; }
+.sec-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.sec-head h2, .samples-head h2, .panel h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.data-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.data-card { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px 16px; background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: inherit; color: var(--fg-1); }
+.data-card:hover { border-color: #8A8886; }
+.data-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dc-icon { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; flex: none; }
+.dc-icon.company { background: #EBF3FC; color: #0F6CBD; }
+.dc-icon.public { background: #E8F6EC; color: #107C10; }
+.dc-icon.mine { background: #F1ECFA; color: #5B3BA8; }
+.dc-icon.sample { background: #FFF4E0; color: #B35C00; }
+.dc-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dc-body b { font-size: 13px; font-weight: 600; }
+.dc-num { font-size: 24px; font-weight: 600; line-height: 1.2; margin-top: 2px; }
+.dc-num small { font-size: 12px; font-weight: 400; color: var(--fg-2); }
+.dc-desc { font-size: 12px; color: var(--fg-2); line-height: 1.5; }
+.admin-links { margin: 10px 0 0; color: var(--fg-2); display: flex; gap: 14px; align-items: center; }
+
+.reports { margin-bottom: 24px; max-width: 1240px; }
+.modal-intro { margin: 0 0 14px; line-height: 1.6; }
+.tutorials { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow: auto; }
+.tutorial { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.tutorial.gone { opacity: .6; }
+.t-icon { width: 34px; height: 34px; border-radius: 8px; background: #FFF4E0; color: #B35C00; display: grid; place-items: center; flex: none; }
+.t-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.t-body p { margin: 4px 0 0; font-size: 13px; color: var(--fg-2); line-height: 1.55; }
+.t-acts { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.nowrap { white-space: nowrap; }
+@media (max-width: 1000px) {
+  .hero { grid-template-columns: 1fr; padding: 28px 24px; gap: 24px; }
+  .hero h1 { font-size: 24px; }
+}
+@media (max-width: 480px) {
+  .hero h1 .line { white-space: normal; }
+  .data-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 600px) {
+  .data-grid { grid-template-columns: 1fr; }
+}
 .panel { background: #fff; border: 1px solid var(--line); padding: 16px 20px; }
-.panel h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+.panel h2 { margin-bottom: 12px; }
 .mt { margin-top: 20px !important; }
 .list { width: 100%; border-collapse: collapse; font-size: 13px; }
 .list th { text-align: left; font-weight: 600; font-size: 12px; color: var(--fg-2); padding: 6px 8px; border-bottom: 1px solid var(--line); }

@@ -82,7 +82,7 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
         var byId = fusion.Results.ToDictionary(r => r.Id, StringComparer.Ordinal);
         var visuals = widgets.Select(w =>
             preErrors.TryGetValue(w.Id, out var err) ? new VisualResult(w.Id, [], [], false, err)
-            : byId.TryGetValue(w.Id, out var r) ? WithHtml(w, new VisualResult(w.Id, r.Columns, r.Rows, r.Truncated, r.Error ?? RoleError(w, r.Columns)), spec.Theme)
+            : byId.TryGetValue(w.Id, out var r) ? WithHtml(w, new VisualResult(w.Id, r.Columns, r.Rows, r.Truncated, FailedDatasetError(r.Error, loads) ?? r.Error ?? RoleError(w, r.Columns)), spec.Theme)
             : w.Type == WidgetType.Html && string.IsNullOrWhiteSpace(w.Sql) ? WithHtml(w, new VisualResult(w.Id, [], [], false, null), spec.Theme)
             : w.Type == WidgetType.Text ? new VisualResult(w.Id, [], [], false, null)
             : new VisualResult(w.Id, [], [], false, "未執行")).ToList();
@@ -118,6 +118,19 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
     }
 
     /// <summary>內建組件：roles 指到的欄位必須在查詢結果裡（AI 產生時會把這個錯誤回饋給它修正）。</summary>
+    /// <summary>
+    /// 資料集沒載入（例如沒有權限、來源連不上）時，DuckDB 只會說「資料表不存在」；改成顯示那個資料集真正的原因。
+    /// </summary>
+    private static string? FailedDatasetError(string? error, IReadOnlyList<DatasetLoadResult> loads)
+    {
+        if (error is null) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(error, "Table with name (\\S+) does not exist");
+        if (!m.Success) return null;
+        var name = m.Groups[1].Value.Trim('"', '`');
+        var failed = loads.FirstOrDefault(l => l.Error is not null && string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+        return failed is null ? null : $"資料集「{failed.Name}」沒有載入：{failed.Error}";
+    }
+
     private static string? RoleError(WidgetSpec w, IReadOnlyList<ColumnInfo> columns) =>
         VisualComponents.Find(w.Type) is { } c && columns.Count > 0 ? VisualComponents.MissingColumns(c, w, columns.Select(x => x.Name)) : null;
 

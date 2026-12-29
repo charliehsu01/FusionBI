@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FusionBI.Application.Abstractions;
 using FusionBI.Application.Ai;
+using FusionBI.Application.Common;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.Options;
@@ -29,7 +30,10 @@ internal static class GenerationStream
             await gate.WaitAsync(CancellationToken.None);
             try
             {
-                await res.WriteAsync($"event: {evt}\ndata: {JsonSerializer.Serialize(data, json)}\n\n", CancellationToken.None);
+                var node = JsonSerializer.SerializeToNode(data, json);
+                if (node is not null && UiLanguage.Current != UiLanguage.TraditionalChinese)
+                    JsonTranslator.Translate(node, UiLanguage.Current, problem: evt == "error");
+                await res.WriteAsync($"event: {evt}\ndata: {node?.ToJsonString(json) ?? "null"}\n\n", CancellationToken.None);
                 await res.Body.FlushAsync(CancellationToken.None);
             }
             finally

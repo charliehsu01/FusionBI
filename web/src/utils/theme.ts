@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { ComputedRef, InjectionKey } from 'vue'
 import type { ReportTheme } from '@/api/types'
 import { PALETTE } from './format'
@@ -78,14 +79,14 @@ export interface ThemePreset { name: string; theme: ReportTheme | null }
 
 /** 主題編輯器的預設組合 */
 export const THEME_PRESETS: ThemePreset[] = [
-  { name: '預設', theme: null },
-  { name: '靛藍', theme: { background: '#F4F6FB', card: '#FFFFFF', text: '#1D2433', accent: '#4F46E5', palette: ['#4F6BED', '#5BC5B5', '#F2B544', '#E8744A', '#A78BFA', '#3FA7E0'], radius: 14 } },
-  { name: '繽紛', theme: { background: '#F7F5FC', card: '#FFFFFF', text: '#1F1B2D', accent: '#D6336C', palette: ['#D6336C', '#7C3AED', '#F59E0B', '#3B82F6', '#10B981', '#EF4444'], radius: 14 } },
-  { name: '晨橘', theme: { background: '#FBF8F4', card: '#FFFFFF', text: '#2B2118', accent: '#EA6A1F', palette: ['#F08A24', '#6366F1', '#14B8A6', '#EC4899', '#EAB308', '#64748B'], radius: 14 } },
-  { name: '紫羅蘭', theme: { background: '#F6F5FD', card: '#FFFFFF', text: '#221E3A', accent: '#6D5BD0', palette: ['#6D5BD0', '#9B8AFB', '#C4B8FF', '#F6B44C', '#53B9AB', '#E6798A'], radius: 14 } },
-  { name: '深色', theme: { background: '#1B1A19', card: '#252423', text: '#F3F2F1', accent: '#F2C811', palette: ['#4CC2FF', '#F2C811', '#FF8C5A', '#B4A0FF', '#3DD68C', '#FF6F91'], radius: 6 } },
-  { name: '海洋', theme: { background: '#EEF4FA', card: '#FFFFFF', text: '#0B2545', accent: '#0F6CBD', palette: ['#0F6CBD', '#2BB0C9', '#8BC6EC', '#13315C', '#F29E4C', '#6C8EAD'], radius: 10 } },
-  { name: '森林', theme: { background: '#F1F5EE', card: '#FFFFFF', text: '#1E3A23', accent: '#2E7D32', palette: ['#2E7D32', '#81B214', '#C9A227', '#4E8D7C', '#A1C181', '#6D4C41'], radius: 8 } },
-  { name: '暖陽', theme: { background: '#FFF8F0', card: '#FFFFFF', text: '#3D2B1F', accent: '#E8590C', palette: ['#E8590C', '#F59F00', '#D6336C', '#9C6644', '#FFC078', '#5C7CFA'], radius: 12 } },
-  { name: '極簡', theme: { background: '#FFFFFF', card: '#FAFAFA', text: '#111111', accent: '#111111', palette: ['#111111', '#6B6B6B', '#A3A3A3', '#D4D4D4', '#E8590C'], radius: 0 } },
+  { name: tr('預設'), theme: null },
+  { name: tr('靛藍'), theme: { background: '#F4F6FB', card: '#FFFFFF', text: '#1D2433', accent: '#4F46E5', palette: ['#4F6BED', '#5BC5B5', '#F2B544', '#E8744A', '#A78BFA', '#3FA7E0'], radius: 14 } },
+  { name: tr('繽紛'), theme: { background: '#F7F5FC', card: '#FFFFFF', text: '#1F1B2D', accent: '#D6336C', palette: ['#D6336C', '#7C3AED', '#F59E0B', '#3B82F6', '#10B981', '#EF4444'], radius: 14 } },
+  { name: tr('晨橘'), theme: { background: '#FBF8F4', card: '#FFFFFF', text: '#2B2118', accent: '#EA6A1F', palette: ['#F08A24', '#6366F1', '#14B8A6', '#EC4899', '#EAB308', '#64748B'], radius: 14 } },
+  { name: tr('紫羅蘭'), theme: { background: '#F6F5FD', card: '#FFFFFF', text: '#221E3A', accent: '#6D5BD0', palette: ['#6D5BD0', '#9B8AFB', '#C4B8FF', '#F6B44C', '#53B9AB', '#E6798A'], radius: 14 } },
+  { name: tr('深色'), theme: { background: '#1B1A19', card: '#252423', text: '#F3F2F1', accent: '#F2C811', palette: ['#4CC2FF', '#F2C811', '#FF8C5A', '#B4A0FF', '#3DD68C', '#FF6F91'], radius: 6 } },
+  { name: tr('海洋'), theme: { background: '#EEF4FA', card: '#FFFFFF', text: '#0B2545', accent: '#0F6CBD', palette: ['#0F6CBD', '#2BB0C9', '#8BC6EC', '#13315C', '#F29E4C', '#6C8EAD'], radius: 10 } },
+  { name: tr('森林'), theme: { background: '#F1F5EE', card: '#FFFFFF', text: '#1E3A23', accent: '#2E7D32', palette: ['#2E7D32', '#81B214', '#C9A227', '#4E8D7C', '#A1C181', '#6D4C41'], radius: 8 } },
+  { name: tr('暖陽'), theme: { background: '#FFF8F0', card: '#FFFFFF', text: '#3D2B1F', accent: '#E8590C', palette: ['#E8590C', '#F59F00', '#D6336C', '#9C6644', '#FFC078', '#5C7CFA'], radius: 12 } },
+  { name: tr('極簡'), theme: { background: '#FFFFFF', card: '#FAFAFA', text: '#111111', accent: '#111111', palette: ['#111111', '#6B6B6B', '#A3A3A3', '#D4D4D4', '#E8590C'], radius: 0 } },
 ]

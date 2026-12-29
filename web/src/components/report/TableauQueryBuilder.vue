@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
@@ -26,12 +27,12 @@ interface FieldRow {
 }
 
 const aggs = [
-  { v: 'SUM', t: '加總' }, { v: 'AVG', t: '平均' }, { v: 'MIN', t: '最小' }, { v: 'MAX', t: '最大' },
-  { v: 'COUNT', t: '計數' }, { v: 'COUNTD', t: '相異計數' },
+  { v: 'SUM', t: tr('加總') }, { v: 'AVG', t: tr('平均') }, { v: 'MIN', t: tr('最小') }, { v: 'MAX', t: tr('最大') },
+  { v: 'COUNT', t: tr('計數') }, { v: 'COUNTD', t: tr('相異計數') },
 ]
 const grains = [
-  { v: '', t: '原始日期' }, { v: 'TRUNC_YEAR', t: '年' }, { v: 'TRUNC_QUARTER', t: '季' },
-  { v: 'TRUNC_MONTH', t: '月' }, { v: 'TRUNC_WEEK', t: '週' }, { v: 'TRUNC_DAY', t: '日' },
+  { v: '', t: tr('原始日期') }, { v: 'TRUNC_YEAR', t: tr('年') }, { v: 'TRUNC_QUARTER', t: tr('季') },
+  { v: 'TRUNC_MONTH', t: tr('月') }, { v: 'TRUNC_WEEK', t: tr('週') }, { v: 'TRUNC_DAY', t: tr('日') },
 ]
 
 /** 英數欄位名轉成好寫 SQL 的別名；中文名稱維持原樣（DuckDB 用雙引號即可） */
@@ -111,8 +112,8 @@ const label = computed(() => {
 })
 
 const nameError = computed(() => {
-  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(name.value) || name.value.startsWith('__')) return '資料表名稱只能用英文、數字、底線，且不能以數字開頭'
-  if (props.takenNames.includes(name.value)) return '這個名稱已經用過了'
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(name.value) || name.value.startsWith('__')) return tr('資料表名稱只能用英文、數字、底線，且不能以數字開頭')
+  if (props.takenNames.includes(name.value)) return tr('這個名稱已經用過了')
   return undefined
 })
 const aliasDup = computed(() => {
@@ -157,76 +158,75 @@ const previewWidget: WidgetSpec = { id: 'tableau-preview', type: 'table', title:
 <template>
   <div class="tqb">
     <div class="intro small muted">
-      勾選要的欄位：<b>維度</b>決定「依什麼分組」，<b>量值</b>選彙總方式。結果就是 Tableau 依這些維度彙總後的表。
-      同一個資料來源可以拆成多個資料集，加入一個之後可以再調整欄位加入下一個。
+      {{ tr('勾選要的欄位：') }}<b>{{ tr('維度') }}</b>{{ tr('決定「依什麼分組」，') }}<b>{{ tr('量值') }}</b>{{ tr('選彙總方式。結果就是 Tableau 依這些維度彙總後的表。 同一個資料來源可以拆成多個資料集，加入一個之後可以再調整欄位加入下一個。') }}
     </div>
 
     <div class="cols">
       <div class="col">
-        <h5>維度（分組）</h5>
+        <h5>{{ tr('維度（分組）') }}</h5>
         <div v-for="f in dims" :key="f.caption" class="frow" :class="{ on: f.include }">
           <label class="chk" :title="f.description"><input v-model="f.include" type="checkbox" /> {{ f.caption }}</label>
           <select v-if="f.isDate && f.include" v-model="f.grain" class="mini">
             <option v-for="g in grains" :key="g.v" :value="g.v">{{ g.t }}</option>
           </select>
-          <input v-if="f.include" v-model="f.alias" class="alias" :placeholder="f.caption" title="在 SQL 中使用的欄位名稱" />
+          <input v-if="f.include" v-model="f.alias" class="alias" :placeholder="f.caption" :title="tr('在 SQL 中使用的欄位名稱')" />
         </div>
       </div>
       <div class="col">
-        <h5>量值（彙總）</h5>
+        <h5>{{ tr('量值（彙總）') }}</h5>
         <div v-for="f in measures" :key="f.caption" class="frow" :class="{ on: f.include }">
           <label class="chk" :title="f.description"><input v-model="f.include" type="checkbox" /> {{ f.caption }}</label>
           <select v-if="f.include" v-model="f.agg" class="mini">
             <option v-for="a in aggs" :key="a.v" :value="a.v">{{ a.t }}</option>
           </select>
-          <input v-if="f.include" v-model="f.alias" class="alias" :placeholder="`${f.agg}(${f.caption})`" title="在 SQL 中使用的欄位名稱" />
+          <input v-if="f.include" v-model="f.alias" class="alias" :placeholder="`${f.agg}(${f.caption})`" :title="tr('在 SQL 中使用的欄位名稱')" />
         </div>
-        <div v-if="!measures.length" class="muted small">這個資料來源沒有標成量值的欄位。</div>
+        <div v-if="!measures.length" class="muted small">{{ tr('這個資料來源沒有標成量值的欄位。') }}</div>
       </div>
     </div>
 
     <div class="filters">
       <div v-if="dims.some(f => f.isDate)" class="fline">
-        <span class="lbl">日期篩選</span>
+        <span class="lbl">{{ tr('日期篩選') }}</span>
         <select v-model="dateFilter.field" class="mini">
           <option v-for="f in dims.filter(x => x.isDate)" :key="f.caption" :value="f.caption">{{ f.caption }}</option>
         </select>
         <select v-model="dateFilter.mode" class="mini">
-          <option value="none">不篩選</option>
-          <option value="param">依報表的開始 / 結束日期（看報表的人可以調整）</option>
-          <option value="fixed">固定區間</option>
+          <option value="none">{{ tr('不篩選') }}</option>
+          <option value="param">{{ tr('依報表的開始 / 結束日期（看報表的人可以調整）') }}</option>
+          <option value="fixed">{{ tr('固定區間') }}</option>
         </select>
         <template v-if="dateFilter.mode === 'fixed'">
           <input v-model="dateFilter.min" type="date" class="mini" /> ~ <input v-model="dateFilter.max" type="date" class="mini" />
         </template>
       </div>
       <div class="fline">
-        <span class="lbl">只包含</span>
+        <span class="lbl">{{ tr('只包含') }}</span>
         <select v-model="setFilter.field" class="mini">
-          <option value="">（不篩選）</option>
+          <option value="">{{ tr('（不篩選）') }}</option>
           <option v-for="f in dims.filter(x => !x.isDate)" :key="f.caption" :value="f.caption">{{ f.caption }}</option>
         </select>
         <template v-if="setFilter.field">
-          <input v-model="setFilter.values" class="vals" placeholder="值，用逗號分隔，例如：北區, 南區" />
-          <label class="chk small"><input v-model="setFilter.exclude" type="checkbox" /> 排除這些值</label>
+          <input v-model="setFilter.values" class="vals" :placeholder="tr('值，用逗號分隔，例如：北區, 南區')" />
+          <label class="chk small"><input v-model="setFilter.exclude" type="checkbox" /> {{ tr('排除這些值') }}</label>
         </template>
       </div>
       <div class="fline">
-        <span class="lbl">最多</span>
-        <input v-model.number="limit" type="number" min="1" class="mini num" placeholder="不限" /> <span class="muted small">列</span>
+        <span class="lbl">{{ tr('最多') }}</span>
+        <input v-model.number="limit" type="number" min="1" class="mini num" :placeholder="tr('不限')" /> <span class="muted small">{{ tr('列') }}</span>
       </div>
     </div>
 
     <div class="bottom">
-      <label class="nm"><span class="small">資料表名稱</span><input v-model="name" :class="{ bad: nameError }" /></label>
-      <button class="btn sm" :disabled="!chosen.length || previewing" @click="runPreview"><Icon name="play" :size="11" /> 預覽</button>
-      <button class="btn sm primary" :disabled="!canAdd" @click="add"><Icon name="plus" :size="11" /> 加入這個資料集</button>
+      <label class="nm"><span class="small">{{ tr('資料表名稱') }}</span><input v-model="name" :class="{ bad: nameError }" /></label>
+      <button class="btn sm" :disabled="!chosen.length || previewing" @click="runPreview"><Icon name="play" :size="11" /> {{ tr('預覽') }}</button>
+      <button class="btn sm primary" :disabled="!canAdd" @click="add"><Icon name="plus" :size="11" /> {{ tr('加入這個資料集') }}</button>
     </div>
     <div v-if="nameError && chosen.length" class="err small">{{ nameError }}</div>
-    <div v-if="aliasDup" class="err small">欄位名稱「{{ aliasDup }}」重複，請修改別名。</div>
+    <div v-if="aliasDup" class="err small">{{ tr('欄位名稱「{0}」重複，請修改別名。', aliasDup) }}</div>
     <div v-if="label" class="muted small">{{ label }}</div>
 
-    <div v-if="previewing" class="muted small"><span class="spinner sm" /> 向 Tableau 查詢中…</div>
+    <div v-if="previewing" class="muted small"><span class="spinner sm" /> {{ tr('向 Tableau 查詢中…') }}</div>
     <ErrorHint v-else-if="previewError" :error="previewError" compact />
     <div v-else-if="preview" class="grid-wrap"><TableVisual :widget="previewWidget" :result="preview" /></div>
   </div>

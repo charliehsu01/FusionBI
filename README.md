@@ -2,7 +2,7 @@
 
 > 這是我的個人 side project，用來練習 **.NET 10（Clean Architecture、Minimal API）**、**Vue 3 + TypeScript**、**DuckDB**、**MCP（Model Context Protocol）** 與 **LLM 應用**的整合。歡迎參考、fork 或提出建議；不保證可以直接用在正式環境，使用前請自行評估安全性與穩定性。
 
-**English summary** — FusionBI is a hobby project: a Power BI–style reporting tool that pulls data from **MCP servers**, REST APIs (OpenAPI / Swagger), databases and uploaded CSV / Excel files, joins them across sources in an in-memory **DuckDB**, and lets you build reports by hand or with an **AI Copilot** (OpenAI, Azure OpenAI, Azure AI Foundry or Anthropic Claude). Saved reports run deterministically without AI. It also covers sharing with per-user permissions, token-based iframe embedding, read-only "Ask" Copilot on published views, and snapshots with an expiry. Backend: C# / .NET 10; frontend: Vue 3 + Vite; deploys to IIS or Docker. The UI and docs are in Traditional Chinese. Licensed under MIT.
+**English summary** — FusionBI is a hobby project: a Power BI–style reporting tool that pulls data from **MCP servers**, REST APIs (OpenAPI / Swagger), databases and uploaded CSV / Excel files, joins them across sources in an in-memory **DuckDB**, and lets you build reports by hand or with an **AI Copilot** (OpenAI, Azure OpenAI, Azure AI Foundry or Anthropic Claude). Saved reports run deterministically without AI. It also covers sharing with per-user permissions, token-based iframe embedding, read-only "Ask" Copilot on published views, and snapshots with an expiry. Backend: C# / .NET 10; frontend: Vue 3 + Vite; deploys to IIS or Docker. The UI is available in Traditional Chinese, Simplified Chinese and English (switch with the globe button; Copilot answers in the selected language); the docs are in Traditional Chinese. Licensed under MIT.
 
 | 技術 | 用在哪裡 |
 |---|---|
@@ -25,9 +25,12 @@ Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP 
 - **Power BI 風格的報表編輯器**：多頁面、15 種視覺效果（含熱力圖、甘特圖、HTML 區塊、KPI 卡片）、主題、交叉篩選、閱讀 / 編輯模式；視覺效果用 DuckDB SQL 設定。
 - **AI Copilot（選用）**：用自然語言問資料、產生或修改報表、參考截圖設計版面；產生後會自動試跑與美化檢查。存檔後的報表依規格固定產生，不再經過 AI，不設定 AI 也能完整使用。
 - **資料治理**：跨來源關聯、欄位說明與指標定義（AI 會讀取），可匯入 Excel 資料字典、dbt、Toolbox 的定義。
-- **權限與分享**：每份報表有擁有者，可分享給多人或所有人（只能看 / 可以編輯）；一般員工看不到連線設定與金鑰。
+- **角色與工具權限（RBAC）**：工具管理員建立角色、把人加進角色、勾選每個角色能用哪些工具；員工只看得到、只能使用自己角色開放的工具，報表、工具頁與 Copilot 都套用。
+- **報表分享**：每份報表有擁有者，可分享給多人或所有人（只能看 / 可以編輯）；一般員工看不到連線設定與金鑰。
 - **發佈與嵌入**：即時常駐畫面、快照（可設保存期限）、iframe 嵌入其他系統，一律用一次性 token 開啟；畫面上的 Copilot 只有 Ask 模式，只能查那份報表的資料。
 - **登入**：本機帳號、Microsoft Entra ID、公司內部登入；系統管理員固定用帳號密碼，避免被鎖在外面。
+- **公開資料集**：管理員上傳的 CSV / Excel，所有人都能看、都能拿來做報表，不受角色限制。
+- **多語系**：繁體中文、簡體中文、英文，右上角地球圖示切換（預設跟著瀏覽器語言）；後端錯誤訊息與 Copilot 的回答也會用選的語言。發佈 / 嵌入網址可以加 `&lang=en` 固定語言。
 - **品牌**：網站名稱與圖示可以在後台換成自己的。
 - **部署**：同一個站台提供 API 與前端，支援 IIS（含虛擬目錄）與 Docker；後台資料存 SQLite 或 SQL Server，覆蓋更新不會動到資料。
 
@@ -59,9 +62,11 @@ Windows 可雙擊 `restart.bat`，停止本專案的舊程序並重新啟動前�
 | 角色 | 可以做什麼 |
 |---|---|
 | **系統管理員** | 設定 MCP 資料來源連線、AI 模型與金鑰、新增 / 停用員工帳號、重設密碼，以及一般員工能做的所有事 |
+| **工具管理員** | 一般員工能做的事，加上「權限」頁：新增角色、把使用者加進角色、決定每個角色能用哪些工具；看得到全部工具，但看不到連線網址與金鑰，也不能新增連線 |
 | **一般員工** | 從管理員設定好的連線挑資料集、建立 / 編輯 / 發佈報表、使用 Copilot、編輯資料模型；看不到連線網址、參數與金鑰，也進不了設定頁 |
 
-- 管理員在「設定 → 使用者」新增員工帳號（可自動產生初始密碼），員工第一次登入時會被要求改成自己的密碼；之後也可以從右上角選單「修改密碼」。
+- **第一次登入自動建立帳號**：用新的帳號密碼、Microsoft 帳號或公司帳號第一次登入，就自動建立成一般員工。新帳號沒有任何角色、看不到工具，由工具管理員在「權限」頁分配（也可以用匯入名單一次分好）。管理員也可以在「設定 → 使用者」先建立帳號（可自動產生初始密碼，第一次登入要改密碼）；之後可以從右上角選單「修改密碼」。
+- **角色與工具權限**：一般員工只看得到自己角色開放的工具（可以開放單一工具，或整個資料來源，之後新增的工具也自動開放）；**還沒加入任何角色的人看不到任何工具**。內建範例與上傳的 CSV / Excel 不受角色限制。分享來的報表用到沒開放的工具時，那些圖顯示「沒有權限」。權限在後端檢查：目錄、取資料、資料位置、Copilot 查詢都會套用。
 - 帳號存在後台資料庫（只存 PBKDF2 雜湊，資料庫檔不進版控）。停用帳號、調整角色或重設密碼會立即讓對方的登入失效。
 - 連續登入失敗 5 次會鎖定 5 分鐘。系統至少會保留一位啟用中的管理員。
 - 忘記管理員密碼：其他管理員可以在「設定 → 使用者」幫你重設。沒有其他管理員時，停止服務、**先備份資料庫**，再刪除帳號資料（SQLite：`sqlite3 data/fusionbi.db "DELETE FROM fb_documents WHERE kind='users';"`，正式環境的路徑是 `App_Data/fusionbi.db`；SQL Server 對自己 schema 的 `fb_documents` 執行同樣的語法），重新啟動會建立預設管理員 `admin` / `FusionBI@admin`。這會刪掉**所有帳號**（報表、設定與資料來源不受影響），員工帳號要重新建立。

@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { BuildResult, ComponentContext } from './common'
 import { heatmap } from './heatmap'
 import { gantt } from './gantt'
@@ -13,10 +14,10 @@ export const isComponentType = (type: string) => type in builders
 
 export function buildComponent(ctx: ComponentContext): BuildResult {
   const b = builders[ctx.widget.type]
-  if (!b) return { error: `不支援的組件：${ctx.widget.type}` }
+  if (!b) return { error: tr('不支援的組件：{0}', ctx.widget.type) }
   try {
     return b(ctx)
   } catch (e) {
-    return { error: '繪製失敗：' + (e instanceof Error ? e.message : String(e)) }
+    return { error: tr('繪製失敗：') + (e instanceof Error ? e.message : String(e)) }
   }
 }

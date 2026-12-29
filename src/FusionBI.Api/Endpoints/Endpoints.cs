@@ -51,7 +51,7 @@ public static class SystemEndpoints
             {
                 version = typeof(Program).Assembly.GetName().Version?.ToString(),
                 llm = new { configured = client is not null, provider = s.Llm.Provider, model = client?.DisplayName },
-                sources = s.Sources.Select(x => new { x.Id, x.Name, x.Kind, x.Enabled }),
+                sources = s.Sources.Select(x => new { x.Id, x.Name, x.Kind, x.Enabled, x.BuiltIn }),
             });
         }).WithTags("System");
         return api;

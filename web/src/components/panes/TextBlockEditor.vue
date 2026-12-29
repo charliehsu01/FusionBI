@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import type { TextStyle, WidgetSpec } from '@/api/types'
@@ -20,10 +21,10 @@ function set<K extends keyof TextStyle>(key: K, value: TextStyle[K] | undefined)
 
 /** 常用的字級組合 */
 const presets: { label: string; style: TextStyle }[] = [
-  { label: '大標題', style: { size: 28, bold: true } },
-  { label: '段落標題', style: { size: 20, bold: true } },
-  { label: '內文', style: { size: 14 } },
-  { label: '註解', style: { size: 12, italic: true, color: '#605E5C' } },
+  { label: tr('大標題'), style: { size: 28, bold: true } },
+  { label: tr('段落標題'), style: { size: 20, bold: true } },
+  { label: tr('內文'), style: { size: 14 } },
+  { label: tr('註解'), style: { size: 12, italic: true, color: '#605E5C' } },
 ]
 function applyPreset(p: TextStyle) {
   assign({ ...(props.widget.textStyle ?? {}), size: p.size, bold: p.bold, italic: p.italic, color: p.color })
@@ -47,14 +48,14 @@ function insertParam(name: string) {
   <div class="text-editor">
     <template v-if="part !== 'style'">
     <label class="field">
-      <span>文字內容</span>
-      <textarea v-model="widget.text" rows="4" placeholder="輸入要顯示的文字，可以換行" />
+      <span>{{ tr('文字內容') }}</span>
+      <textarea v-model="widget.text" rows="4" :placeholder="tr('輸入要顯示的文字，可以換行')" />
     </label>
     <div v-if="paramNames.length" class="params">
-      <span class="muted small">插入參數：</span>
-      <button v-for="p in paramNames" :key="p" class="chip" :title="`插入 {{${p}}}，顯示報表參數目前的值`" @click="insertParam(p)">{{ p }}</button>
+      <span class="muted small">{{ tr('插入參數：') }}</span>
+      <button v-for="p in paramNames" :key="p" class="chip" :title="tr('插入 {{{0}}}，顯示報表參數目前的值', p)" @click="insertParam(p)">{{ p }}</button>
     </div>
-    <p class="muted small tip">也可以在畫布上雙擊文字直接修改（Esc 或 ⌘/Ctrl + Enter 結束）。</p>
+    <p class="muted small tip">{{ tr('也可以在畫布上雙擊文字直接修改（Esc 或 ⌘/Ctrl + Enter 結束）。') }}</p>
     </template>
 
     <template v-if="part !== 'content'">
@@ -64,50 +65,50 @@ function insertParam(name: string) {
     </div>
 
     <div class="grid2">
-      <label class="field"><span>字級</span>
+      <label class="field"><span>{{ tr('字級') }}</span>
         <select :value="st.size ?? 16" @change="set('size', Number(($event.target as HTMLSelectElement).value))">
           <option v-for="s in sizes" :key="s" :value="s">{{ s }} px</option>
         </select>
       </label>
-      <div class="field"><span>樣式</span>
+      <div class="field"><span>{{ tr('樣式') }}</span>
         <div class="toggles">
-          <button class="tg" :class="{ on: st.bold }" title="粗體" @click="set('bold', !st.bold)"><b>B</b></button>
-          <button class="tg" :class="{ on: st.italic }" title="斜體" @click="set('italic', !st.italic)"><i>I</i></button>
+          <button class="tg" :class="{ on: st.bold }" :title="tr('粗體')" @click="set('bold', !st.bold)"><b>B</b></button>
+          <button class="tg" :class="{ on: st.italic }" :title="tr('斜體')" @click="set('italic', !st.italic)"><i>I</i></button>
         </div>
       </div>
     </div>
 
     <div class="grid2">
-      <div class="field"><span>水平對齊</span>
+      <div class="field"><span>{{ tr('水平對齊') }}</span>
         <div class="toggles">
           <button v-for="a in (['left', 'center', 'right'] as const)" :key="a" class="tg" :class="{ on: (st.align ?? 'left') === a }"
-                  :title="{ left: '靠左', center: '置中', right: '靠右' }[a]" @click="set('align', a === 'left' ? undefined : a)">
+                  :title="{ left: tr('靠左'), center: tr('置中'), right: tr('靠右') }[a]" @click="set('align', a === 'left' ? undefined : a)">
             <Icon :name="'align-' + a" :size="14" />
           </button>
         </div>
       </div>
-      <div class="field"><span>垂直對齊</span>
+      <div class="field"><span>{{ tr('垂直對齊') }}</span>
         <div class="toggles">
           <button v-for="a in (['top', 'middle', 'bottom'] as const)" :key="a" class="tg" :class="{ on: (st.vAlign ?? 'middle') === a }"
-                  @click="set('vAlign', a === 'middle' ? undefined : a)">{{ { top: '上', middle: '中', bottom: '下' }[a] }}</button>
+                  @click="set('vAlign', a === 'middle' ? undefined : a)">{{ { top: tr('上'), middle: tr('中'), bottom: tr('下') }[a] }}</button>
         </div>
       </div>
     </div>
 
     <div class="grid2">
-      <div class="field"><span>文字顏色</span>
+      <div class="field"><span>{{ tr('文字顏色') }}</span>
         <div class="color">
           <input type="color" :value="isColor(st.color) ? st.color.slice(0, 7) : '#252423'" @input="set('color', ($event.target as HTMLInputElement).value.toUpperCase())" />
-          <button v-if="st.color" class="link small" @click="set('color', undefined)">跟隨主題</button>
-          <span v-else class="muted small">跟隨主題</span>
+          <button v-if="st.color" class="link small" @click="set('color', undefined)">{{ tr('跟隨主題') }}</button>
+          <span v-else class="muted small">{{ tr('跟隨主題') }}</span>
         </div>
       </div>
-      <label class="field"><span>背景</span>
+      <label class="field"><span>{{ tr('背景') }}</span>
         <select :value="bgMode" @change="setBg(($event.target as HTMLSelectElement).value)">
-          <option value="none">透明</option>
-          <option value="card">卡片底色</option>
-          <option value="accent">強調色（白字）</option>
-          <option value="custom">自訂顏色…</option>
+          <option value="none">{{ tr('透明') }}</option>
+          <option value="card">{{ tr('卡片底色') }}</option>
+          <option value="accent">{{ tr('強調色（白字）') }}</option>
+          <option value="custom">{{ tr('自訂顏色…') }}</option>
         </select>
       </label>
     </div>

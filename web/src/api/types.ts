@@ -811,7 +811,7 @@ export interface EntraIdSettings {
 export interface SystemStatus {
   version?: string
   llm: { configured: boolean; provider: LlmProvider; model?: string }
-  sources: { id: string; name: string; kind: DataSourceKind; enabled: boolean }[]
+  sources: { id: string; name: string; kind: DataSourceKind; enabled: boolean; builtIn?: boolean }[]
 }
 
 // ---------- AI ----------
@@ -883,8 +883,24 @@ export interface KeyStatus { source: 'settings' | 'env' | 'missing' | 'none'; en
 
 // ---------- 帳號 ----------
 
-/** admin：管理資料來源連線、AI 模型與使用者；member：一般員工，用既有連線建立與檢視報表 */
-export type UserRole = 'admin' | 'member'
+/** admin：管理資料來源連線、AI 模型與使用者；toolAdmin：工具管理員，管理角色與角色能用的工具；member：一般員工，只能用自己角色開放的工具 */
+export type UserRole = 'admin' | 'member' | 'toolAdmin'
+
+// ---------- 角色與工具權限（RBAC） ----------
+
+/** tool 省略 = 整個資料來源（之後新增的工具也會開放） */
+export interface ToolGrant { source: string; tool?: string | null }
+export interface AccessRole { id: string; name: string; description?: string | null; members: string[]; tools: ToolGrant[] }
+export interface AccessTool { tool: string; datasets: string[] }
+export interface AccessSource { id: string; name: string; kind: string; builtIn: boolean; loading: boolean; error?: string | null; tools: AccessTool[] }
+export interface AccessUser { id: string; displayName: string; username: string; role: UserRole; disabled: boolean; email?: string | null; externalProvider?: string | null; createdAt?: string | null; lastLoginAt?: string | null }
+export interface AccessOverview { roles: AccessRole[]; sources: AccessSource[]; users: AccessUser[] }
+
+export interface AccessImportRow { role: string; username: string; displayName?: string | null }
+export interface AccessImportPerson { username: string; displayName: string }
+export interface AccessImportRolePlan { name: string; isNew: boolean; description?: string | null; add: AccessImportPerson[]; keep: number; newAccounts: AccessImportPerson[] }
+export interface AccessImportPreview { rows: AccessImportRow[]; roles: AccessImportRolePlan[]; newAccounts: AccessImportPerson[]; warnings: string[]; conflicts?: string[] | null }
+export interface AccessImportResult { access: { roles: AccessRole[] }; created: { username: string; displayName: string; password: string }[]; skipped: string[] }
 
 export interface UserInfo {
   id: string

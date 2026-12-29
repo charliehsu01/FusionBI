@@ -22,6 +22,7 @@ public sealed class CatalogService(
     IConnectorRegistry connectors,
     ICatalogCacheStore cacheStore,
     Uploads.UploadService uploads,
+    Access.ToolAccessService access,
     ILogger<CatalogService> logger)
 {
     private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(30);
@@ -31,18 +32,23 @@ public sealed class CatalogService(
     private readonly ConcurrentDictionary<string, CachedSourceCatalog> _memory = new();
     private readonly Dictionary<string, Task<SourceCatalog>> _inflight = [];
 
-    public async Task<Abstractions.Catalog> GetAsync(bool refresh, CancellationToken ct)
+    /// <param name="allTools">true = 不套用角色權限（工具管理員設定角色時用）</param>
+    public async Task<Abstractions.Catalog> GetAsync(bool refresh, CancellationToken ct, bool allTools = false)
     {
         var settings = await settingsStore.GetAsync(ct);
         var model = await modelStore.GetAsync(ct);
+        var scope = allTools ? Domain.Settings.ToolScope.All : await access.ScopeAsync(ct);
 
-        var sources = await Task.WhenAll(settings.Sources.Where(s => s.Enabled)
-            .Select(source => GetSourceAsync(source, model, refresh, ct)));
+        // 角色沒有開放任何工具的來源，整個不列出
+        var enabled = settings.Sources.Where(s => s.Enabled).ToList();
+        var sources = await Task.WhenAll(enabled.Select(source => GetSourceAsync(source, model, refresh, ct)));
 
-        var visible = sources.Select(s => s with
+        var visible = sources.Zip(enabled).Select(p => p.First with
         {
-            Datasets = s.Datasets.Where(d => model.Find(s.SourceId, d.Key)?.Hidden != true).Select(d => Annotate(d, model)).ToList(),
-        }).ToList();
+            Datasets = p.First.Datasets
+                .Where(d => model.Find(p.First.SourceId, d.Key)?.Hidden != true && scope.Allows(p.Second, d.FetchTool))
+                .Select(d => Annotate(d, model)).ToList(),
+        }).Where((s, i) => scope.Unrestricted || s.Datasets.Count > 0 || enabled[i].BuiltIn || scope.Allows(enabled[i], "\u0000")).ToList();
 
         // 自訂資料集（上傳的 CSV / Excel）：依目前使用者的權限列出，不快取
         var mine = await uploads.CatalogAsync(ct);

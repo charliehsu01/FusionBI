@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 import type { Json, VisualComponentDef, VisualOptionDef, WidgetSpec } from '@/api/types'
 import { optionValue, optionVisible, setOption } from '@/utils/components'
@@ -43,11 +44,11 @@ const custom = (o: VisualOptionDef) => props.widget.options?.[o.name] !== undefi
             <option v-for="(v, i) in o.values ?? []" :key="v" :value="v">{{ o.valueLabels?.[i] ?? v }}</option>
           </select>
           <input v-else-if="o.kind === 'number'" type="number" :min="o.min ?? undefined" :max="o.max ?? undefined"
-            :value="value(o) ?? ''" placeholder="自動" @change="setNumber(o, ($event.target as HTMLInputElement).value)" />
+            :value="value(o) ?? ''" :placeholder="tr('自動')" @change="setNumber(o, ($event.target as HTMLInputElement).value)" />
           <div v-else class="color">
             <input type="color" :value="String(value(o) ?? '#118DFF').slice(0, 7)" @input="set(o, ($event.target as HTMLInputElement).value.toUpperCase())" />
-            <span class="muted small">{{ custom(o) ? value(o) : '自動' }}</span>
-            <button v-if="custom(o)" class="btn sm" @click="set(o, undefined)">還原</button>
+            <span class="muted small">{{ custom(o) ? value(o) : tr('自動') }}</span>
+            <button v-if="custom(o)" class="btn sm" @click="set(o, undefined)">{{ tr('還原') }}</button>
           </div>
         </template>
         <div v-if="o.help && o.kind !== 'bool'" class="muted small help">{{ o.help }}</div>

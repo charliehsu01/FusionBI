@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api, ApiError, errorMessage } from '@/api/client'
@@ -33,7 +34,7 @@ export const useAppStore = defineStore('app', () => {
       // 401 / 403（未登入、還沒改預設密碼）不是後端掛掉，交給登入流程處理
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return
       backendDown.value = true
-      notify('error', '無法連線到後端：' + errorMessage(e))
+      notify('error', tr('無法連線到後端：') + errorMessage(e))
     }
   }
 

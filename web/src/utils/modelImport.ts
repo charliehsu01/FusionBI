@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 /**
  * 資料治理定義的匯入 / 匯出。
  *
@@ -66,11 +67,11 @@ export interface ImportPlan {
 export async function parseDefinitionFile(file: File): Promise<ModelDefinition> {
   const name = file.name.toLowerCase()
   if (name.endsWith('.xlsx')) return parseWorkbook(file)
-  if (name.endsWith('.xls')) throw new Error('不支援舊版 Excel（.xls），請另存成 .xlsx 或 CSV 再上傳。')
+  if (name.endsWith('.xls')) throw new Error(tr('不支援舊版 Excel（.xls），請另存成 .xlsx 或 CSV 再上傳。'))
   const text = await file.text()
-  if (name.endsWith('.csv') || name.endsWith('.tsv') || name.endsWith('.txt')) return parseDictionary([{ name: file.name.replace(/\.[^.]+$/, ''), rows: parseCsv(text) }], 'CSV 資料字典')
+  if (name.endsWith('.csv') || name.endsWith('.tsv') || name.endsWith('.txt')) return parseDictionary([{ name: file.name.replace(/\.[^.]+$/, ''), rows: parseCsv(text) }], tr('CSV 資料字典'))
   if (/\.(ya?ml|json)$/.test(name)) return parseStructured(text)
-  throw new Error('不支援的檔案類型。請上傳 .yaml、.yml、.json、.xlsx 或 .csv。')
+  throw new Error(tr('不支援的檔案類型。請上傳 .yaml、.yml、.json、.xlsx 或 .csv。'))
 }
 
 function parseStructured(text: string): ModelDefinition {
@@ -78,23 +79,23 @@ function parseStructured(text: string): ModelDefinition {
   try {
     docs = yaml.loadAll(text).filter(d => d != null)
   } catch (e) {
-    throw new Error('檔案格式錯誤，無法解析：' + (e as Error).message.split('\n')[0])
+    throw new Error(tr('檔案格式錯誤，無法解析：') + (e as Error).message.split('\n')[0])
   }
-  if (!docs.length) throw new Error('檔案是空的。')
+  if (!docs.length) throw new Error(tr('檔案是空的。'))
   const first = docs[0] as Record<string, unknown>
   if (docs.length === 1 && isObj(first) && Array.isArray(first.datasets)) return fromFusionBi(first)
   if (docs.length === 1 && isObj(first) && Array.isArray(first.models)) return fromDbt(first)
   if (isObj(first) && (isObj(first.tools) || docs.some(d => isObj(d) && /^tools?$/i.test(String((d as Record<string, unknown>).kind ?? ''))))) return fromToolbox(docs)
-  throw new Error('看不出是哪一種定義檔：FusionBI 定義檔要有 datasets，dbt 要有 models，Google Toolbox 要有 tools。可以先「匯出」一份範本參考格式。')
+  throw new Error(tr('看不出是哪一種定義檔：FusionBI 定義檔要有 datasets，dbt 要有 models，Google Toolbox 要有 tools。可以先「匯出」一份範本參考格式。'))
 }
 
 function fromFusionBi(doc: Record<string, unknown>): ModelDefinition {
-  const def = emptyDef('FusionBI 定義檔')
+  const def = emptyDef(tr('FusionBI 定義檔'))
   for (const [i, raw] of (doc.datasets as unknown[]).entries()) {
     if (!isObj(raw)) continue
     const d = raw as Record<string, unknown>
     const dataset = str(d.dataset ?? d.name ?? d.table ?? d.tool)
-    if (!dataset) { def.warnings.push(`datasets 第 ${i + 1} 筆沒有 dataset 名稱，已略過。`); continue }
+    if (!dataset) { def.warnings.push(tr('datasets 第 {0} 筆沒有 dataset 名稱，已略過。', i + 1)); continue }
     const fields: Record<string, string> = {}
     if (isObj(d.fields)) {
       for (const [k, v] of Object.entries(d.fields as Record<string, unknown>)) {
@@ -117,7 +118,7 @@ function fromFusionBi(doc: Record<string, unknown>): ModelDefinition {
     if (!isObj(raw)) continue
     const r = raw as Record<string, unknown>
     const from = parseRef(r.from), to = parseRef(r.to)
-    if (!from || !to) { def.warnings.push(`關聯格式錯誤，已略過：${JSON.stringify(raw)}`); continue }
+    if (!from || !to) { def.warnings.push(tr('關聯格式錯誤，已略過：{0}', JSON.stringify(raw))); continue }
     def.relationships.push({ from, to, cardinality: parseCardinality(r.cardinality), description: str(r.description) })
   }
   for (const raw of Array.isArray(doc.metrics) ? doc.metrics : []) {
@@ -153,7 +154,7 @@ function fromToolbox(docs: unknown[]): ModelDefinition {
     // 新版單一文件格式：kind: tools / name: xxx
     if (/^tools?$/i.test(String(doc.kind ?? '')) && str(doc.name)) add(str(doc.name)!, doc)
   }
-  def.warnings.push('tools.yaml 只有 tool 說明，沒有欄位說明；參數說明本來就會由 MCP 直接提供，不需要匯入。')
+  def.warnings.push(tr('tools.yaml 只有 tool 說明，沒有欄位說明；參數說明本來就會由 MCP 直接提供，不需要匯入。'))
   return def
 }
 
@@ -188,7 +189,7 @@ function mapHeaders(row: unknown[]): Record<string, number> {
 async function parseWorkbook(file: File): Promise<ModelDefinition> {
   const { default: readXlsxFile } = await import('read-excel-file/browser')
   const sheets = await readXlsxFile(file)
-  return parseDictionary(sheets.map(s => ({ name: s.sheet, rows: s.data as unknown[][] })), 'Excel 資料字典')
+  return parseDictionary(sheets.map(s => ({ name: s.sheet, rows: s.data as unknown[][] })), tr('Excel 資料字典'))
 }
 
 /** 每個工作表找到表頭列後逐列讀取；沒有「資料表」欄時用工作表名稱當資料表 */
@@ -227,7 +228,7 @@ function parseDictionary(sheets: { name: string; rows: unknown[][] }[], format: 
     for (const [i, r] of sheet.rows.slice(headerRow + 1).entries()) {
       if (!r.some(c => str(c))) continue
       const dataset = cell(r, 'dataset') ?? (h.dataset === undefined ? sheet.name : undefined)
-      if (!dataset) { def.warnings.push(`「${sheet.name}」第 ${headerRow + i + 2} 列沒有資料表名稱，已略過。`); continue }
+      if (!dataset) { def.warnings.push(tr('「{0}」第 {1} 列沒有資料表名稱，已略過。', sheet.name, headerRow + i + 2)); continue }
       const d = datasetOf(cell(r, 'source'), dataset)
       const field = cell(r, 'field')
       const tableDesc = cell(r, 'datasetDesc')
@@ -245,11 +246,11 @@ function parseDictionary(sheets: { name: string; rows: unknown[][] }[], format: 
       if (ref) {
         const to = parseRef(ref)
         if (to) def.relationships.push({ from: { source: d.source, dataset: d.dataset, field }, to, cardinality: 'manyToOne' })
-        else def.warnings.push(`「${dataset}.${field}」的關聯「${ref}」看不懂，請寫成「資料表.欄位」，已略過。`)
+        else def.warnings.push(tr('「{0}.{1}」的關聯「{2}」看不懂，請寫成「資料表.欄位」，已略過。', dataset, field, ref))
       }
     }
   }
-  if (!recognized) throw new Error('找不到可辨識的表頭。資料字典至少要有「資料表」與「欄位」「欄位說明」等欄位（中英文都可以），可以先「匯出 Excel 範本」參考。')
+  if (!recognized) throw new Error(tr('找不到可辨識的表頭。資料字典至少要有「資料表」與「欄位」「欄位說明」等欄位（中英文都可以），可以先「匯出 Excel 範本」參考。'))
   return def
 }
 
@@ -377,7 +378,7 @@ export function planImport(def: ModelDefinition, current: SemanticModel, catalog
     const label = `${refLabel(r.from)} → ${refLabel(r.to)}`
     const a = resolve(cands, r.from.source, r.from.dataset).hit
     const b = resolve(cands, r.to.source, r.to.dataset).hit
-    if (!a || !b) return { label, status: 'unresolved', reason: `找不到資料表「${!a ? r.from.dataset : r.to.dataset}」` }
+    if (!a || !b) return { label, status: 'unresolved', reason: tr('找不到資料表「{0}」', !a ? r.from.dataset : r.to.dataset) }
     const rel: Relationship = {
       from: { source: a.source, dataset: a.dataset, field: r.from.field },
       to: { source: b.source, dataset: b.dataset, field: r.to.field },
@@ -471,7 +472,7 @@ export function exportYaml(model: SemanticModel, catalog: Catalog | undefined): 
     metrics: metricLines(model.notes),
     notes: otherNotes(model.notes),
   }
-  return '# FusionBI 資料治理定義檔：改好後在「治理 → 匯入定義」上傳\n' + yaml.dump(doc, { lineWidth: 120, noRefs: true })
+  return tr('# FusionBI 資料治理定義檔：改好後在「治理 → 匯入定義」上傳\n') + yaml.dump(doc, { lineWidth: 120, noRefs: true })
 }
 
 // ---------------------------------------------------------------- 工具

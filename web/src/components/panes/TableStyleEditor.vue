@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 import type { TableColumnDisplay, TableColumnStyle, TableStyle, WidgetSpec } from '@/api/types'
 
@@ -7,10 +8,10 @@ const props = defineProps<{ widget: WidgetSpec; columns: string[] }>()
 
 const style = computed<TableStyle>(() => props.widget.tableStyle ?? {})
 const displays: { value: TableColumnDisplay; label: string }[] = [
-  { value: 'text', label: '一般' },
-  { value: 'bar', label: '數字 + 長條' },
-  { value: 'diverging', label: '增減長條（減少往左、增加往右）' },
-  { value: 'status', label: '燈號' },
+  { value: 'text', label: tr('一般') },
+  { value: 'bar', label: tr('數字 + 長條') },
+  { value: 'diverging', label: tr('增減長條（減少往左、增加往右）') },
+  { value: 'status', label: tr('燈號') },
 ]
 
 /** 寫回：空的設定拿掉，整個樣式都空了就移除 tableStyle */
@@ -53,49 +54,49 @@ const unknown = computed(() => (style.value.columns ?? []).map(c => c.name).filt
 
 <template>
   <div class="well table-style">
-    <h4>表格樣式</h4>
-    <p v-if="!columns.length" class="muted small">先在「資料欄位」執行查詢，就能設定每個欄位的顯示方式。</p>
+    <h4>{{ tr('表格樣式') }}</h4>
+    <p v-if="!columns.length" class="muted small">{{ tr('先在「資料欄位」執行查詢，就能設定每個欄位的顯示方式。') }}</p>
     <template v-else>
       <label class="check">
         <input type="checkbox" :checked="!!style.transpose" :disabled="!!style.merge?.length" @change="save({ ...style, transpose: ($event.target as HTMLInputElement).checked || undefined })" />
-        轉置（第一欄的值變成欄標題，其餘欄位各成一列）
+        {{ tr('轉置（第一欄的值變成欄標題，其餘欄位各成一列）') }}
       </label>
       <label class="check">
         <input type="checkbox" :checked="style.totals ?? !widget.tableStyle" @change="save({ ...style, totals: ($event.target as HTMLInputElement).checked })" />
-        顯示總計列
+        {{ tr('顯示總計列') }}
       </label>
-      <p class="muted small">分組合併：勾選的欄位相同的值會跨列合併（放在 SQL 最左邊、並依它排序）。</p>
+      <p class="muted small">{{ tr('分組合併：勾選的欄位相同的值會跨列合併（放在 SQL 最左邊、並依它排序）。') }}</p>
       <div v-for="c in columns" :key="c" class="col">
         <div class="col-head">
           <b :title="c">{{ c }}</b>
-          <label class="check sm"><input type="checkbox" :checked="style.merge?.includes(c)" :disabled="!!style.transpose" @change="toggleMerge(c, ($event.target as HTMLInputElement).checked)" /> 分組合併</label>
-          <label class="check sm"><input type="checkbox" :checked="!!col(c).hidden" @change="setCol(c, 'hidden', ($event.target as HTMLInputElement).checked || undefined)" /> 隱藏</label>
+          <label class="check sm"><input type="checkbox" :checked="style.merge?.includes(c)" :disabled="!!style.transpose" @change="toggleMerge(c, ($event.target as HTMLInputElement).checked)" /> {{ tr('分組合併') }}</label>
+          <label class="check sm"><input type="checkbox" :checked="!!col(c).hidden" @change="setCol(c, 'hidden', ($event.target as HTMLInputElement).checked || undefined)" /> {{ tr('隱藏') }}</label>
         </div>
         <template v-if="!col(c).hidden && !style.merge?.includes(c)">
           <div class="row2">
-            <label class="field"><span>顯示</span>
+            <label class="field"><span>{{ tr('顯示') }}</span>
               <select :value="col(c).display ?? 'text'" @change="setCol(c, 'display', ($event.target as HTMLSelectElement).value as TableColumnDisplay)">
                 <option v-for="d in displays" :key="d.value" :value="d.value">{{ d.label }}</option>
               </select>
             </label>
-            <label v-if="col(c).display === 'status'" class="field"><span>目標欄位</span>
+            <label v-if="col(c).display === 'status'" class="field"><span>{{ tr('目標欄位') }}</span>
               <select :value="col(c).target ?? ''" @change="setCol(c, 'target', ($event.target as HTMLSelectElement).value || undefined)">
-                <option value="">（看值本身：正數紅燈）</option>
+                <option value="">{{ tr('（看值本身：正數紅燈）') }}</option>
                 <option v-for="o in columns.filter(x => x !== c)" :key="o" :value="o">{{ o }}</option>
               </select>
             </label>
           </div>
           <div class="row2">
-            <label class="field"><span>欄標題</span><input :value="col(c).label ?? ''" maxlength="60" :placeholder="c" @input="setCol(c, 'label', ($event.target as HTMLInputElement).value || undefined)" /></label>
-            <label class="field"><span>上方分組標題</span><input :value="col(c).group ?? ''" maxlength="60" placeholder="例如：庫存" @input="setCol(c, 'group', ($event.target as HTMLInputElement).value || undefined)" /></label>
+            <label class="field"><span>{{ tr('欄標題') }}</span><input :value="col(c).label ?? ''" maxlength="60" :placeholder="c" @input="setCol(c, 'label', ($event.target as HTMLInputElement).value || undefined)" /></label>
+            <label class="field"><span>{{ tr('上方分組標題') }}</span><input :value="col(c).group ?? ''" maxlength="60" :placeholder="tr('例如：庫存')" @input="setCol(c, 'group', ($event.target as HTMLInputElement).value || undefined)" /></label>
           </div>
           <label v-if="col(c).display === 'status' || col(c).display === 'diverging'" class="check sm">
             <input type="checkbox" :checked="!!col(c).invert" @change="setCol(c, 'invert', ($event.target as HTMLInputElement).checked || undefined)" />
-            {{ col(c).display === 'status' ? '越大越好（超過目標為綠燈）' : '越大越好（增加為藍色）' }}
+            {{ col(c).display === 'status' ? tr('越大越好（超過目標為綠燈）') : tr('越大越好（增加為藍色）') }}
           </label>
         </template>
       </div>
-      <p v-if="unknown.length" class="warn small">查詢結果沒有這些欄位，樣式不會套用：{{ unknown.join('、') }}</p>
+      <p v-if="unknown.length" class="warn small">{{ tr('查詢結果沒有這些欄位，樣式不會套用：{0}', unknown.join('、')) }}</p>
     </template>
   </div>
 </template>

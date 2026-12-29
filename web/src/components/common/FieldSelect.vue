@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { onMounted, watch } from 'vue'
 import { useReportStore } from '@/stores/report'
 
 /** 欄位下拉選單：依資料表分組列出報表中所有 dataset 的實際欄位（值為 "dataset.欄位"）。 */
 const props = withDefaults(defineProps<{ modelValue?: string | null; placeholder?: string; allowEmpty?: boolean; disabled?: boolean }>(), {
-  placeholder: '選擇欄位…',
+  placeholder: tr('選擇欄位…'),
   allowEmpty: true,
 })
 const emit = defineEmits<{ 'update:modelValue': [value: string | undefined] }>()
@@ -21,7 +22,7 @@ function onChange(e: Event) {
 
 <template>
   <select :value="modelValue ?? ''" :disabled="disabled" @change="onChange">
-    <option v-if="allowEmpty" value="">{{ report.fieldsLoading ? '讀取欄位中…' : placeholder }}</option>
+    <option v-if="allowEmpty" value="">{{ report.fieldsLoading ? tr('讀取欄位中…') : placeholder }}</option>
     <optgroup v-for="ds in report.spec?.datasets ?? []" :key="ds.name" :label="ds.name">
       <option v-for="c in report.datasetFields[ds.name] ?? []" :key="c" :value="`${ds.name}.${c}`">{{ ds.name }}.{{ c }}</option>
     </optgroup>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -26,7 +27,7 @@ onMounted(async () => {
 <template>
   <div class="wait">
     <span class="spinner" />
-    <p>正在完成 Microsoft 登入…</p>
+    <p>{{ tr('正在完成 Microsoft 登入…') }}</p>
   </div>
 </template>
 

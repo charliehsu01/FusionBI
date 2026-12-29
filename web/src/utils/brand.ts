@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { reactive } from 'vue'
 import { withBase } from './base'
 
@@ -21,27 +22,27 @@ export interface BrandPreset {
 /** 內建圖示：都是簡單的幾何圖形，換成任何公司名稱都適用。 */
 export const BRAND_PRESETS: BrandPreset[] = [
   {
-    id: 'bars', label: '長條圖', desc: '預設',
+    id: 'bars', label: tr('長條圖'), desc: tr('預設'),
     body: '<rect x="2" y="12" width="5" height="10" rx="1" fill="#F2C811"/><rect x="9.5" y="6" width="5" height="16" rx="1" fill="#F2C811" opacity=".85"/><rect x="17" y="2" width="5" height="20" rx="1" fill="#F2C811" opacity=".7"/>',
   },
   {
-    id: 'fusion', label: '融合圓', desc: '兩個資料來源交會',
+    id: 'fusion', label: tr('融合圓'), desc: tr('兩個資料來源交會'),
     body: '<circle cx="9" cy="12" r="6.5" fill="#378ADD" opacity=".9"/><circle cx="15" cy="12" r="6.5" fill="#5DCAA5" opacity=".85"/>',
   },
   {
-    id: 'layers', label: '資料層', desc: '多層資料疊合',
+    id: 'layers', label: tr('資料層'), desc: tr('多層資料疊合'),
     body: '<path d="M12 3 21 8 12 13 3 8Z" fill="#7F77DD"/><path d="M3 12 12 17 21 12" fill="none" stroke="#AFA9EC" stroke-width="2" stroke-linejoin="round"/><path d="M3 16 12 21 21 16" fill="none" stroke="#CECBF6" stroke-width="2" stroke-linejoin="round"/>',
   },
   {
-    id: 'trend', label: '趨勢線', desc: '方形徽章',
+    id: 'trend', label: tr('趨勢線'), desc: tr('方形徽章'),
     body: '<rect x="2" y="2" width="20" height="20" rx="5" fill="#1D9E75"/><path d="M6 16 10 11 13 14 18 7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="7" r="1.6" fill="#fff"/>',
   },
   {
-    id: 'donut', label: '環圈', desc: '占比、指標感',
+    id: 'donut', label: tr('環圈'), desc: tr('占比、指標感'),
     body: '<circle cx="12" cy="12" r="8" fill="none" stroke="#B3B3B3" stroke-width="4"/><path d="M12 4a8 8 0 0 1 7.6 10.5" fill="none" stroke="#EF9F27" stroke-width="4"/><path d="M19.6 14.5A8 8 0 0 1 9 19.4" fill="none" stroke="#D85A30" stroke-width="4"/>',
   },
   {
-    id: 'nodes', label: '節點網', desc: '多來源連到中心',
+    id: 'nodes', label: tr('節點網'), desc: tr('多來源連到中心'),
     body: '<path d="M6 7 12 12 18 6M12 12 8 18M12 12 18 17" stroke="#85B7EB" stroke-width="1.6" fill="none"/><circle cx="12" cy="12" r="3.2" fill="#378ADD"/><circle cx="6" cy="7" r="2.2" fill="#85B7EB"/><circle cx="18" cy="6" r="2.2" fill="#85B7EB"/><circle cx="8" cy="18" r="2.2" fill="#85B7EB"/><circle cx="18" cy="17" r="2.2" fill="#85B7EB"/>',
   },
 ]

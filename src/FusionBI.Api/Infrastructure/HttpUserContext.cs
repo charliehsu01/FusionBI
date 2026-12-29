@@ -18,4 +18,6 @@ public sealed class HttpUserContext(IHttpContextAccessor accessor) : IUserContex
             : Principal?.FindFirstValue(ClaimTypes.Name);
 
     public bool IsAdmin => Principal?.IsInRole(nameof(UserRole.Admin)) == true;
+
+    public bool SeesAllTools => IsAdmin || Principal?.IsInRole(nameof(UserRole.ToolAdmin)) == true;
 }

@@ -20,6 +20,9 @@ public sealed class AppSettings
 
     /// <summary>網站名稱與圖示（舊版設定沒有這一段時用預設的 FusionBI）。</summary>
     public BrandingSettings Branding { get; set; } = new();
+
+    /// <summary>角色與每個角色能用的工具（RBAC）。</summary>
+    public AccessSettings Access { get; set; } = new();
 }
 
 /// <summary>
@@ -80,8 +83,8 @@ public sealed class GeneralSettings
     public int MaxAgentSteps { get; set; } = 10;
 
     /// <summary>
-    /// 開放登入：輸入任何新帳號與密碼都能直接登入，第一次登入時自動建立「一般員工」帳號（之後要用同一組密碼）。
-    /// 已存在的帳號仍需正確密碼。管理員可在「設定 → 使用者」關閉。
+    /// 已不使用（舊版設定檔可能還有這個值，讀進來後忽略）：帳號密碼登入一律開放註冊，
+    /// 第一次用新的帳號密碼登入時自動建立「一般員工」帳號；新帳號沒有角色，看不到任何工具，要由工具管理員分配。
     /// </summary>
     public bool OpenLogin { get; set; } = true;
 

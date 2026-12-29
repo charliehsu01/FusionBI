@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import type { Scalar, VisualResult, WidgetSpec } from '@/api/types'
 import { useReportStore } from '@/stores/report'
@@ -23,7 +24,7 @@ const values = computed<Scalar[]>(() => {
 })
 const shown = computed(() => values.value.filter(v => !search.value || String(v).toLowerCase().includes(search.value.toLowerCase())))
 const selected = computed(() => (props.widget.field ? report.slicers[props.widget.field] ?? [] : []))
-const label = (v: Scalar) => (v === null || v === undefined || v === '' ? '(空白)' : String(v))
+const label = (v: Scalar) => (v === null || v === undefined || v === '' ? tr('(空白)') : String(v))
 
 function toggle(v: Scalar) {
   if (!props.widget.field) return
@@ -56,26 +57,26 @@ document.addEventListener('mousedown', onDocDown)
 onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown))
 
 const summary = computed(() =>
-  selected.value.length === 0 ? '全部' : selected.value.length === 1 ? label(selected.value[0]) : `已選 ${selected.value.length} 項`)
+  selected.value.length === 0 ? tr('全部') : selected.value.length === 1 ? label(selected.value[0]) : tr('已選 {0} 項', selected.value.length))
 </script>
 
 <template>
   <!-- 直式清單 -->
   <div v-if="layout === 'vertical'" class="slicer">
-    <input v-if="values.length > 8" v-model="search" class="search" placeholder="搜尋" />
+    <input v-if="values.length > 8" v-model="search" class="search" :placeholder="tr('搜尋')" />
     <ul>
       <li v-for="v in shown" :key="String(v)" :class="{ on: selected.includes(v) }" @click="toggle(v)">
         <span class="box" :class="{ radio: single }" />{{ label(v) }}
       </li>
     </ul>
-    <button v-if="selected.length" class="clear" @click="clear">清除選取（{{ selected.length }}）</button>
+    <button v-if="selected.length" class="clear" @click="clear">{{ tr('清除選取（{0}）', selected.length) }}</button>
   </div>
 
   <!-- 橫向按鈕：一排放不下會換行 -->
   <div v-else-if="layout === 'horizontal'" class="slicer h">
     <div class="tiles">
       <button v-for="v in values" :key="String(v)" class="tile" :class="{ on: selected.includes(v) }" @click="toggle(v)">{{ label(v) }}</button>
-      <button v-if="selected.length" class="tile clear-tile" title="清除選取" @click="clear">✕ 清除</button>
+      <button v-if="selected.length" class="tile clear-tile" :title="tr('清除選取')" @click="clear">{{ tr('✕ 清除') }}</button>
     </div>
   </div>
 
@@ -86,13 +87,13 @@ const summary = computed(() =>
     </button>
     <Teleport to="body">
       <div v-if="open" class="slicer-pop" :style="{ left: pos.left + 'px', top: pos.top + 'px', width: pos.width + 'px' }">
-        <input v-if="values.length > 8" v-model="search" class="search" placeholder="搜尋" />
+        <input v-if="values.length > 8" v-model="search" class="search" :placeholder="tr('搜尋')" />
         <ul>
           <li v-for="v in shown" :key="String(v)" :class="{ on: selected.includes(v) }" @click="toggle(v)">
             <span class="box" :class="{ radio: single }" />{{ label(v) }}
           </li>
         </ul>
-        <button v-if="selected.length" class="clear" @click="clear">清除選取（{{ selected.length }}）</button>
+        <button v-if="selected.length" class="clear" @click="clear">{{ tr('清除選取（{0}）', selected.length) }}</button>
       </div>
     </Teleport>
   </div>

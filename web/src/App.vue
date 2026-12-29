@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import { brand } from '@/utils/brand'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -8,6 +9,7 @@ import { useAppStore } from '@/stores/app'
 import { useReportStore } from '@/stores/report'
 import { useAuthStore } from '@/stores/auth'
 import ChangePasswordDialog from '@/components/common/ChangePasswordDialog.vue'
+import LanguageSwitch from '@/components/common/LanguageSwitch.vue'
 
 const app = useAppStore()
 const report = useReportStore()
@@ -28,7 +30,7 @@ watch(() => [auth.user?.id, auth.user?.mustChangePassword] as const, ([id, must]
 function onUnauthorized() {
   if (!auth.user) return
   auth.expire()
-  app.notify('info', '登入已過期或帳號權限已變更，請重新登入。')
+  app.notify('info', tr('登入已過期或帳號權限已變更，請重新登入。'))
   void router.push({ name: 'login', query: { redirect: route.fullPath } })
 }
 onMounted(() => window.addEventListener('fusionbi:unauthorized', onUnauthorized))
@@ -36,7 +38,7 @@ onBeforeUnmount(() => window.removeEventListener('fusionbi:unauthorized', onUnau
 
 async function logout() {
   menuOpen.value = false
-  if (report.spec && report.dirty && !confirm('報表還有尚未儲存的變更，確定要登出嗎？')) return
+  if (report.spec && report.dirty && !confirm(tr('報表還有尚未儲存的變更，確定要登出嗎？'))) return
   await auth.logout()
   report.close()
   await router.push({ name: 'login' })
@@ -50,10 +52,11 @@ function toSettings(tab: string) {
 const inReport = computed(() => route.name === 'report' && !!report.spec)
 
 const nav = [
-  { name: 'home', icon: 'home', label: '首頁' },
-  { name: 'report', icon: 'report', label: '報表' },
-  { name: 'data', icon: 'data', label: '工具' },
-  { name: 'model', icon: 'model', label: '治理' },
+  { name: 'home', icon: 'home', label: tr('首頁') },
+  { name: 'report', icon: 'report', label: tr('報表') },
+  { name: 'mydata', icon: 'folder', label: tr('個人資料') },
+  { name: 'data', icon: 'tool', label: tr('工具') },
+  { name: 'model', icon: 'model', label: tr('治理') },
 ]
 
 function go(name: string) {
@@ -69,7 +72,7 @@ function go(name: string) {
 <template>
   <div v-if="auth.ssoRedirecting" class="sso-wait">
     <span class="spinner" />
-    <span>正在登入…</span>
+    <span>{{ tr('正在登入…') }}</span>
   </div>
   <router-view v-else-if="route.meta.bare" />
   <div v-else class="shell">
@@ -80,41 +83,41 @@ function go(name: string) {
       </div>
       <div class="doc">
         <template v-if="inReport">
-          <input v-model="report.spec!.title" class="title-input" :disabled="report.mode === 'read'" title="報表名稱" />
-          <span v-if="report.dirty" class="dirty">{{ report.isNew ? '草稿 · 尚未儲存' : '已修改' }}</span>
+          <input v-model="report.spec!.title" class="title-input" :disabled="report.mode === 'read'" :title="tr('報表名稱')" />
+          <span v-if="report.dirty" class="dirty">{{ report.isNew ? tr('草稿 · 尚未儲存') : tr('已修改') }}</span>
         </template>
         <span v-else class="crumb">{{ route.meta.title }}</span>
       </div>
       <div class="status">
-        <span class="chip" :class="[app.status?.llm.configured ? 'ok' : 'warn', { static: !auth.isAdmin }]" :title="app.status?.llm.model ?? (auth.isAdmin ? '尚未設定 AI 模型' : '尚未設定 AI 模型，請聯絡系統管理員')" @click="toSettings('ai')">
-          <Icon name="sparkle" :size="12" /> {{ app.status?.llm.configured ? app.status.llm.model : '未設定 AI' }}
+        <span class="chip" :class="[app.status?.llm.configured ? 'ok' : 'warn', { static: !auth.isAdmin }]" :title="app.status?.llm.model ?? (auth.isAdmin ? tr('尚未設定 AI 模型') : tr('尚未設定 AI 模型，請聯絡系統管理員'))" @click="toSettings('ai')">
+          <Icon name="sparkle" :size="12" /> {{ app.status?.llm.configured ? app.status.llm.model : tr('未設定 AI') }}
         </span>
-        <span class="chip" :class="{ static: !auth.isAdmin }" :title="auth.isAdmin ? '管理資料來源' : '資料來源由系統管理員設定'" @click="toSettings('sources')">
-          <Icon name="plug" :size="12" /> {{ app.status?.sources.filter(s => s.enabled).length ?? 0 }} 個資料來源
+        <span class="chip" :class="{ static: !auth.isAdmin }" :title="auth.isAdmin ? tr('管理資料來源') : tr('資料來源由系統管理員設定')" @click="toSettings('sources')">
+          <Icon name="plug" :size="12" /> {{ tr('{0} 個資料來源', app.status?.sources.filter(s => s.enabled).length ?? 0) }}
         </span>
+        <LanguageSwitch dark />
         <div v-if="auth.user" class="user">
           <button class="user-btn" @click="menuOpen = !menuOpen">
             <span class="avatar">{{ (auth.user.displayName || auth.user.username).slice(0, 1).toUpperCase() }}</span>
             {{ auth.user.displayName || auth.user.username }}
-            <span class="role" :class="auth.user.role">{{ auth.isAdmin ? '管理員' : '員工' }}</span>
+            <span class="role" :class="auth.user.role">{{ auth.isAdmin ? tr('管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : tr('員工') }}</span>
           </button>
           <div v-if="menuOpen" class="menu" @mouseleave="menuOpen = false">
             <div class="menu-head">
               <b>{{ auth.user.displayName || auth.user.username }}</b>
-              <span class="muted small">{{ auth.user.username }} · {{ auth.isAdmin ? '系統管理員' : '一般員工' }}</span>
+              <span class="muted small">{{ auth.user.username }} · {{ auth.isAdmin ? tr('系統管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : tr('一般員工') }}</span>
             </div>
-            <button v-if="auth.isAdmin" @click="menuOpen = false; toSettings('users')"><Icon name="settings" :size="14" /> 管理使用者</button>
-            <button v-if="auth.user.externalProvider !== 'entra'" @click="menuOpen = false; showPassword = true"><Icon name="key" :size="14" /> 修改密碼</button>
-            <div v-else class="menu-note">使用 Microsoft 帳號登入，密碼請在 Microsoft 帳戶管理</div>
-            <button @click="logout"><Icon name="left" :size="14" /> 登出</button>
+            <button v-if="auth.isAdmin" @click="menuOpen = false; toSettings('users')"><Icon name="settings" :size="14" /> {{ tr('管理使用者') }}</button>
+            <button v-if="auth.user.externalProvider !== 'entra'" @click="menuOpen = false; showPassword = true"><Icon name="key" :size="14" /> {{ tr('修改密碼') }}</button>
+            <div v-else class="menu-note">{{ tr('使用 Microsoft 帳號登入，密碼請在 Microsoft 帳戶管理') }}</div>
+            <button @click="logout"><Icon name="left" :size="14" /> {{ tr('登出') }}</button>
           </div>
         </div>
       </div>
     </header>
 
     <div v-if="app.backendDown" class="down">
-      無法連線到後端 API（http://localhost:5080）。資料來源、報表都需要後端才能使用。
-      請確認終端機中 <code>dotnet run</code> 沒有錯誤（需要 .NET 10 SDK：<code>dotnet --list-sdks</code>），然後重新整理此頁。
+      {{ tr('無法連線到後端 API（http://localhost:5080）。資料來源、報表都需要後端才能使用。 請確認終端機中') }} <code>dotnet run</code> {{ tr('沒有錯誤（需要 .NET 10 SDK：') }}<code>dotnet --list-sdks</code>{{ tr('），然後重新整理此頁。') }}
     </div>
     <div class="body">
       <nav class="rail">
@@ -122,8 +125,11 @@ function go(name: string) {
           <Icon :name="n.icon" :size="20" /><span>{{ n.label }}</span>
         </button>
         <div class="grow" />
-        <button v-if="auth.isAdmin" :class="{ on: route.name === 'settings' }" title="設定（管理員）" @click="go('settings')">
-          <Icon name="settings" :size="20" /><span>設定</span>
+        <button v-if="auth.canManageAccess" :class="{ on: route.name === 'access' }" :title="tr('角色與權限：定義每個角色能用哪些工具')" @click="go('access')">
+          <Icon name="shield" :size="20" /><span>{{ tr('權限') }}</span>
+        </button>
+        <button v-if="auth.isAdmin" :class="{ on: route.name === 'settings' }" :title="tr('設定（管理員）')" @click="go('settings')">
+          <Icon name="settings" :size="20" /><span>{{ tr('設定') }}</span>
         </button>
       </nav>
       <router-view />
@@ -136,16 +142,16 @@ function go(name: string) {
     <div v-for="t in app.toasts" :key="t.id" class="toast" :class="t.kind">
       <template v-if="t.explained">
         <div class="t-title">{{ t.prefix ? t.prefix + '：' : '' }}{{ t.explained.title }}</div>
-        <div class="t-sub">怎麼修：</div>
+        <div class="t-sub">{{ tr('怎麼修：') }}</div>
         <ol class="t-fix"><li v-for="(f, i) in t.explained.fix" :key="i">{{ f }}</li></ol>
         <div class="t-foot">
           <button v-if="t.explained.action && (auth.isAdmin || t.explained.action.to.name !== 'settings')" class="t-btn" @click="router.push(t.explained.action.to); app.dismiss(t.id)">{{ t.explained.action.label }}</button>
-          <span v-else-if="t.explained.action" class="t-sub">這需要系統管理員處理，請把這則訊息轉給管理員。</span>
-          <details v-if="t.explained.raw && t.explained.raw !== t.explained.title"><summary>詳細訊息</summary><pre>{{ t.explained.raw }}</pre></details>
+          <span v-else-if="t.explained.action" class="t-sub">{{ tr('這需要系統管理員處理，請把這則訊息轉給管理員。') }}</span>
+          <details v-if="t.explained.raw && t.explained.raw !== t.explained.title"><summary>{{ tr('詳細訊息') }}</summary><pre>{{ t.explained.raw }}</pre></details>
         </div>
       </template>
       <template v-else>{{ t.text }}</template>
-      <button class="t-close" title="關閉" @click="app.dismiss(t.id)">×</button>
+      <button class="t-close" :title="tr('關閉')" @click="app.dismiss(t.id)">×</button>
     </div>
   </div>
 </template>
@@ -170,6 +176,7 @@ function go(name: string) {
 .avatar { width: 22px; height: 22px; border-radius: 50%; background: #F2C811; color: #252423; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px; }
 .role { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #3B3A39; color: #C8C6C4; }
 .role.admin { background: #F2C811; color: #252423; }
+.role.toolAdmin { background: #C9B8EC; color: #252423; }
 .menu { position: absolute; right: 0; top: 30px; z-index: 100; width: 220px; background: #fff; color: var(--fg-1); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); padding: 4px 0; }
 .menu-head { padding: 8px 12px; border-bottom: 1px solid #F3F2F1; display: flex; flex-direction: column; gap: 2px; }
 .menu button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: none; background: none; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }

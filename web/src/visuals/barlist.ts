@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { BuildResult, Cell, ComponentContext } from './common'
 import { esc, guess, isHex, missingRoles, opt, optNumber, rgbaOf } from './common'
 
@@ -13,18 +14,18 @@ export function barlist(ctx: ComponentContext): BuildResult {
   if (roles.label) used.add(roles.label)
   const value = roles.value || guess(result.columns, used, (n, t) => t === 'number' && !/(^|_)id$/i.test(n))
   const note = roles.note
-  if (!label || !value) return { error: '排行條需要一個名稱欄位與一個數值欄位。' }
-  const missing = missingRoles('排行條', { label, value, note }, result.columns)
+  if (!label || !value) return { error: tr('排行條需要一個名稱欄位與一個數值欄位。') }
+  const missing = missingRoles(tr('排行條'), { label, value, note }, result.columns)
   if (missing) return { error: missing }
 
   const num = (v: Cell | undefined) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? 0 : Number(v))
-  let items = result.rows.map(r => ({ name: String(r[label] ?? '(空白)'), raw: r[label], value: num(r[value]), note: note ? r[note] : undefined }))
+  let items = result.rows.map(r => ({ name: String(r[label] ?? tr('(空白)')), raw: r[label], value: num(r[value]), note: note ? r[note] : undefined }))
   const sort = opt(w, 'sort', 'desc')
   if (sort === 'desc') items.sort((a, b) => b.value - a.value)
   else if (sort === 'asc') items.sort((a, b) => a.value - b.value)
   const total = items.reduce((s, i) => s + Math.max(0, i.value), 0)
   items = items.slice(0, Math.max(1, Math.round(optNumber(w, 'limit') ?? 8)))
-  if (!items.length) return { error: '沒有資料。' }
+  if (!items.length) return { error: tr('沒有資料。') }
 
   const max = Math.max(...items.map(i => Math.abs(i.value)), 1)
   const showRank = opt(w, 'showRank', false)

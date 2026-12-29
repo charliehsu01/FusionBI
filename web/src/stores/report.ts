@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api, ApiError, errorMessage } from '@/api/client'
@@ -63,14 +64,14 @@ export function blankReport(id = 'new-report'): ReportSpec {
   return {
     version: 2,
     id,
-    title: '未命名報表',
+    title: tr('未命名報表'),
     description: '',
     parameters: [],
     datasets: [],
     filters: [],
     relationships: [],
     views: [],
-    pages: [{ id: 'p1', name: '第 1 頁', widgets: [] }],
+    pages: [{ id: 'p1', name: tr('第 1 頁'), widgets: [] }],
   }
 }
 
@@ -316,7 +317,7 @@ export const useReportStore = defineStore('report', () => {
   /** 快照是發佈當時的固定結果：沒有資料可以重新查詢，篩選不會有作用 */
   function snapshotBlocks() {
     if (!snapshot.value || snapshot.value.spec.id !== spec.value?.id) return false
-    app.notify('info', '快照是發佈當時的固定結果，不能篩選；要篩選請改用「即時常駐」網址', 5000)
+    app.notify('info', tr('快照是發佈當時的固定結果，不能篩選；要篩選請改用「即時常駐」網址'), 5000)
     return true
   }
 
@@ -355,10 +356,10 @@ export const useReportStore = defineStore('report', () => {
     const w: WidgetSpec = {
       id: newId('v'),
       type,
-      title: type === 'html' ? 'HTML 區塊' : type === 'text' ? '文字' : type === 'heatmap' ? '熱力圖' : type === 'gantt' ? '甘特圖' : '新視覺效果',
+      title: type === 'html' ? tr('HTML 區塊') : type === 'text' ? tr('文字') : type === 'heatmap' ? tr('熱力圖') : type === 'gantt' ? tr('甘特圖') : tr('新視覺效果'),
       sql: type === 'slicer' || type === 'text' ? '' : `SELECT * FROM ${ds} LIMIT 100`,
       html: type === 'html' ? DEFAULT_HTML : undefined,
-      text: type === 'text' ? '段落標題' : undefined,
+      text: type === 'text' ? tr('段落標題') : undefined,
       textStyle: type === 'text' ? { size: 20, bold: true } : undefined,
       width: 6,
       height: 4,
@@ -372,11 +373,11 @@ export const useReportStore = defineStore('report', () => {
 
   function changeType(w: WidgetSpec, type: WidgetType) {
     // 標題還是預設的名稱時跟著換
-    if (['新視覺效果', '熱力圖', '甘特圖', 'HTML 區塊'].includes(w.title)) w.title = type === 'heatmap' ? '熱力圖' : type === 'gantt' ? '甘特圖' : type === 'html' ? 'HTML 區塊' : '新視覺效果'
+    if ([tr('新視覺效果'), tr('熱力圖'), tr('甘特圖'), tr('HTML 區塊')].includes(w.title)) w.title = type === 'heatmap' ? tr('熱力圖') : type === 'gantt' ? tr('甘特圖') : type === 'html' ? tr('HTML 區塊') : tr('新視覺效果')
     w.type = type
     if (type === 'html' && !w.html) w.html = DEFAULT_HTML
     if (type === 'text') {
-      w.text ??= w.title || '段落標題'
+      w.text ??= w.title || tr('段落標題')
       w.textStyle ??= { size: 20, bold: true }
       w.height = 1
     }
@@ -397,7 +398,7 @@ export const useReportStore = defineStore('report', () => {
     if (!page.value) return
     const i = page.value.widgets.findIndex(w => w.id === id)
     if (i < 0) return
-    const copy = { ...clone(page.value.widgets[i]), id: newId('v'), title: page.value.widgets[i].title + '（複本）' }
+    const copy = { ...clone(page.value.widgets[i]), id: newId('v'), title: page.value.widgets[i].title + tr('（複本）') }
     page.value.widgets.splice(i + 1, 0, copy)
     selectedId.value = copy.id
   }
@@ -416,7 +417,7 @@ export const useReportStore = defineStore('report', () => {
     const n = spec.value.pages.length + 1
     let id = `p${n}`
     while (spec.value.pages.some(p => p.id === id)) id += '_'
-    spec.value.pages.push({ id, name: `第 ${n} 頁`, widgets: [] })
+    spec.value.pages.push({ id, name: tr('第 {0} 頁', n), widgets: [] })
     pageId.value = id
   }
 
@@ -437,8 +438,8 @@ export const useReportStore = defineStore('report', () => {
     // 名稱：「原名（副本）」，已經有了就「原名（副本 2）」…；複製副本時不會疊成「（副本）（副本）」
     const names = new Set(spec.value.pages.map(p => p.name))
     const base = src.name.replace(/（副本(?: \d+)?）$/, '')
-    let autoName = `${base}（副本）`
-    for (let n = 2; names.has(autoName); n++) autoName = `${base}（副本 ${n}）`
+    let autoName = tr('{0}（副本）', base)
+    for (let n = 2; names.has(autoName); n++) autoName = tr('{0}（副本 {1}）', base, n)
     const page: ReportPage = {
       ...clone(src),
       id,
@@ -540,9 +541,9 @@ export const useReportStore = defineStore('report', () => {
           if (w.sql?.trim() || w.query) continue
         }
         const missing = [
-          !w.sql?.trim() && !w.query ? '資料欄位' : '',
-          w.type !== 'kpi' && !isComponent(w.type) && !w.x ? 'X 軸（類別）' : '',
-          !isComponent(w.type) && !w.y?.length ? 'Y 軸（數值）' : '',
+          !w.sql?.trim() && !w.query ? tr('資料欄位') : '',
+          w.type !== 'kpi' && !isComponent(w.type) && !w.x ? tr('X 軸（類別）') : '',
+          !isComponent(w.type) && !w.y?.length ? tr('Y 軸（數值）') : '',
         ].filter(Boolean)
         if (!missing.length) continue
         pageId.value = p.id
@@ -550,13 +551,13 @@ export const useReportStore = defineStore('report', () => {
         mode.value = 'edit'
         pane.value = 'visualizations'
         return {
-          title: `「${w.title || w.id}」這張圖還沒設定 ${missing.join('、')}，所以還不能儲存`,
+          title: tr('「{0}」這張圖還沒設定 {1}，所以還不能儲存', w.title || w.id, missing.join('、')),
           fix: [
-            '已經幫你選取這張圖（黃色外框），右側打開了設定窗格',
-            '在「資料欄位」寫好查詢並按「執行」，再選 X 軸（類別欄位，例如月份、區域）、勾選 Y 軸（數值欄位）',
-            '不熟 SQL 的話，可以請右邊的 Copilot 幫這張圖寫查詢',
-            '用不到的話，按圖右上角的 🗑 刪除',
-            '設定好後再按一次「儲存」',
+            tr('已經幫你選取這張圖（黃色外框），右側打開了設定窗格'),
+            tr('在「資料欄位」寫好查詢並按「執行」，再選 X 軸（類別欄位，例如月份、區域）、勾選 Y 軸（數值欄位）'),
+            tr('不熟 SQL 的話，可以請右邊的 Copilot 幫這張圖寫查詢'),
+            tr('用不到的話，按圖右上角的 🗑 刪除'),
+            tr('設定好後再按一次「儲存」'),
           ],
         }
       }
@@ -569,7 +570,7 @@ export const useReportStore = defineStore('report', () => {
     fillAxes()
     const incomplete = findIncomplete()
     if (incomplete) {
-      app.notify('error', '儲存失敗：' + incomplete.title, 20000, incomplete)
+      app.notify('error', tr('儲存失敗：') + incomplete.title, 20000, incomplete)
       return false
     }
     try {
@@ -579,17 +580,17 @@ export const useReportStore = defineStore('report', () => {
       } catch (e) {
         // 開啟之後別人已經存過：讓使用者決定要不要覆蓋
         if (!(e instanceof ApiError && e.status === 409)) throw e
-        if (!confirm(`${e.message}\n\n要用你的版本覆蓋嗎？（按「取消」可以先另存或重新開啟報表查看對方的修改）`)) return false
+        if (!confirm(tr('{0}\n\n要用你的版本覆蓋嗎？（按「取消」可以先另存或重新開啟報表查看對方的修改）', e.message))) return false
         saved = await api.saveReport(spec.value, true)
       }
       savedJson.value = JSON.stringify(saved)
       spec.value = saved
       isNew.value = false
       await app.loadReports()
-      app.notify('success', '已儲存「' + saved.title + '」')
+      app.notify('success', tr('已儲存「') + saved.title + '」')
       return true
     } catch (e) {
-      app.notify('error', '儲存失敗：' + errorMessage(e), 8000)
+      app.notify('error', tr('儲存失敗：') + errorMessage(e), 8000)
       return false
     }
   }
@@ -608,7 +609,7 @@ export const useReportStore = defineStore('report', () => {
   }
 
   const describeFilter = (f: FilterSpec) => {
-    const op = ({ in: '=', notIn: '≠', eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤', between: '介於', contains: '包含' } as Record<string, string>)[f.operator] ?? f.operator
+    const op = ({ in: '=', notIn: '≠', eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤', between: tr('介於'), contains: tr('包含') } as Record<string, string>)[f.operator] ?? f.operator
     return `${f.field} ${op} ${f.values.map(v => String(v)).join('、')}`
   }
 

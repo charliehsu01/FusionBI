@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import { brand } from '@/utils/brand'
 import { computed, onMounted, ref } from 'vue'
@@ -71,8 +72,8 @@ async function entraLogin() {
 async function submit() {
   error.value = undefined
   if (setupMode.value) {
-    if (password.value.length < 8) { error.value = '密碼至少需要 8 個字元。'; return }
-    if (password.value !== confirm.value) { error.value = '兩次輸入的密碼不一樣。'; return }
+    if (password.value.length < 8) { error.value = tr('密碼至少需要 8 個字元。'); return }
+    if (password.value !== confirm.value) { error.value = tr('兩次輸入的密碼不一樣。'); return }
   }
   busy.value = true
   try {
@@ -83,7 +84,7 @@ async function submit() {
   } catch (e) {
     const msg = errorMessage(e)
     // 連不上後端等技術錯誤換成白話；帳密錯誤直接顯示後端訊息
-    error.value = /fetch|network|ECONNREFUSED|Load failed/i.test(msg) ? explain(msg).title + '：請在專案資料夾執行 bash restart.sh' : msg
+    error.value = /fetch|network|ECONNREFUSED|Load failed/i.test(msg) ? explain(msg).title + tr('：請在專案資料夾執行 bash restart.sh') : msg
   } finally {
     busy.value = false
   }
@@ -99,73 +100,72 @@ async function submit() {
       </div>
 
       <div v-if="auth.backendIssue" class="issue">
-        <b>{{ auth.backendIssue === 'outdated' ? '後端還是舊版本（沒有登入功能）' : '連不上後端服務' }}</b>
+        <b>{{ auth.backendIssue === 'outdated' ? tr('後端還是舊版本（沒有登入功能）') : tr('連不上後端服務') }}</b>
         <ol>
-          <li>在專案資料夾執行 <code>bash restart.sh</code></li>
-          <li>確認終端機沒有 <code>error CS…</code> 編譯錯誤，並出現 <code>Now listening on: http://localhost:5080</code></li>
-          <li>按下方「重新檢查」</li>
+          <li>{{ tr('在專案資料夾執行') }} <code>bash restart.sh</code></li>
+          <li>{{ tr('確認終端機沒有') }} <code>error CS…</code> {{ tr('編譯錯誤，並出現') }} <code>Now listening on: http://localhost:5080</code></li>
+          <li>{{ tr('按下方「重新檢查」') }}</li>
         </ol>
-        <button type="button" class="btn sm" @click="auth.reload()">重新檢查</button>
+        <button type="button" class="btn sm" @click="auth.reload()">{{ tr('重新檢查') }}</button>
       </div>
 
       <template v-if="setupMode">
-        <h1>建立系統管理員</h1>
-        <p class="muted">這是第一次使用。請建立管理員帳號：管理員負責設定 MCP 資料來源連線、AI 模型，以及新增員工帳號。</p>
+        <h1>{{ tr('建立系統管理員') }}</h1>
+        <p class="muted">{{ tr('這是第一次使用。請建立管理員帳號：管理員負責設定 MCP 資料來源連線、AI 模型，以及新增員工帳號。') }}</p>
       </template>
       <template v-else>
         <template v-if="adminMode">
-          <h1>系統管理員登入</h1>
-          <p class="muted">用系統管理員的帳號密碼登入。單一登入設定有問題時，也可以從這裡進來修改設定。</p>
+          <h1>{{ tr('系統管理員登入') }}</h1>
+          <p class="muted">{{ tr('用系統管理員的帳號密碼登入。單一登入設定有問題時，也可以從這裡進來修改設定。') }}</p>
         </template>
         <template v-else>
-          <h1>登入</h1>
-          <p v-if="!passwordForm" class="muted">請用公司提供的帳號登入。</p>
+          <h1>{{ tr('登入') }}</h1>
+          <p v-if="!passwordForm" class="muted">{{ tr('請用公司提供的帳號登入。') }}</p>
           <p v-else-if="auth.openLogin && (!sso || auth.login.allowMemberPassword)" class="muted">
-            輸入帳號和密碼就能登入。<b>第一次使用</b>的帳號會自動建立（之後請用同一組密碼）。
-            系統管理員請用管理員帳號登入。
+            {{ tr('輸入帳號和密碼就能登入。') }}<b>{{ tr('第一次使用') }}</b>{{ tr('的帳號會自動建立（之後請用同一組密碼）。 系統管理員請用管理員帳號登入。') }}
           </p>
-          <p v-else class="muted">使用系統管理員給你的帳號登入。</p>
+          <p v-else class="muted">{{ tr('使用系統管理員給你的帳號登入。') }}</p>
         </template>
       </template>
 
       <template v-if="!setupMode && !adminMode && auth.entra.enabled">
         <button type="button" class="ms" :disabled="busy" @click="entraLogin">
           <span class="ms-logo" aria-hidden="true"><i /><i /><i /><i /></span>
-          {{ auth.entra.buttonText || '使用 Microsoft 帳號登入' }}
+          {{ auth.entra.buttonText || tr('使用 Microsoft 帳號登入') }}
         </button>
-        <div v-if="passwordForm" class="or"><span>或使用帳號密碼</span></div>
+        <div v-if="passwordForm" class="or"><span>{{ tr('或使用帳號密碼') }}</span></div>
       </template>
       <template v-if="!setupMode && !adminMode && auth.companySso.enabled">
         <button type="button" class="ms" :disabled="busy" @click="companyLogin">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14.5V3l6-1.5v13M8 5.5h6v9M4 5h2M4 7.5h2M4 10h2M10 8h2M10 10.5h2M1 14.5h14" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
-          {{ auth.companySso.buttonText || '使用公司帳號登入' }}
+          {{ auth.companySso.buttonText || tr('使用公司帳號登入') }}
         </button>
-        <div v-if="passwordForm" class="or"><span>或使用帳號密碼</span></div>
+        <div v-if="passwordForm" class="or"><span>{{ tr('或使用帳號密碼') }}</span></div>
       </template>
 
       <div v-if="!setupMode && auth.demoAccount && passwordForm" class="demo">
-        <div class="demo-head"><span class="tag">DEMO</span> 系統管理員帳號</div>
+        <div class="demo-head"><span class="tag">DEMO</span> {{ tr('系統管理員帳號') }}</div>
         <div class="cred">
-          <span>帳號 <code>{{ auth.demoAccount.username }}</code></span>
-          <span>密碼 <code>{{ auth.demoAccount.password }}</code></span>
-          <button type="button" class="btn sm" @click="username = auth.demoAccount!.username; password = auth.demoAccount!.password">帶入</button>
+          <span>{{ tr('帳號') }} <code>{{ auth.demoAccount.username }}</code></span>
+          <span>{{ tr('密碼') }} <code>{{ auth.demoAccount.password }}</code></span>
+          <button type="button" class="btn sm" @click="username = auth.demoAccount!.username; password = auth.demoAccount!.password">{{ tr('帶入') }}</button>
         </div>
       </div>
 
       <template v-if="passwordForm">
-      <label class="field"><span>帳號</span>
-        <input v-model="username" autocomplete="username" :autofocus="!sso || showLocal" required placeholder="例如 admin 或 amy.chen" />
+      <label class="field"><span>{{ tr('帳號') }}</span>
+        <input v-model="username" autocomplete="username" :autofocus="!sso || showLocal" required :placeholder="tr('例如 admin 或 amy.chen')" />
       </label>
-      <label v-if="setupMode" class="field"><span>顯示名稱（選填）</span>
-        <input v-model="displayName" placeholder="例如 系統管理員" />
+      <label v-if="setupMode" class="field"><span>{{ tr('顯示名稱（選填）') }}</span>
+        <input v-model="displayName" :placeholder="tr('例如 系統管理員')" />
       </label>
-      <label class="field"><span>密碼</span>
+      <label class="field"><span>{{ tr('密碼') }}</span>
         <input v-model="password" type="password" :autocomplete="setupMode ? 'new-password' : 'current-password'" required />
       </label>
-      <label v-if="setupMode" class="field"><span>再輸入一次密碼</span>
+      <label v-if="setupMode" class="field"><span>{{ tr('再輸入一次密碼') }}</span>
         <input v-model="confirm" type="password" autocomplete="new-password" required />
       </label>
-      <div v-if="setupMode" class="muted small">密碼至少 8 個字元。</div>
+      <div v-if="setupMode" class="muted small">{{ tr('密碼至少 8 個字元。') }}</div>
 
       </template>
 
@@ -173,14 +173,14 @@ async function submit() {
 
       <template v-if="passwordForm">
         <button class="btn primary" type="submit" :disabled="busy || !username || !password">
-          <span v-if="busy" class="spinner sm light" /> {{ setupMode ? '建立管理員並登入' : '登入' }}
+          <span v-if="busy" class="spinner sm light" /> {{ setupMode ? tr('建立管理員並登入') : tr('登入') }}
         </button>
         <p v-if="!setupMode" class="muted small foot">
-          {{ auth.openLogin && (!sso || auth.login.allowMemberPassword) ? '帳號：英文、數字或 . _ @ -，密碼至少 8 個字元。' : '' }}忘記密碼？請聯絡系統管理員重設。
+          {{ tr('{0}忘記密碼？請聯絡系統管理員重設。', auth.openLogin && (!sso || auth.login.allowMemberPassword) ? tr('帳號：英文、數字或 . _ @ -，密碼至少 8 個字元。') : '') }}
         </p>
       </template>
-      <button v-else type="button" class="link small foot" @click="showLocal = true">系統管理員登入</button>
-      <button v-if="adminMode" type="button" class="link small foot" @click="showLocal = false">← 回到{{ auth.companySso.enabled ? '公司帳號' : 'Microsoft 帳號' }}登入</button>
+      <button v-else type="button" class="link small foot" @click="showLocal = true">{{ tr('系統管理員登入') }}</button>
+      <button v-if="adminMode" type="button" class="link small foot" @click="showLocal = false">{{ tr('← 回到{0}登入', auth.companySso.enabled ? tr('公司帳號') : tr('Microsoft 帳號')) }}</button>
     </form>
   </div>
 </template>

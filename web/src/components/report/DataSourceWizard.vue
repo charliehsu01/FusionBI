@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Modal from '@/components/common/Modal.vue'
@@ -79,19 +80,27 @@ onMounted(() => {
 /** 例如「3 分鐘前」 */
 function ago(iso: string): string {
   const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
-  if (min < 1) return '剛剛'
-  if (min < 60) return `${min} 分鐘前`
-  if (min < 60 * 24) return `${Math.round(min / 60)} 小時前`
-  return `${Math.round(min / 1440)} 天前`
+  if (min < 1) return tr('剛剛')
+  if (min < 60) return tr('{0} 分鐘前', min)
+  if (min < 60 * 24) return tr('{0} 小時前', Math.round(min / 60))
+  return tr('{0} 天前', Math.round(min / 1440))
 }
 
 const keyOf = (d: CatalogDataset) => `${d.source}|${d.key}`
 
-const sources = computed(() => (app.catalog?.sources ?? []).map(s => ({
-  ...s,
-  datasets: s.datasets.filter(d => !search.value ||
-    (d.name + d.key + (d.description ?? '') + d.fields.map(f => f.name).join(' ')).toLowerCase().includes(search.value.toLowerCase())),
-})))
+const sourceFilter = ref('')
+const sources = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  return (app.catalog?.sources ?? [])
+    .filter(s => !sourceFilter.value || s.sourceId === sourceFilter.value)
+    .map(s => ({
+      ...s,
+      datasets: s.datasets.filter(d => !q ||
+        (d.name + d.key + (d.description ?? '') + d.fields.map(f => f.name).join(' ')).toLowerCase().includes(q)),
+    }))
+    .filter(s => !q || s.datasets.length > 0)
+})
+const noMatch = computed(() => (!!search.value.trim() || !!sourceFilter.value) && !sources.value.some(s => s.datasets.length))
 
 const pickedList = computed(() => Object.values(picked.value))
 const pickedEntries = computed(() => Object.entries(picked.value))
@@ -106,7 +115,7 @@ function addCustom(d: CatalogDataset, e: { name: string; label: string; args: Re
     ...picked.value,
     [`${keyOf(d)}#${++customSeq}`]: { d, name: e.name, params: [], advanced: false, argsText: '', customArgs: e.args, label: e.label },
   }
-  app.notify('success', `已加入「${e.name}」，可以再調整欄位加入下一個`)
+  app.notify('success', tr('已加入「{0}」，可以再調整欄位加入下一個', e.name))
 }
 /** 查詢建構器的日期篩選是否綁報表參數 */
 const usesDateParams = (p: Picked) => JSON.stringify(p.customArgs ?? {}).includes('{{start_date}}')
@@ -218,17 +227,17 @@ function finish() {
       const text = JSON.stringify(args)
       for (const n of ['start_date', 'end_date']) {
         if (text.includes(`{{${n}}}`) && !params.some(x => x.name === n))
-          params.push({ name: n, type: 'date', label: n === 'start_date' ? '開始日期' : '結束日期', default: n === 'end_date' ? 'today' : 'year_start' })
+          params.push({ name: n, type: 'date', label: n === 'start_date' ? tr('開始日期') : tr('結束日期'), default: n === 'end_date' ? 'today' : 'year_start' })
       }
     } else if (p.advanced) {
-      try { args = JSON.parse(p.argsText || '{}') } catch { app.notify('error', `「${p.name}」的參數 JSON 格式錯誤`); return }
+      try { args = JSON.parse(p.argsText || '{}') } catch { app.notify('error', tr('「{0}」的參數 JSON 格式錯誤', p.name)); return }
     } else {
       args = { ...(p.d.defaultArgs ?? {}) }
       for (const f of p.params) {
         if (f.asParameter) {
           // 同名參數只建立一次，多個資料集共用（例如 start_date / end_date）
           if (!params.some(x => x.name === f.name)) {
-            params.push({ name: f.name, type: 'date', label: f.name === 'start_date' ? '開始日期' : f.name === 'end_date' ? '結束日期' : f.name, default: f.value || (f.name.includes('end') ? 'today' : 'year_start') })
+            params.push({ name: f.name, type: 'date', label: f.name === 'start_date' ? tr('開始日期') : f.name === 'end_date' ? tr('結束日期') : f.name, default: f.value || (f.name.includes('end') ? 'today' : 'year_start') })
           }
           args[f.name] = `{{${f.name}}}`
         } else if (f.value.trim() !== '') {
@@ -246,7 +255,7 @@ function finish() {
   report.spec.datasets.push(...datasets)
   if (props.mode === 'create' && title.value.trim()) report.spec.title = title.value.trim()
   report.columnsReset()
-  app.notify('success', `已加入 ${datasets.length} 個資料集：${datasets.map(d => d.name).join('、')}`)
+  app.notify('success', tr('已加入 {0} 個資料集：{1}', datasets.length, datasets.map(d => d.name).join('、')))
   report.pane = 'copilot'
   void report.run()
   emit('done')
@@ -276,46 +285,51 @@ async function onUploaded(ds: UploadedDataset) {
 </script>
 
 <template>
-  <Modal :title="mode === 'create' ? '建立報表：選擇資料來源' : '加入資料集'" width="1080px" @close="cancel">
-    <div v-if="guided" class="pending"><Icon name="sparkle" :size="14" /> 第 1 步：先選要用的資料（MCP 資料集或上傳的檔案）。下一步填報告對象與目的，Copilot 會對照這些欄位建立{{ mode === 'create' ? '報表' : '這一頁' }}。</div>
-    <div v-else-if="report.pendingPrompt && mode === 'create'" class="pending"><Icon name="sparkle" :size="14" /> 選完資料後，Copilot 會依這個需求建立報表：「{{ report.pendingPrompt }}」</div>
+  <Modal :title="mode === 'create' ? tr('建立報表：選擇資料來源') : tr('加入資料集')" width="1080px" @close="cancel">
+    <div v-if="guided" class="pending"><Icon name="sparkle" :size="14" /> {{ tr('第 1 步：先選要用的資料（MCP 資料集或上傳的檔案）。下一步填報告對象與目的，Copilot 會對照這些欄位建立{0}。', mode === 'create' ? tr('報表') : tr('這一頁')) }}</div>
+    <div v-else-if="report.pendingPrompt && mode === 'create'" class="pending"><Icon name="sparkle" :size="14" /> {{ tr('選完資料後，Copilot 會依這個需求建立報表：「{0}」', report.pendingPrompt) }}</div>
     <div class="steps">
-      <span :class="{ on: step === 1 }">① 選擇資料集</span>
+      <span :class="{ on: step === 1 }">{{ tr('① 選擇資料集') }}</span>
       <Icon name="chevronRight" :size="12" />
-      <span :class="{ on: step === 2 }">② 設定參數</span>
+      <span :class="{ on: step === 2 }">{{ tr('② 設定參數') }}</span>
     </div>
 
     <!-- 步驟一：挑資料集 -->
     <div v-if="step === 1" class="pick">
       <div class="left">
-        <label v-if="mode === 'create'" class="field"><span>報表名稱{{ guided ? '（選填）' : '' }}</span><input v-model="title" :placeholder="guided ? '留空由 AI 依需求命名' : '例如：銷售與客戶分析'" /></label>
+        <label v-if="mode === 'create'" class="field"><span>{{ tr('報表名稱{0}', guided ? tr('（選填）') : '') }}</span><input v-model="title" :placeholder="guided ? tr('留空由 AI 依需求命名') : tr('例如：銷售與客戶分析')" /></label>
         <div class="search-row">
-          <input v-model="search" placeholder="搜尋資料集或欄位名稱" />
-          <button class="btn sm" :disabled="app.catalogLoading" title="重新讀取 MCP 目錄" @click="app.loadCatalog(true)"><Icon name="refresh" :size="12" /></button>
-          <button class="btn sm" title="上傳自己的 CSV / Excel 當資料集" @click="uploadOpen = true"><Icon name="upload" :size="12" /> 上傳檔案</button>
+          <input v-model="search" :placeholder="tr('搜尋資料集或欄位名稱')" />
+          <select v-model="sourceFilter" class="src-filter" :title="tr('只看某個資料來源')">
+            <option value="">{{ tr('全部來源') }}</option>
+            <option v-for="s in app.catalog?.sources ?? []" :key="s.sourceId" :value="s.sourceId">{{ s.sourceName }}</option>
+          </select>
+          <button class="btn sm" :disabled="app.catalogLoading" :title="tr('重新讀取 MCP 目錄')" @click="app.loadCatalog(true)"><Icon name="refresh" :size="12" /></button>
+          <button class="btn sm" :title="tr('上傳自己的 CSV / Excel 當資料集')" @click="uploadOpen = true"><Icon name="upload" :size="12" /> {{ tr('上傳檔案') }}</button>
         </div>
         <UploadDialog v-if="uploadOpen" @close="uploadOpen = false" @done="onUploaded" />
-        <div v-if="app.catalogLoading" class="muted small"><span class="spinner sm" /> 正在讀取各個 MCP 資料來源…</div>
+        <div v-if="app.catalogLoading" class="muted small"><span class="spinner sm" /> {{ tr('正在讀取各個 MCP 資料來源…') }}</div>
         <ErrorHint v-if="app.catalogError" :error="app.catalogError" compact />
         <div v-if="app.catalog && !app.catalog.sources.length" class="empty">
-          尚未設定任何資料來源。
-          <a v-if="auth.isAdmin" href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'sources' } })">前往設定新增 MCP 連線</a>
-          <template v-else>資料來源由系統管理員設定，請聯絡管理員新增。</template>
+          {{ tr('尚未設定任何資料來源。') }}
+          <a v-if="auth.isAdmin" href="#" @click.prevent="router.push({ name: 'settings', query: { tab: 'sources' } })">{{ tr('前往設定新增 MCP 連線') }}</a>
+          <template v-else>{{ tr('資料來源由系統管理員設定，請聯絡管理員新增。') }}</template>
         </div>
 
+        <div v-if="noMatch" class="muted small">{{ tr('沒有符合的資料集。') }}<a href="#" @click.prevent="search = ''; sourceFilter = ''">{{ tr('清除篩選') }}</a></div>
         <div class="list">
           <div v-for="s in sources" :key="s.sourceId" class="src">
-            <div class="src-head"><Icon :name="sourceKindIcon(s.kind, s.sourceId)" :size="16" /><b>{{ s.sourceName }}</b><span class="tag">{{ sourceKindLabel(s.kind, s.sourceId) }}</span><span v-if="s.fetchedAt && !s.loading" class="muted small fetched" title="資料集清單有快取，按上方重新整理可立即更新">{{ ago(s.fetchedAt) }}更新</span></div>
-            <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? '正在更新資料集清單…' : '正在讀取資料集（第一次會比較久，讀完會自動出現）…' }}</div>
+            <div class="src-head"><Icon :name="sourceKindIcon(s.kind, s.sourceId)" :size="16" /><b>{{ s.sourceName }}</b><span class="tag">{{ sourceKindLabel(s.kind, s.sourceId) }}</span><span v-if="s.fetchedAt && !s.loading" class="muted small fetched" :title="tr('資料集清單有快取，按上方重新整理可立即更新')">{{ tr('{0}更新', ago(s.fetchedAt)) }}</span></div>
+            <div v-if="s.loading" class="muted small"><span class="spinner sm" /> {{ s.datasets.length ? tr('正在更新資料集清單…') : tr('正在讀取資料集（第一次會比較久，讀完會自動出現）…') }}</div>
             <ErrorHint v-else-if="s.error" :error="s.error" compact />
             <template v-for="(d, i) in s.datasets" :key="d.key">
-            <div v-if="d.group && d.group !== s.datasets[i - 1]?.group" class="grp">{{ d.group }}</div>
+            <div v-if="d.group && d.group !== s.datasets[i - 1]?.group" class="grp">{{ tr(d.group) }}</div>
             <div class="ds" :class="{ on: !!picked[keyOf(d)] || pickedEntries.some(([k]) => k.startsWith(keyOf(d) + '#')), focus: previewKey === keyOf(d) }" @click="showPreview(d)">
               <input type="checkbox" :checked="!!picked[keyOf(d)]" @click.stop="toggle(d)" />
               <div class="info">
                 <div class="name">{{ d.name }}</div>
                 <div class="muted small desc">{{ d.description || d.fetchTool }}</div>
-                <div class="muted small">{{ d.fields.length ? `${d.fields.length} 個欄位` : isParamNotice(d.error) ? '需要填參數，預覽時可以填寫' : '欄位未知' }}{{ d.error && !isParamNotice(d.error) ? ' · ⚠ ' + d.error : '' }}{{ isTableauSource(d) ? ' · 可用查詢建構器拆成多個資料集' : '' }}</div>
+                <div class="muted small">{{ d.fields.length ? tr('{0} 個欄位', d.fields.length) : isParamNotice(d.error) ? tr('需要填參數，預覽時可以填寫') : tr('欄位未知') }}{{ d.error && !isParamNotice(d.error) ? ' · ⚠ ' + d.error : '' }}{{ isTableauSource(d) ? tr(' · 可用查詢建構器拆成多個資料集') : '' }}</div>
               </div>
             </div>
             </template>
@@ -326,38 +340,38 @@ async function onUploaded(ds: UploadedDataset) {
       <div class="right">
         <template v-if="previewKey && isTableauSource(currentDataset)">
           <div class="rtabs">
-            <button :class="{ on: rightTab === 'builder' }" @click="rightTab = 'builder'">查詢建構器</button>
-            <button :class="{ on: rightTab === 'preview' }" @click="rightTab = 'preview'; currentDataset && showPreview(currentDataset)">預覽預設查詢</button>
+            <button :class="{ on: rightTab === 'builder' }" @click="rightTab = 'builder'">{{ tr('查詢建構器') }}</button>
+            <button :class="{ on: rightTab === 'preview' }" @click="rightTab = 'preview'; currentDataset && showPreview(currentDataset)">{{ tr('預覽預設查詢') }}</button>
           </div>
           <TableauQueryBuilder v-if="rightTab === 'builder'" :dataset="currentDataset!" :taken-names="takenNames" @add="e => addCustom(currentDataset!, e)" />
         </template>
         <template v-if="previewKey && (!isTableauSource(currentDataset) || rightTab === 'preview')">
-          <div class="muted small">預覽（前 50 列）</div>
+          <div class="muted small">{{ tr('預覽（前 50 列）') }}</div>
           <div v-if="needParams || currentParams.length" class="need" :class="{ on: needParams }">
-            <div v-if="needParams" class="need-title"><Icon name="info" :size="14" /> 這個資料集需要先填參數才能預覽</div>
-            <div v-if="needParams" class="muted small">填好下面標示「必填」的欄位後按「預覽」。勾選這個資料集後，填過的值會帶到下一步；日期也可以在下一步設成報表參數，讓看報表的人自己調整。</div>
+            <div v-if="needParams" class="need-title"><Icon name="info" :size="14" /> {{ tr('這個資料集需要先填參數才能預覽') }}</div>
+            <div v-if="needParams" class="muted small">{{ tr('填好下面標示「必填」的欄位後按「預覽」。勾選這個資料集後，填過的值會帶到下一步；日期也可以在下一步設成報表參數，讓看報表的人自己調整。') }}</div>
             <ToolParamForm :params="currentParams" :highlight-missing="needParams" @submit="currentDataset && showPreview(currentDataset)" />
             <div class="need-actions">
-              <button class="btn sm primary" :disabled="previewing || !currentDataset" @click="currentDataset && showPreview(currentDataset)"><Icon name="play" :size="11" /> 預覽</button>
-              <button v-if="currentDataset && !picked[previewKey]" class="btn sm" @click="toggle(currentDataset)"><Icon name="plus" :size="11" /> 勾選這個資料集</button>
+              <button class="btn sm primary" :disabled="previewing || !currentDataset" @click="currentDataset && showPreview(currentDataset)"><Icon name="play" :size="11" /> {{ tr('預覽') }}</button>
+              <button v-if="currentDataset && !picked[previewKey]" class="btn sm" @click="toggle(currentDataset)"><Icon name="plus" :size="11" /> {{ tr('勾選這個資料集') }}</button>
             </div>
           </div>
-          <div v-if="previewing" class="muted small"><span class="spinner sm" /> 取資料中…</div>
+          <div v-if="previewing" class="muted small"><span class="spinner sm" /> {{ tr('取資料中…') }}</div>
           <ErrorHint v-else-if="previewError" :error="previewError" />
           <div v-if="!previewing && currentDataset && currentDataset.source !== 'uploads' && (preview || previewError)" class="muted small path-line">
-            <Icon name="folder" :size="12" /> 資料位置：<code v-if="dataPaths[previewKey]">{{ dataPaths[previewKey] }}</code><span v-else>自動</span>
-            <button class="link small" @click="pickingPath = true">變更</button>
-            <span>（回傳裡有好幾組資料、自動拿錯時才需要改）</span>
+            <Icon name="folder" :size="12" /> {{ tr('資料位置：') }}<code v-if="dataPaths[previewKey]">{{ dataPaths[previewKey] }}</code><span v-else>{{ tr('自動') }}</span>
+            <button class="link small" @click="pickingPath = true">{{ tr('變更') }}</button>
+            <span>{{ tr('（回傳裡有好幾組資料、自動拿錯時才需要改）') }}</span>
           </div>
           <div v-if="!previewing && !previewError && preview" class="grid-wrap"><TableVisual :widget="previewWidget" :result="preview" /></div>
         </template>
         <div v-else class="hint">
           <Icon name="data" :size="40" />
-          <p>勾選要放進報表的資料集（可以跨多個 MCP 來源）。<br />點一下資料集名稱可以先預覽資料。</p>
-          <p v-if="!auth.isAdmin" class="small">清單中是系統管理員已設定好的資料來源連線。</p>
+          <p>{{ tr('勾選要放進報表的資料集（可以跨多個 MCP 來源）。') }}<br />{{ tr('點一下資料集名稱可以先預覽資料。') }}</p>
+          <p v-if="!auth.isAdmin" class="small">{{ tr('清單中是系統管理員已設定好的資料來源連線。') }}</p>
         </div>
         <div class="picked">
-          <b class="small">已選擇 {{ pickedList.length }} 個</b>
+          <b class="small">{{ tr('已選擇 {0} 個', pickedList.length) }}</b>
           <span v-for="[k, p] in pickedEntries" :key="k" class="chip" :title="p.label">{{ p.customArgs ? p.name : p.d.name }} <button @click="removePicked(k)"><Icon name="close" :size="10" /></button></span>
         </div>
       </div>
@@ -365,51 +379,51 @@ async function onUploaded(ds: UploadedDataset) {
 
     <!-- 步驟二：設定名稱與參數 -->
     <div v-else class="config">
-      <p class="muted small">每個資料集會成為報表中的一張資料表。日期類參數預設會變成報表參數（例如開始 / 結束日期），之後可以在「篩選」窗格調整。</p>
+      <p class="muted small">{{ tr('每個資料集會成為報表中的一張資料表。日期類參數預設會變成報表參數（例如開始 / 結束日期），之後可以在「篩選」窗格調整。') }}</p>
       <div v-for="[k, p] in pickedEntries" :key="k" class="cfg">
         <div class="cfg-head">
           <Icon :name="sourceKindIcon(app.catalog?.sources.find(s => s.sourceId === p.d.source)?.kind ?? 'mock', p.d.source)" :size="14" />
           <b>{{ p.d.name }}</b>
           <span class="muted small">{{ app.sourceName(p.d.source) }} · tool <code>{{ p.d.fetchTool }}</code></span>
         </div>
-        <label class="field"><span>報表中的資料表名稱（英文、數字、底線）</span>
+        <label class="field"><span>{{ tr('報表中的資料表名稱（英文、數字、底線）') }}</span>
           <input v-model="p.name" :class="{ bad: badNames.includes(p.name) }" />
         </label>
 
         <div v-if="p.customArgs" class="muted small">
-          Tableau 查詢：{{ p.label }}{{ usesDateParams(p) ? '（日期依報表的開始 / 結束日期篩選）' : '' }}
+          {{ tr('Tableau 查詢：{0}{1}', p.label, usesDateParams(p) ? tr('（日期依報表的開始 / 結束日期篩選）') : '') }}
         </div>
         <template v-else-if="!p.advanced">
-          <div v-if="!p.params.length" class="muted small">這個資料集不需要參數。</div>
+          <div v-if="!p.params.length" class="muted small">{{ tr('這個資料集不需要參數。') }}</div>
           <div v-for="f in p.params" :key="f.name" class="param">
-            <div class="pname"><code>{{ f.name }}</code><span v-if="f.required" class="req">必填</span></div>
-            <label class="as"><input v-model="f.asParameter" type="checkbox" /> 做成報表參數</label>
-            <input v-model="f.value" :placeholder="f.asParameter ? '預設值（例如 2026-01-01 或 year_start）' : f.description ?? '值'" :type="f.type === 'number' || f.type === 'integer' ? 'number' : 'text'" />
+            <div class="pname"><code>{{ f.name }}</code><span v-if="f.required" class="req">{{ tr('必填') }}</span></div>
+            <label class="as"><input v-model="f.asParameter" type="checkbox" /> {{ tr('做成報表參數') }}</label>
+            <input v-model="f.value" :placeholder="f.asParameter ? tr('預設值（例如 2026-01-01 或 year_start）') : f.description ?? tr('值')" :type="f.type === 'number' || f.type === 'integer' ? 'number' : 'text'" />
             <div class="muted small desc">{{ f.description }}</div>
           </div>
         </template>
-        <label v-else class="field"><span>tool 參數（JSON）</span>
+        <label v-else class="field"><span>{{ tr('tool 參數（JSON）') }}</span>
           <textarea v-model="p.argsText" class="code" rows="6" spellcheck="false" />
         </label>
-        <button v-if="!p.customArgs" class="link small" @click="p.advanced = !p.advanced">{{ p.advanced ? '改用表單' : '進階：直接編輯 JSON 參數' }}</button>
+        <button v-if="!p.customArgs" class="link small" @click="p.advanced = !p.advanced">{{ p.advanced ? tr('改用表單') : tr('進階：直接編輯 JSON 參數') }}</button>
         <div v-if="p.d.fetchHint && p.advanced" class="muted small hint2">{{ p.d.fetchHint }}</div>
       </div>
-      <div v-if="missingRequired.length" class="err small">尚未填寫必填參數：{{ missingRequired.join('、') }}</div>
-      <div v-if="badNames.length" class="err small">資料表名稱不合法或重複：{{ badNames.join('、') }}</div>
+      <div v-if="missingRequired.length" class="err small">{{ tr('尚未填寫必填參數：{0}', missingRequired.join('、')) }}</div>
+      <div v-if="badNames.length" class="err small">{{ tr('資料表名稱不合法或重複：{0}', badNames.join('、')) }}</div>
     </div>
 
     <template #footer>
-      <button v-if="step === 2" class="btn" @click="step = 1"><Icon name="left" :size="12" /> 上一步</button>
+      <button v-if="step === 2" class="btn" @click="step = 1"><Icon name="left" :size="12" /> {{ tr('上一步') }}</button>
       <div class="spacer" />
-      <button class="btn" @click="cancel">取消</button>
-      <button v-if="step === 1" class="btn primary" :disabled="!pickedList.length" @click="step = 2">下一步 <Icon name="right" :size="12" /></button>
+      <button class="btn" @click="cancel">{{ tr('取消') }}</button>
+      <button v-if="step === 1" class="btn primary" :disabled="!pickedList.length" @click="step = 2">{{ tr('下一步') }} <Icon name="right" :size="12" /></button>
       <button v-else class="btn primary" :disabled="!!missingRequired.length || !!badNames.length" @click="finish">
-        <template v-if="guided">下一步：描述報告需求 <Icon name="right" :size="12" /></template>
-        <template v-else>{{ mode === 'create' ? (report.pendingPrompt ? '建立並交給 Copilot' : '建立報表') : '加入' }}</template>
+        <template v-if="guided">{{ tr('下一步：描述報告需求') }} <Icon name="right" :size="12" /></template>
+        <template v-else>{{ mode === 'create' ? (report.pendingPrompt ? tr('建立並交給 Copilot') : tr('建立報表')) : tr('加入') }}</template>
       </button>
     </template>
     <DataPathPicker v-if="pickingPath && currentDataset" :source="currentDataset.source" :tool="currentDataset.fetchTool" :args="previewArgs"
-                    :model-value="previewKey ? dataPaths[previewKey] : null" :title="`選擇「${currentDataset.name}」的資料位置`"
+                    :model-value="previewKey ? dataPaths[previewKey] : null" :title="tr('選擇「{0}」的資料位置', currentDataset.name)"
                     @close="pickingPath = false" @apply="applyPath" />
   </Modal>
 </template>
@@ -423,6 +437,7 @@ async function onUploaded(ds: UploadedDataset) {
 .left, .right { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .search-row { display: flex; gap: 6px; }
 .search-row input { flex: 1; }
+.search-row .src-filter { width: 140px; flex: none; }
 .list { flex: 1; overflow-y: auto; border: 1px solid var(--line); }
 .src-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #FAF9F8; border-bottom: 1px solid var(--line); font-size: 13px; position: sticky; top: 0; }
 .tag { font-size: 10px; background: #EDEBE9; padding: 1px 6px; border-radius: 8px; color: var(--fg-2); }

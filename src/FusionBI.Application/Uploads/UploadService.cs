@@ -36,7 +36,7 @@ public sealed record UploadQuota(long UsedBytes, long QuotaBytes, long MaxFileBy
 
 /// <summary>
 /// 自訂資料集：使用者上傳 CSV / Excel，預覽確認後匯入。
-/// 權限：上傳的人與管理員可以修改；可以分享給指定使用者；只有管理員能設成全體共用。
+/// 權限：上傳的人與管理員可以修改；可以分享給指定使用者；只有管理員能設成公開資料集（所有人都能用）。
 /// </summary>
 public sealed partial class UploadService(
     IUploadStore store,
@@ -219,7 +219,7 @@ public sealed partial class UploadService(
             d.Columns.Select(c => new CatalogField(c.Name, c.Type == "number" ? "number" : c.Type, null)).ToList(),
             d.SampleRows,
             FetchHint: $"不需要參數；加進報表時建議資料表名稱 {d.TableName}。",
-            Group: d.OwnerId == Me ? "我的資料" : d.Visibility == UploadVisibility.Everyone ? "全體共用" : "分享給我",
+            Group: d.Visibility == UploadVisibility.Everyone ? "公開資料集" : d.OwnerId == Me ? "我的資料" : "分享給我",
             SuggestedName: d.TableName)).ToList();
         return new SourceCatalog(UploadSource.Id, UploadSource.Name, DataSourceKind.Upload, datasets, FetchedAt: DateTimeOffset.UtcNow);
     }
@@ -244,7 +244,7 @@ public sealed partial class UploadService(
     private void ApplySharing(UploadedDataset ds, UploadVisibility visibility, IReadOnlyList<string>? sharedWith)
     {
         if (visibility == UploadVisibility.Everyone && !IsAdminOrSystem)
-            throw new UploadAccessException("只有管理員可以把資料集設成全體共用。可以改成分享給指定的使用者。");
+            throw new UploadAccessException("只有管理員可以把資料集設成公開資料集。可以改成分享給指定的使用者。");
         ds.Visibility = visibility;
         ds.SharedWith = visibility == UploadVisibility.Shared ? (sharedWith ?? []).Where(x => !string.IsNullOrWhiteSpace(x) && x != ds.OwnerId).Distinct().ToList() : [];
         if (visibility == UploadVisibility.Shared && ds.SharedWith.Count == 0) ds.Visibility = UploadVisibility.Private;

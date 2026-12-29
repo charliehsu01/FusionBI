@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import EntraSettings from './EntraSettings.vue'
@@ -20,9 +21,9 @@ const draft = ref<LoginSettings>()
 const saving = ref(false)
 
 const methods: { id: LoginMethod; title: string; desc: string }[] = [
-  { id: 'local', title: '本機帳號密碼', desc: '帳號由管理員在「使用者」頁建立（或開放登入自動建立），密碼存在 FusionBI。' },
-  { id: 'entraId', title: 'Microsoft Entra ID', desc: '用公司的 Microsoft 365 / Azure AD 帳號登入（OpenID Connect）。' },
-  { id: 'companySso', title: '公司內部登入', desc: '導到公司自己的登入頁，用拿回來的 token 呼叫驗證 API 取得身分。' },
+  { id: 'local', title: tr('本機帳號密碼'), desc: tr('新的帳號密碼第一次登入就自動建立成一般員工，管理員也可以在「使用者」頁建立或匯入；密碼存在 FusionBI。') },
+  { id: 'entraId', title: 'Microsoft Entra ID', desc: tr('用公司的 Microsoft 365 / Azure AD 帳號登入（OpenID Connect）。') },
+  { id: 'companySso', title: tr('公司內部登入'), desc: tr('導到公司自己的登入頁，用拿回來的 token 呼叫驗證 API 取得身分。') },
 ]
 
 onMounted(load)
@@ -48,7 +49,7 @@ const adminUrl = computed(() => absoluteUrl('admin-login'))
 async function copyAdminUrl() {
   try {
     await navigator.clipboard.writeText(adminUrl.value)
-    app.notify('success', '已複製，建議加入瀏覽器書籤')
+    app.notify('success', tr('已複製，建議加入瀏覽器書籤'))
   } catch {
     app.notify('info', adminUrl.value, 8000)
   }
@@ -57,17 +58,17 @@ async function copyAdminUrl() {
 async function apply() {
   if (!draft.value) return
   if (draft.value.method !== 'local' && !configured.value[draft.value.method]) {
-    app.notify('info', '請先在下方填好這個登入方式的設定並儲存，再套用。', 6000)
+    app.notify('info', tr('請先在下方填好這個登入方式的設定並儲存，再套用。'), 6000)
     return
   }
   if (draft.value.method !== 'local' && !draft.value.allowMemberPassword
-    && !confirm('套用後，一般員工只能用單一登入；帳號密碼登入只留給系統管理員。建議先用無痕視窗確認單一登入可以正常使用。確定套用？')) return
+    && !confirm(tr('套用後，一般員工只能用單一登入；帳號密碼登入只留給系統管理員。建議先用無痕視窗確認單一登入可以正常使用。確定套用？'))) return
   saving.value = true
   try {
     active.value = await api.saveLogin(draft.value)
     draft.value = { ...active.value }
     await auth.reload() // 更新登入頁要顯示的按鈕
-    app.notify('success', `已套用：${methods.find(m => m.id === active.value!.method)!.title}。`, 5000)
+    app.notify('success', tr('已套用：{0}。', methods.find(m => m.id === active.value!.method)!.title), 5000)
   } catch (e) {
     app.notify('error', errorMessage(e))
   } finally {
@@ -85,17 +86,17 @@ async function entraSaved() {
 
 <template>
   <section v-if="settings && draft && active" class="narrow">
-    <h2>登入方式</h2>
-    <p class="muted">選擇一般員工怎麼登入 FusionBI。<b>系統管理員一律用帳號密碼登入</b>，不受這裡的設定影響，所以單一登入設定錯了也不會被鎖在外面。</p>
+    <h2>{{ tr('登入方式') }}</h2>
+    <p class="muted">{{ tr('選擇一般員工怎麼登入 FusionBI。') }}<b>{{ tr('系統管理員一律用帳號密碼登入') }}</b>{{ tr('，不受這裡的設定影響，所以單一登入設定錯了也不會被鎖在外面。') }}</p>
 
     <div class="admin-url">
       <Icon name="key" :size="16" />
       <div class="grow">
-        <b>系統管理員登入網址</b>
-        <span>不管登入方式怎麼設定，系統管理員都能從這裡用帳號密碼登入。建議加入書籤，萬一單一登入出問題，還能進來修改設定。</span>
+        <b>{{ tr('系統管理員登入網址') }}</b>
+        <span>{{ tr('不管登入方式怎麼設定，系統管理員都能從這裡用帳號密碼登入。建議加入書籤，萬一單一登入出問題，還能進來修改設定。') }}</span>
         <code>{{ adminUrl }}</code>
       </div>
-      <button class="btn sm" @click="copyAdminUrl"><Icon name="copy" :size="12" /> 複製</button>
+      <button class="btn sm" @click="copyAdminUrl"><Icon name="copy" :size="12" /> {{ tr('複製') }}</button>
     </div>
 
     <div class="methods">
@@ -103,8 +104,8 @@ async function entraSaved() {
         <input v-model="draft.method" type="radio" :value="m.id" />
         <div>
           <b>{{ m.title }}</b>
-          <span v-if="active.method === m.id" class="pill ok">使用中</span>
-          <span v-else-if="!configured[m.id]" class="pill">尚未設定</span>
+          <span v-if="active.method === m.id" class="pill ok">{{ tr('使用中') }}</span>
+          <span v-else-if="!configured[m.id]" class="pill">{{ tr('尚未設定') }}</span>
           <p>{{ m.desc }}</p>
         </div>
       </label>
@@ -114,30 +115,30 @@ async function entraSaved() {
       <label class="check">
         <input v-model="draft.allowMemberPassword" type="checkbox" />
         <div>
-          <b>一般員工也可以用帳號密碼登入</b>
-          <span>關閉（建議）：登入頁只有單一登入按鈕，帳號密碼登入只留給系統管理員（點「系統管理員登入」）。開啟：兩種都可以，適合過渡期。</span>
+          <b>{{ tr('一般員工也可以用帳號密碼登入') }}</b>
+          <span>{{ tr('關閉（建議）：登入頁只有單一登入按鈕，帳號密碼登入只留給系統管理員（點「系統管理員登入」）。開啟：兩種都可以，適合過渡期。') }}</span>
         </div>
       </label>
       <label class="check">
         <input v-model="draft.autoRedirect" type="checkbox" />
         <div>
-          <b>打開登入頁時直接轉到單一登入</b>
-          <span>員工不用多按一次按鈕。系統管理員改用 <code>{{ adminUrl }}</code> 進入帳號密碼登入；登入失敗或剛登出時不會自動轉。</span>
+          <b>{{ tr('打開登入頁時直接轉到單一登入') }}</b>
+          <span>{{ tr('員工不用多按一次按鈕。系統管理員改用') }} <code>{{ adminUrl }}</code> {{ tr('進入帳號密碼登入；登入失敗或剛登出時不會自動轉。') }}</span>
         </div>
       </label>
     </div>
 
     <div class="apply">
-      <button class="btn primary" :disabled="saving || !changed" @click="apply">套用登入方式</button>
-      <span v-if="changed" class="muted small"><Icon name="info" :size="12" /> 選擇還沒套用</span>
+      <button class="btn primary" :disabled="saving || !changed" @click="apply">{{ tr('套用登入方式') }}</button>
+      <span v-if="changed" class="muted small"><Icon name="info" :size="12" /> {{ tr('選擇還沒套用') }}</span>
     </div>
 
     <template v-if="draft.method === 'entraId'">
-      <h3>Microsoft Entra ID 設定</h3>
+      <h3>{{ tr('Microsoft Entra ID 設定') }}</h3>
       <EntraSettings @saved="entraSaved" />
     </template>
     <template v-else-if="draft.method === 'companySso'">
-      <h3>公司內部登入設定</h3>
+      <h3>{{ tr('公司內部登入設定') }}</h3>
       <CompanySsoSettings :initial="settings.companySso" @saved="companySaved" />
     </template>
   </section>

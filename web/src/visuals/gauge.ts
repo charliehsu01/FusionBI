@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { BuildResult, Cell, ComponentContext } from './common'
 import { guess, isHex, missingRoles, opt, optColor, optNumber, rgbaOf } from './common'
 
@@ -9,14 +10,14 @@ export function gauge(ctx: ComponentContext): BuildResult {
   const val = roles.value || guess(result.columns, used, (n, t) => t === 'number' && !/(^|_)id$/i.test(n))
   if (roles.value) used.add(roles.value)
   const target = roles.target
-  if (!val) return { error: '儀表需要一個數值欄位。' }
-  const missing = missingRoles('儀表', { value: val, target }, result.columns)
+  if (!val) return { error: tr('儀表需要一個數值欄位。') }
+  const missing = missingRoles(tr('儀表'), { value: val, target }, result.columns)
   if (missing) return { error: missing }
 
   const row = result.rows[0]
   const num = (v: Cell | undefined) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v))
   const value = num(row?.[val])
-  if (value === undefined) return { error: '沒有可以顯示的數值。' }
+  if (value === undefined) return { error: tr('沒有可以顯示的數值。') }
   const goal = target ? num(row?.[target]) : undefined
 
   const min = optNumber(w, 'min') ?? 0
@@ -39,7 +40,7 @@ export function gauge(ctx: ComponentContext): BuildResult {
   const pointer = mode === 'single' ? accent : at(value) <= low ? bands[0][1] : at(value) <= high ? bands[1][1] : bands[2][1]
 
   const label = opt(w, 'label', 'none')
-  const sub = label === 'target' && goal !== undefined ? `目標 ${format(goal)}`
+  const sub = label === 'target' && goal !== undefined ? tr('目標 {0}', format(goal))
     : label === 'range' ? `${format(min, true)} – ${format(max, true)}` : ''
 
   const series: Record<string, unknown>[] = [{

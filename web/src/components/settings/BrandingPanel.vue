@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import BrandLogo from '@/components/common/BrandLogo.vue'
@@ -28,7 +29,7 @@ onMounted(async () => {
     icon.value = b?.icon || 'bars'
     savedLogo.value = b?.customLogo ? b.logoVersion ?? 'saved' : null
   } catch (e) {
-    app.notify('error', '讀取品牌設定失敗：' + errorMessage(e), 8000)
+    app.notify('error', tr('讀取品牌設定失敗：') + errorMessage(e), 8000)
   } finally {
     loaded.value = true
   }
@@ -48,8 +49,8 @@ function onFile(e: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  if (!ACCEPT.split(',').includes(file.type)) return app.notify('error', 'logo 只支援 PNG、JPEG、WebP、SVG 圖片。', 6000)
-  if (file.size > MAX_BYTES) return app.notify('error', `圖片太大（${Math.round(file.size / 1024)} KB），請用 200 KB 以下的圖片。`, 6000)
+  if (!ACCEPT.split(',').includes(file.type)) return app.notify('error', tr('logo 只支援 PNG、JPEG、WebP、SVG 圖片。'), 6000)
+  if (file.size > MAX_BYTES) return app.notify('error', tr('圖片太大（{0} KB），請用 200 KB 以下的圖片。', Math.round(file.size / 1024)), 6000)
   const reader = new FileReader()
   reader.onload = () => {
     pendingLogo.value = String(reader.result)
@@ -59,8 +60,8 @@ function onFile(e: Event) {
 }
 
 async function save() {
-  if (!name.value.trim()) return app.notify('error', '請輸入網站名稱。')
-  if (icon.value === 'custom' && !hasLogo.value) return app.notify('error', '請先上傳 logo，或選一個內建圖示。')
+  if (!name.value.trim()) return app.notify('error', tr('請輸入網站名稱。'))
+  if (icon.value === 'custom' && !hasLogo.value) return app.notify('error', tr('請先上傳 logo，或選一個內建圖示。'))
   saving.value = true
   try {
     const r = await api.saveBranding({ name: name.value.trim(), icon: icon.value, customLogo: pendingLogo.value ?? '' })
@@ -69,9 +70,9 @@ async function save() {
     name.value = r.name
     icon.value = r.icon
     applyBrand({ name: r.name, icon: r.icon, logoVersion: r.icon === 'custom' ? r.logoVersion : null, hasCustomLogo: !!r.customLogo })
-    app.notify('success', '已更新網站名稱與圖示')
+    app.notify('success', tr('已更新網站名稱與圖示'))
   } catch (e) {
-    app.notify('error', '儲存失敗：' + errorMessage(e), 8000)
+    app.notify('error', tr('儲存失敗：') + errorMessage(e), 8000)
   } finally {
     saving.value = false
   }
@@ -89,25 +90,25 @@ async function removeLogo() {
     pendingLogo.value = null
     icon.value = r.icon
     applyBrand({ name: r.name, icon: r.icon, logoVersion: null, hasCustomLogo: false })
-    app.notify('success', '已刪除上傳的 logo')
+    app.notify('success', tr('已刪除上傳的 logo'))
   } catch (e) {
-    app.notify('error', '刪除失敗：' + errorMessage(e), 8000)
+    app.notify('error', tr('刪除失敗：') + errorMessage(e), 8000)
   }
 }
 </script>
 
 <template>
   <section v-if="loaded" class="narrow">
-    <h2>品牌</h2>
-    <p class="muted">換成公司自己的網站名稱與圖示。存檔後立即生效：登入頁、上方標題列、瀏覽器分頁與常駐畫面都會跟著換。</p>
+    <h2>{{ tr('品牌') }}</h2>
+    <p class="muted">{{ tr('換成公司自己的網站名稱與圖示。存檔後立即生效：登入頁、上方標題列、瀏覽器分頁與常駐畫面都會跟著換。') }}</p>
 
     <label class="field">
-      <span>網站名稱</span>
+      <span>{{ tr('網站名稱') }}</span>
       <input v-model="name" maxlength="40" placeholder="FusionBI" />
-      <small class="muted">最多 40 個字，例如「營運數據平台」「ACME BI」</small>
+      <small class="muted">{{ tr('最多 40 個字，例如「營運數據平台」「ACME BI」') }}</small>
     </label>
 
-    <h3>圖示</h3>
+    <h3>{{ tr('圖示') }}</h3>
     <div class="grid">
       <button v-for="p in BRAND_PRESETS" :key="p.id" class="opt" :class="{ on: icon === p.id }" @click="icon = p.id">
         <BrandLogo :size="40" :value="{ name, icon: p.id }" />
@@ -118,18 +119,18 @@ async function removeLogo() {
         <img v-if="pendingLogo" :src="pendingLogo" width="40" height="40" alt="" class="up" />
         <BrandLogo v-else-if="savedLogo" :size="40" :value="{ name, icon: 'custom', logoVersion: savedLogo }" />
         <span v-else class="up empty"><Icon name="upload" :size="18" /></span>
-        <b>上傳 logo</b><small>{{ hasLogo ? '使用上傳的圖' : 'PNG / SVG，200 KB 以下' }}</small>
+        <b>{{ tr('上傳 logo') }}</b><small>{{ hasLogo ? tr('使用上傳的圖') : tr('PNG / SVG，200 KB 以下') }}</small>
         <Icon v-if="icon === 'custom'" name="check" :size="14" class="tick" />
       </button>
     </div>
     <div class="row">
-      <button class="btn sm" @click="pickFile"><Icon name="upload" :size="12" /> {{ hasLogo ? '換一張圖' : '上傳 logo' }}</button>
-      <button v-if="hasLogo" class="btn sm" @click="removeLogo"><Icon name="trash" :size="12" /> 刪除上傳的 logo</button>
-      <span class="muted small">建議用正方形、透明背景的圖；會縮成約 18–26 像素顯示</span>
+      <button class="btn sm" @click="pickFile"><Icon name="upload" :size="12" /> {{ hasLogo ? tr('換一張圖') : tr('上傳 logo') }}</button>
+      <button v-if="hasLogo" class="btn sm" @click="removeLogo"><Icon name="trash" :size="12" /> {{ tr('刪除上傳的 logo') }}</button>
+      <span class="muted small">{{ tr('建議用正方形、透明背景的圖；會縮成約 18–26 像素顯示') }}</span>
       <input ref="fileInput" type="file" :accept="ACCEPT" hidden @change="onFile" />
     </div>
 
-    <h3>預覽</h3>
+    <h3>{{ tr('預覽') }}</h3>
     <div class="pv-bar">
       <img v-if="pendingSrc" :src="pendingSrc" width="18" height="18" alt="" />
       <BrandLogo v-else :size="18" :value="preview" />
@@ -138,11 +139,11 @@ async function removeLogo() {
     <div class="pv-tab">
       <img v-if="pendingSrc" :src="pendingSrc" width="14" height="14" alt="" />
       <BrandLogo v-else :size="14" :value="preview" />
-      <span>首頁 · {{ preview.name }}</span>
+      <span>{{ tr('首頁 · {0}', preview.name) }}</span>
     </div>
 
     <div class="foot">
-      <button class="btn primary" :disabled="saving" @click="save">{{ saving ? '儲存中…' : '儲存' }}</button>
+      <button class="btn primary" :disabled="saving" @click="save">{{ saving ? tr('儲存中…') : tr('儲存') }}</button>
     </div>
   </section>
 </template>
