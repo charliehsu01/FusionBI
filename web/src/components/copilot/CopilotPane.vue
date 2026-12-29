@@ -42,7 +42,9 @@ const readMode = (): Mode => { try { return localStorage.getItem('fb.copilotMode
 const userMode = ref<Mode>(readMode())
 watch(userMode, m => { try { localStorage.setItem('fb.copilotMode', m) } catch { /* 無痕模式等：不記住 */ } })
 /** 閱讀模式、快照、用 token 開的常駐 / 嵌入畫面：只能問資料，不能修改報表 */
-const askOnly = computed(() => report.mode === 'read' || report.embed || !!report.snapshot)
+// 範例報表不能修改，所以和閱讀模式一樣只開放 Ask
+const isSample = computed(() => app.isSample(report.spec?.id))
+const askOnly = computed(() => report.mode === 'read' || report.embed || !!report.snapshot || isSample.value)
 const mode = computed<Mode>({ get: () => (askOnly.value ? 'ask' : userMode.value), set: v => { userMode.value = v } })
 const input = ref('')
 const busy = ref(false)
@@ -436,7 +438,7 @@ function pin(m: Message) {
           <template v-if="reportSourceNames.length">{{ tr('主要使用') }}<span :title="reportSourceNames.join('\n')">{{ tr('這份報表的資料') }}</span>{{ tr('，需要時也會查詢其他已開放的資料來源並跨來源融合。') }}</template>
           <template v-else>{{ tr('資料來自系統管理員開放的') }} <b :title="enabledSources.map(s => s.name).join('\n')">{{ tr('{0} 個資料來源', enabledSources.length) }}</b>{{ tr('，需要時跨來源融合後回答。') }}</template>
         </p>
-        <p v-if="askOnly" class="mode-note"><b>{{ tr('Ask 模式') }}</b>{{ tr('：{0}不會修改報表。', report.snapshot ? tr('根據 {0} 發佈的快照回答，', new Date(report.snapshot.publishedAt).toLocaleString(dateLocale)) : tr('只查詢這份報表的資料，')) }}</p>
+        <p v-if="askOnly" class="mode-note"><b>{{ tr('Ask 模式') }}</b>{{ tr('：{0}不會修改報表。', report.snapshot ? tr('根據 {0} 發佈的快照回答，', new Date(report.snapshot.publishedAt).toLocaleString(dateLocale)) : tr('只查詢這份報表的資料，')) }}<template v-if="isSample">{{ tr('範例報表不能修改；想請 Copilot 幫你改，請先「另存副本」。') }}</template></p>
         <p v-else-if="mode === 'agent'" class="mode-note">
           <b>{{ tr('Agent 模式') }}</b>{{ tr('：也可以直接說「加一張…的圖」「把這張改成…」，我會修改報表並先試跑驗證{0}。', hasData ? tr('（只使用這份報表的 {0} 個資料集）', report.spec?.datasets.length) : tr('；還沒選資料集時會先請你選擇')) }}
         </p>

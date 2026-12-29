@@ -1539,6 +1539,8 @@ const en: Record<string, string> = {
   "節點網": "Node network",
   "範例參數 ·": "Sample parameters ·",
   "範例參數（推斷欄位 / Tableau 預設查詢用，JSON）": "Sample parameters (for field inference / Tableau default query, JSON)",
+  "範例報表不能修改；想請 Copilot 幫你改，請先「另存副本」。": " Sample reports can't be changed; to have Copilot edit it, use \"Save a copy\" first.",
+  "範例報表請先另存副本": "Save a copy of the sample report first",
   "範例教學報表": "Tutorial reports",
   "範例資料": "Sample data",
   "範例資料夾（相對於 data/）": "Sample folder (relative to data/)",

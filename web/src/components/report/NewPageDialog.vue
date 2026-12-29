@@ -15,7 +15,9 @@ type Mode = 'copilot' | 'copy' | 'blank'
 const pages = computed(() => report.spec?.pages ?? [])
 const hasContent = computed(() => pages.value.some(p => p.widgets.length))
 const aiReady = computed(() => !!app.status?.llm.configured)
-const mode = ref<Mode>(aiReady.value ? 'copilot' : hasContent.value ? 'copy' : 'blank')
+/** 範例報表不能修改：不開放請 Copilot 產生新頁面 */
+const sampleLocked = computed(() => app.isSample(report.spec?.id))
+const mode = ref<Mode>(aiReady.value && !sampleLocked.value ? 'copilot' : hasContent.value ? 'copy' : 'blank')
 // 預設複製目前這一頁（空白頁就挑第一個有內容的頁面）
 const sourceId = ref(report.page?.widgets.length ? report.page.id : pages.value.find(p => p.widgets.length)?.id ?? pages.value[0]?.id ?? '')
 const source = computed(() => pages.value.find(p => p.id === sourceId.value))
@@ -47,11 +49,12 @@ function confirm() {
 <template>
   <Modal :title="tr('新增頁面')" width="620px" @close="emit('close')">
     <div class="options">
-      <button type="button" class="opt" :class="{ on: mode === 'copilot' }" :disabled="!aiReady" @click="mode = 'copilot'">
+      <button type="button" class="opt" :class="{ on: mode === 'copilot' }" :disabled="!aiReady || sampleLocked" @click="mode = 'copilot'">
         <span class="ic ai"><Icon name="sparkle" :size="18" /></span>
         <b>{{ tr('請 Copilot 協助建立') }}</b>
         <span>{{ tr('描述這一頁的目的，挑版面風格，AI 會整理需求並產生這一頁') }}</span>
-        <small v-if="!aiReady" class="warn">{{ tr('AI 模型尚未設定') }}</small>
+        <small v-if="sampleLocked" class="muted">{{ tr('範例報表請先另存副本') }}</small>
+        <small v-else-if="!aiReady" class="warn">{{ tr('AI 模型尚未設定') }}</small>
       </button>
       <button type="button" class="opt" :class="{ on: mode === 'copy' }" :disabled="!hasContent" @click="mode = 'copy'">
         <span class="ic"><Icon name="copy" :size="18" /></span>
