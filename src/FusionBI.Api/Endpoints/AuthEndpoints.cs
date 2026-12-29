@@ -51,7 +51,7 @@ public static class AuthEndpoints
                 entra = new { enabled = login.Method == LoginMethod.EntraId && entra.IsConfigured, buttonText = entra.ButtonText, mode = entra.Mode },
                 companySso = new { enabled = login.Method == LoginMethod.CompanySso && company.IsConfigured, buttonText = company.ButtonText },
                 login = new { method = login.Method, allowMemberPassword = login.MembersMayUsePassword, autoRedirect = login.AutoRedirect },
-                user = user is null || user.Disabled ? null : Info(user, general.DemoMode),
+                user = user is null || user.Disabled ? null : Info(user, general.DemoMode, IsSsoSession(http.User)),
                 branding = PublicBranding(all.Branding),
             });
         }).AllowAnonymous();
@@ -254,9 +254,9 @@ public static class AuthEndpoints
                 s.AutoCreateUsers, s.AllowedDomains, ct);
             if (user is null) return Results.Problem(statusCode: 403, title: "登入失敗", detail: error ?? "登入失敗。");
 
-            await SignInAsync(http, user);
+            await SignInAsync(http, user, sso: true);
             var general = (await settings.GetAsync(ct)).General;
-            return Results.Ok(Info(user, general.DemoMode));
+            return Results.Ok(Info(user, general.DemoMode, sso: true));
         }).AllowAnonymous();
 
         // Microsoft 登入完成後轉回這裡（Web 模式）
@@ -295,7 +295,7 @@ public static class AuthEndpoints
                 s.AutoCreateUsers, s.AllowedDomains, ct);
             if (user is null) return ToLoginWithError(req, error ?? "登入失敗。");
 
-            await SignInAsync(http, user);
+            await SignInAsync(http, user, sso: true);
             return Results.Redirect((req.PathBase.Value ?? "") + st.ReturnUrl);
         }).AllowAnonymous();
     }
@@ -414,7 +414,7 @@ public static class AuthEndpoints
                     var (user, _) = await CompanyLoginAsync(s, who, users, ct);
                     if (user is not null)
                     {
-                        await SignInAsync(http, user);
+                        await SignInAsync(http, user, sso: true);
                         return Results.Redirect((req.PathBase.Value ?? "") + target);
                     }
                 }
@@ -473,7 +473,7 @@ public static class AuthEndpoints
             }
             var (user, error) = await CompanyLoginAsync(s, who, users, ct);
             if (user is null) return ToLoginWithSsoError(req, error ?? "登入失敗。");
-            await SignInAsync(http, user);
+            await SignInAsync(http, user, sso: true);
             return Results.Redirect((req.PathBase.Value ?? "") + (st?.ReturnUrl ?? "/"));
         }
 
@@ -503,14 +503,20 @@ public static class AuthEndpoints
         return api;
     }
 
-    /// <summary>Demo 模式不強制修改預設 / 初始密碼。</summary>
-    private static UserInfo Info(AppUser user, bool demoMode) =>
-        UserInfo.From(user) with { MustChangePassword = user.MustChangePassword && !demoMode };
+    /// <summary>Demo 模式不強制修改預設 / 初始密碼；用單一登入進來的也不用改。</summary>
+    private static UserInfo Info(AppUser user, bool demoMode, bool sso = false) =>
+        UserInfo.From(user) with { MustChangePassword = user.MustChangePassword && !demoMode && !sso };
 
     public static string CurrentUserId(HttpContext http) =>
         http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new UnauthorizedAccessException();
 
-    private static Task SignInAsync(HttpContext http, AppUser user)
+    /// <summary>這次登入的方式：pwd（帳號密碼）或 sso（Microsoft / 公司帳號）。用單一登入進來的不需要改本機密碼。</summary>
+    public const string LoginMethodClaim = "fusionbi:amr";
+
+    /// <summary>這次的登入是不是單一登入（舊的 cookie 沒有這個 claim，當作帳號密碼登入）。</summary>
+    public static bool IsSsoSession(ClaimsPrincipal? user) => user?.FindFirstValue(LoginMethodClaim) == "sso";
+
+    private static Task SignInAsync(HttpContext http, AppUser user, bool sso = false)
     {
         var identity = new ClaimsIdentity(
         [
@@ -518,6 +524,7 @@ public static class AuthEndpoints
             new Claim(ClaimTypes.Name, user.Username),
             new Claim(ClaimTypes.Role, user.Role.ToString()),
             new Claim(Policies.StampClaim, user.SecurityStamp),
+            new Claim(LoginMethodClaim, sso ? "sso" : "pwd"),
         ], CookieAuthenticationDefaults.AuthenticationScheme);
         return http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
             new AuthenticationProperties { IsPersistent = true });
@@ -541,7 +548,8 @@ public static class AuthEndpoints
         }
         // 讓後面的服務（例如自訂資料集的擁有者名稱）不必再查一次帳號
         context.HttpContext.Items[CurrentUserKey] = user;
-        if (user.MustChangePassword)
+        // 用單一登入進來的不用改本機密碼（只有帳號密碼登入才強制）
+        if (user.MustChangePassword && !IsSsoSession(context.Principal))
         {
             // 只有需要改密碼的帳號才讀設定（大部分請求不用多讀檔）
             var settings = context.HttpContext.RequestServices.GetRequiredService<ISettingsStore>();

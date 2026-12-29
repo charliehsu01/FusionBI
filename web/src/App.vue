@@ -118,8 +118,9 @@ function go(name: string) {
               <span class="muted small">{{ auth.user.username }} · {{ auth.isAdmin ? tr('系統管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : tr('一般員工') }}</span>
             </div>
             <button v-if="auth.isAdmin" @click="menuOpen = false; toSettings('users')"><Icon name="settings" :size="14" /> {{ tr('管理使用者') }}</button>
-            <button v-if="auth.user.externalProvider !== 'entra'" @click="menuOpen = false; showPassword = true"><Icon name="key" :size="14" /> {{ tr('修改密碼') }}</button>
-            <div v-else class="menu-note">{{ tr('使用 Microsoft 帳號登入，密碼請在 Microsoft 帳戶管理') }}</div>
+            <!-- 只有有本機密碼的帳號才需要改密碼；只用單一登入的，密碼在 Microsoft / 公司的帳號系統 -->
+            <button v-if="auth.user.hasPassword !== false" @click="menuOpen = false; showPassword = true"><Icon name="key" :size="14" /> {{ tr('修改密碼') }}</button>
+            <div v-else class="menu-note">{{ auth.user.externalProvider === 'entra' ? tr('使用 Microsoft 帳號登入，密碼請在 Microsoft 帳戶管理') : tr('使用公司帳號登入，密碼請在公司的帳號系統管理') }}</div>
             <div class="menu-scale">
               <span class="small muted">{{ tr('介面大小') }}</span>
               <div class="seg" role="radiogroup" :aria-label="tr('介面大小')">

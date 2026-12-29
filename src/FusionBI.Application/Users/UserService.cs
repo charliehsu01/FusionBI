@@ -12,9 +12,9 @@ public interface IUserStore
 }
 
 /// <summary>回給前端的使用者資訊（不含密碼雜湊）。</summary>
-public sealed record UserInfo(string Id, string Username, string DisplayName, UserRole Role, bool Disabled, DateTimeOffset CreatedAt, DateTimeOffset? LastLoginAt, bool MustChangePassword, string? ExternalProvider, string? Email)
+public sealed record UserInfo(string Id, string Username, string DisplayName, UserRole Role, bool Disabled, DateTimeOffset CreatedAt, DateTimeOffset? LastLoginAt, bool MustChangePassword, string? ExternalProvider, string? Email, bool HasPassword = true)
 {
-    public static UserInfo From(AppUser u) => new(u.Id, u.Username, u.DisplayName, u.Role, u.Disabled, u.CreatedAt, u.LastLoginAt, u.MustChangePassword, u.ExternalProvider, u.Email);
+    public static UserInfo From(AppUser u) => new(u.Id, u.Username, u.DisplayName, u.Role, u.Disabled, u.CreatedAt, u.LastLoginAt, u.MustChangePassword, u.ExternalProvider, u.Email, !string.IsNullOrEmpty(u.PasswordHash));
 }
 
 /// <summary>預設管理員帳密（啟動時決定，可用 FUSIONBI_ADMIN_USERNAME / FUSIONBI_ADMIN_PASSWORD 覆寫）。</summary>

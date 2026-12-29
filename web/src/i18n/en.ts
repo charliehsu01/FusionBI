@@ -361,6 +361,7 @@ const en: Record<string, string> = {
   "使用上傳的圖": "Use uploaded image",
   "使用中": "In use",
   "使用公司帳號登入": "Sign in with company account",
+  "使用公司帳號登入，密碼請在公司的帳號系統管理": "You sign in with your company account; manage its password in your company's account system",
   "使用初始密碼，下次登入時會要求修改": "Using an initial password; must change it at next sign-in",
   "使用系統管理員給你的帳號登入。": "Sign in with the account your system administrator gave you.",
   "使用者": "Users",

@@ -131,8 +131,10 @@ public class EntraIdTests
         var (again, error) = await svc.ExternalLoginAsync(bobId, autoCreate: true, "", default);
         Assert.Null(error);
         Assert.Equal(UserRole.Admin, again!.Role);
-        // 沒有本機密碼，不能用空密碼走帳號密碼登入
+        // 沒有本機密碼，不能用空密碼走帳號密碼登入；畫面上也不會提供「修改密碼」
         Assert.Null((await svc.LoginAsync(new LoginRequest("bob@contoso.com", ""), default)).User);
+        Assert.False(UserInfo.From(again).HasPassword);
+        Assert.True(UserInfo.From(admin).HasPassword);
     }
 
     [Fact]

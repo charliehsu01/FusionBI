@@ -914,6 +914,8 @@ export interface UserInfo {
   mustChangePassword?: boolean
   /** 外部登入來源，例如 'entra' */
   externalProvider?: string | null
+  /** 有本機密碼（只用單一登入的帳號沒有，不需要也不能改密碼） */
+  hasPassword?: boolean
   email?: string | null
 }
 
