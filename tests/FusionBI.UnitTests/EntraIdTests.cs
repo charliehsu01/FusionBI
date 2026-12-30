@@ -156,6 +156,21 @@ public class EntraIdTests
     }
 
     [Fact]
+    public async Task Sso_login_retires_unused_initial_password_for_members()
+    {
+        var store = new MemoryUsers();
+        var svc = new UserService(store, TimeProvider.System);
+        await svc.SetupAsync(new SetupRequest("admin", "", "password123"), default);
+        // 管理員事先建立的員工帳號（初始密碼、待改密碼），之後改用 Entra 登入
+        await svc.CreateAsync(new CreateUserRequest("amy@contoso.com", "Amy", "temp-pass-1", UserRole.Member), default);
+        var (amy, _) = await svc.ExternalLoginAsync(Amy, autoCreate: true, "", default);
+        Assert.False(amy!.MustChangePassword);
+        Assert.False(UserInfo.From(amy).HasPassword);
+        // 初始密碼已作廢
+        Assert.Null((await svc.LoginAsync(new LoginRequest("amy@contoso.com", "temp-pass-1"), default)).User);
+    }
+
+    [Fact]
     public async Task External_login_links_pre_created_member_and_respects_rules()
     {
         var store = new MemoryUsers();

@@ -39,4 +39,18 @@ public class BrandingTests
         Assert.Null(BrandingRules.Decode("data:image/png;base64,***"));
         Assert.Null(BrandingRules.Decode(null));
     }
+
+    [Fact]
+    public void Snapshot_watermark_text_is_validated()
+    {
+        Assert.Null(new SnapshotSettings().Watermark);
+        Assert.Equal(SnapshotSettings.DefaultWatermark, new SnapshotSettings().EffectiveWatermark());
+        Assert.Contains("{site}", SnapshotSettings.DefaultWatermark);
+        Assert.Empty(SnapshotSettings.Validate(new SnapshotSettings { Watermark = "" }));
+        Assert.Empty(SnapshotSettings.Validate(new SnapshotSettings { Watermark = "機密 · {report} · {user} · {time}", WatermarkSize = 24 }));
+        Assert.NotEmpty(SnapshotSettings.Validate(new SnapshotSettings { Watermark = new string('密', 81) }));
+        Assert.NotEmpty(SnapshotSettings.Validate(new SnapshotSettings { Watermark = "第一行\n第二行" }));
+        Assert.NotEmpty(SnapshotSettings.Validate(new SnapshotSettings { WatermarkSize = 9 }));
+        Assert.NotEmpty(SnapshotSettings.Validate(new SnapshotSettings { WatermarkSize = 41 }));
+    }
 }

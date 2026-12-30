@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using FusionBI.Application.Abstractions;
 using FusionBI.Application.Catalog;
+using FusionBI.Domain.Sources;
 using FusionBI.Application.Common;
 using FusionBI.Application.Reports;
 using FusionBI.Domain.Reports;
@@ -93,10 +94,14 @@ public sealed class AskService(
         var llm = await llmFactory.CreateAsync(ct) ?? throw new LlmNotConfiguredException();
         var settings = await settingsStore.GetAsync(ct);
         var catalog = await catalogService.GetAsync(false, ct);
-        if (locked is not null) catalog = OnlyReportDatasets(catalog, locked.Report);
+        // 範圍：發佈 / 嵌入（locked）、Ask 模式、或針對某張圖聚焦提問時，只能用這份報表的資料集；
+        // Agent 模式可以查其他資料來源，但內建範例資料只有報表本來就用到時才能查。
+        var scope = locked?.Report ?? ReportScope(request);
+        if (scope is not null) catalog = OnlyReportDatasets(catalog, scope);
+        else catalog = WithoutUnusedSamples(catalog, request.Report);
 
         var system = BuildSystemPrompt(catalog, request.Report, request.Focus, request.Parameters) + (request.AllowEdit ? EditRules : "")
-                     + (locked is null ? "" : LockedRules(locked));
+                     + (locked is not null ? LockedRules(locked) : scope is not null ? ScopedRules(scope) : "");
         var messages = new List<LlmMessage>();
         foreach (var turn in (request.History ?? []).TakeLast(12))
             messages.Add(turn.Role == "assistant" ? LlmMessage.Assistant(turn.Content) : LlmMessage.User(turn.Content));
@@ -143,15 +148,15 @@ public sealed class AskService(
                 var isError = false;
                 try
                 {
-                    (result, var shown) = await ExecuteToolAsync(call, catalog, request, settings.General.MaxRowsPerVisual, ct, locked);
+                    (result, var shown) = await ExecuteToolAsync(call, catalog, request, settings.General.MaxRowsPerVisual, ct, locked, scope);
                     if (shown is not null) visual = shown;
-                    steps.Add(new AgentStep(call.Name, StepSummary(call, locked), false, sw.ElapsedMilliseconds));
+                    steps.Add(new AgentStep(call.Name, StepSummary(call, scope is not null), false, sw.ElapsedMilliseconds));
                 }
                 catch (Exception ex) when (ex is ToolInputException or JsonException or KeyNotFoundException)
                 {
                     isError = true;
                     result = "錯誤：" + ex.Message;
-                    steps.Add(new AgentStep(call.Name, StepSummary(call, locked) + " → " + ex.Message, true, sw.ElapsedMilliseconds));
+                    steps.Add(new AgentStep(call.Name, StepSummary(call, scope is not null) + " → " + ex.Message, true, sw.ElapsedMilliseconds));
                 }
                 messages.Add(LlmMessage.ToolResult(call.Id, FusionJson.Truncate(result, 12_000), isError));
             }
@@ -164,10 +169,11 @@ public sealed class AskService(
             inTokens + (final.Usage?.InputTokens ?? 0), outTokens + (final.Usage?.OutputTokens ?? 0));
     }
 
-    private async Task<(string Result, AskVisual? Visual)> ExecuteToolAsync(LlmToolCall call, Abstractions.Catalog catalog, AskRequest request, int maxRows, CancellationToken ct, AskLock? locked = null)
+    private async Task<(string Result, AskVisual? Visual)> ExecuteToolAsync(LlmToolCall call, Abstractions.Catalog catalog, AskRequest request, int maxRows, CancellationToken ct, AskLock? locked = null, ReportSpec? scope = null)
     {
-        // 鎖定時一律用報表自己的資料集（模型給的 datasets 不採用），不能查報表以外的資料
-        List<DatasetSpec> Datasets(JsonObject a) => locked is null ? ParseDatasets(a) : [.. locked.Report.Datasets];
+        // 限定範圍時一律用報表自己的資料集（模型給的 datasets 不採用），不能查報表以外的資料
+        scope ??= locked?.Report;
+        List<DatasetSpec> Datasets(JsonObject a) => scope is null ? CheckSamples(ParseDatasets(a), request.Report) : [.. scope.Datasets];
         var args = call.Arguments;
         // 沿用報表目前的參數值與衍生表，讓追問的查詢和畫面上看到的是同一份資料
         var views = request.Report?.Views ?? [];
@@ -258,8 +264,8 @@ public sealed class AskService(
         args[name]?.GetValue<string>() is { Length: > 0 } v ? v : throw new ToolInputException($"缺少參數 {name}。");
 
     /// <summary>鎖定時 datasets 一律是報表自己的：步驟不顯示模型要求的來源，以免誤會查了別的資料。</summary>
-    private static string StepSummary(LlmToolCall call, AskLock? locked) =>
-        locked is not null && call.Name is "run_query" or "show_visual" ? (call.Name == "run_query" ? "查詢這份報表的資料" : "製作圖表（這份報表的資料）") : Summarize(call);
+    private static string StepSummary(LlmToolCall call, bool scoped) =>
+        scoped && call.Name is "run_query" or "show_visual" ? (call.Name == "run_query" ? "查詢這份報表的資料" : "製作圖表（這份報表的資料）") : Summarize(call);
 
     private static string Summarize(LlmToolCall call) => call.Name switch
     {
@@ -333,6 +339,41 @@ public sealed class AskService(
 """;
     }
 
+    /// <summary>
+    /// 報表裡的 Copilot 一律只用這份報表加入的資料集（Ask / Agent 模式、聚焦詢問都一樣）；
+    /// 要用其他資料，請先把資料集加進報表。報表還沒有資料集時不限定（Agent 模式會先請使用者選資料）。
+    /// </summary>
+    internal static ReportSpec? ReportScope(AskRequest request) =>
+        request.Report is { Datasets.Count: > 0 } report ? report : null;
+
+    /// <summary>內建範例資料只在報表本來就用到時才提供，不然 AI 會拿範例資料回答公司的問題。</summary>
+    internal static Abstractions.Catalog WithoutUnusedSamples(Abstractions.Catalog catalog, ReportSpec? report)
+    {
+        var used = report?.Datasets.Select(d => d.Source).ToHashSet() ?? [];
+        return KeepRelationships(catalog with { Sources = catalog.Sources.Where(s => !BuiltInSources.Ids.Contains(s.SourceId) || used.Contains(s.SourceId)).ToList() });
+    }
+
+    /// <summary>關聯只留兩端都還在目錄裡的，不然 AI 會從關聯說明知道（並嘗試查詢）被拿掉的資料。</summary>
+    internal static Abstractions.Catalog KeepRelationships(Abstractions.Catalog catalog)
+    {
+        var keys = catalog.Sources.SelectMany(s => s.Datasets.Select(d => (s.SourceId, d.Key))).ToHashSet();
+        return catalog with { Relationships = catalog.Relationships.Where(r => keys.Contains((r.From.Source, r.From.Dataset)) && keys.Contains((r.To.Source, r.To.Dataset))).ToList() };
+    }
+
+    private static List<DatasetSpec> CheckSamples(List<DatasetSpec> datasets, ReportSpec? report)
+    {
+        var used = report?.Datasets.Select(d => d.Source).ToHashSet() ?? [];
+        var sample = datasets.FirstOrDefault(d => BuiltInSources.Ids.Contains(d.Source) && !used.Contains(d.Source));
+        if (sample is not null)
+            throw new ToolInputException($"「{sample.Source}」是內建範例資料，這份報表沒有用到，不能拿來回答。請改用報表的資料集或公司的資料來源。");
+        return datasets;
+    }
+
+    private static string ScopedRules(ReportSpec report) =>
+        "\n# 範圍限制\n" +
+        $"- 這次只能用這份報表的資料集回答：{string.Join("、", report.Datasets.Select(d => d.Name))}（run_query / show_visual 會自動帶入這些資料集，datasets 參數會被忽略）。\n" +
+        "- 問題需要報表以外的資料時，直接告訴使用者這份報表沒有那些資料，可以先把資料集加進報表；不要拿其他資料來源或範例資料回答。\n";
+
     /// <summary>目錄只留這份報表用到的資料集（來源 + 工具相同）。</summary>
     private static Abstractions.Catalog OnlyReportDatasets(Abstractions.Catalog catalog, ReportSpec report)
     {
@@ -341,7 +382,7 @@ public sealed class AskService(
             .Select(s => s with { Datasets = s.Datasets.Where(d => used.Contains((d.Source, d.FetchTool))).ToList() })
             .Where(s => s.Datasets.Count > 0)
             .ToList();
-        return catalog with { Sources = sources };
+        return KeepRelationships(catalog with { Sources = sources });
     }
 
     private const int SnapshotRowsPerVisual = 30;

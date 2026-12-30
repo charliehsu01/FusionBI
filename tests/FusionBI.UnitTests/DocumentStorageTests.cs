@@ -129,6 +129,31 @@ public sealed class DocumentStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task MovingToAnotherDatabaseCopiesAndVerifiesEverything()
+    {
+        var from = Sqlite();
+        await from.EnsureSchemaAsync(default);
+        await from.PutAsync(DocKinds.Report, "sales", "{\"title\":\"營收\"}", default);
+        await from.PutAsync(DocKinds.Report, "ops", "{\"title\":\"營運\"}", default);
+        await from.PutAsync(DocKinds.Users, DocKinds.Main, "[{\"username\":\"admin\"}]", default);
+        await from.PutAsync(DocKinds.Catalog, "cache", "{}", default); // 目錄快取可以重建，不搬
+
+        // 目標還沒有資料表：回報 null（不會建立任何東西）
+        Assert.Null(await DatabaseConfigLoader.ExistingDocumentsAsync(DatabaseProvider.Sqlite, "Data Source=target.db", _dir, default));
+
+        var to = Sqlite("target.db");
+        await to.EnsureSchemaAsync(default);
+        var r = await DocumentCopier.CopyAndVerifyAsync(from, to, default);
+        Assert.Equal(3, r.Copied);
+        Assert.Empty(r.Mismatched);
+        Assert.Equal(2, r.PerKind[DocKinds.Report]);
+        Assert.Equal("{\"title\":\"營收\"}", (await to.GetAsync(DocKinds.Report, "sales", default))!.Content);
+        Assert.Null(await to.GetAsync(DocKinds.Catalog, "cache", default));
+        Assert.Equal(3, await DatabaseConfigLoader.ExistingDocumentsAsync(DatabaseProvider.Sqlite, "Data Source=target.db", _dir, default));
+        Assert.Equal(2, (await DocumentCopier.CountAsync(to, default))[DocKinds.Report]);
+    }
+
+    [Fact]
     public void ConfigPriorityAndMasking()
     {
         // 預設：資料夾中的 SQLite

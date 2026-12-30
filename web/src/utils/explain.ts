@@ -183,6 +183,9 @@ export function explain(raw: string): Explained {
       return { ...e, title: ds ? tr('資料集「{0}」取不到資料：{1}', ds[1], e.title) : e.title, raw: text }
     }
   }
+  // 一行、不長的訊息本身就說清楚了（例如「沒有權限使用自訂資料集…」）：直接顯示，不加通用步驟和詳細訊息
+  const plain = text.replace(/[。.]\s*$/, '')
+  if (plain && plain.length <= 160 && !/\n/.test(plain)) return { title: plain, fix: [], raw: '' }
   const first = text.split(/\n|。/)[0] ?? text
   return {
     title: first.length > 80 ? first.slice(0, 80) + '…' : first || tr('發生錯誤'),

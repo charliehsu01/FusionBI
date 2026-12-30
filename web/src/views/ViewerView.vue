@@ -8,6 +8,10 @@ import ReportCanvas from '@/components/report/ReportCanvas.vue'
 import FilterBar from '@/components/report/FilterBar.vue'
 import PublishedCopilot from '@/components/copilot/PublishedCopilot.vue'
 import { useReportStore } from '@/stores/report'
+import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
+import { brand } from '@/utils/brand'
+import { fillWatermark, snapshotMark, watermarkImage } from '@/utils/watermark'
 import { api, ApiError, errorMessage } from '@/api/client'
 
 /**
@@ -22,6 +26,20 @@ const route = useRoute()
 const router = useRouter()
 const id = computed(() => route.params.id as string)
 const snapshotMode = computed(() => route.query.mode === 'snapshot')
+
+// 快照浮水印：斜向重複「網站名稱 · 發佈時間 · 看的人」，截圖或翻拍出去也看得出是哪一份、誰看的
+const auth = useAuthStore()
+const app = useAppStore()
+const watermark = computed(() => {
+  if (!snapshotMode.value || !report.snapshot) return ''
+  const when = new Date(report.snapshot.publishedAt).toLocaleString(dateLocale, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const who = auth.user ? (auth.user.displayName || auth.user.username) : tr('唯讀')
+  // 文字與字級由管理員在「設定 → 快照」設定；空白 = 不加浮水印
+  const tpl = snapshotMark.watermark
+  if (!tpl.trim()) return ''
+  const text = fillWatermark(tpl, { site: brand.name, time: when, user: who, report: report.spec?.title ?? '' })
+  return text ? watermarkImage(text, snapshotMark.size) : ''
+})
 const interval = computed(() => Math.max(0, Number(route.query.refresh ?? 300)))
 const error = ref<string>()
 const countdown = ref(0)
@@ -32,6 +50,20 @@ async function load() {
   error.value = undefined
   try {
     const token = typeof route.query.token === 'string' ? route.query.token : ''
+    // 快照：登入就能看（依報表的檢視權限），不用 token；帶 token 開的（例如舊網址）照舊
+    if (snapshotMode.value && !token) {
+      await auth.ensureLoaded()
+      if (!auth.user) {
+        await router.replace({ name: 'login', query: { redirect: route.fullPath } })
+        return
+      }
+      report.embed = false
+      void app.loadStatus()
+      const snap = await api.snapshot(id.value)
+      report.loadSnapshot(snap)
+      watchExpiry(snap.expiresAt)
+      return
+    }
     report.embed = true
     if (token) {
       await api.embedSession(id.value, token)
@@ -51,6 +83,7 @@ async function load() {
     if (e instanceof ApiError && e.status === 401 && !route.query.token)
       error.value = tr('這個畫面要用 token 開啟：請在網址加上 &token=…（用 API 金鑰換來）。')
     else if (snapshotMode.value && e instanceof ApiError && e.status === 404) error.value = tr('找不到快照，請先在報表的「發佈」中發佈一次。')
+    else if (snapshotMode.value && e instanceof ApiError && e.status === 403) error.value = tr('你沒有這份報表的檢視權限，請報表擁有者分享給你。')
     else error.value = errorMessage(e)
   }
 }
@@ -132,6 +165,7 @@ const updated = computed(() => {
     <FilterBar v-if="!error && report.spec && !snapshotMode" viewer />
     <div v-if="error" class="error"><Icon name="warning" /> {{ error }}</div>
     <ReportCanvas v-else-if="report.spec" />
+    <div v-if="watermark && !error" class="watermark" :style="{ backgroundImage: watermark }" aria-hidden="true" />
     <PublishedCopilot v-if="!error && report.spec" />
   </div>
 </template>
@@ -151,5 +185,9 @@ nav button.on { color: #fff; border-bottom-color: #F2C811; }
 .hb { border: none; background: none; color: #fff; padding: 6px; cursor: pointer; border-radius: 4px; display: flex; }
 .hb:hover:not(:disabled) { background: #3B3A39; }
 .hb:disabled { opacity: 0.4; }
+.viewer { position: relative; }
+/* 浮水印蓋在報表上，但不擋滑鼠（還是可以點圖、看提示） */
+.watermark { position: absolute; inset: 44px 0 0 0; pointer-events: none; z-index: 20; background-repeat: repeat; }
+@media print { .watermark { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 .error { padding: 32px; color: var(--danger); display: flex; gap: 8px; }
 </style>

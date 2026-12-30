@@ -147,7 +147,8 @@ const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString(dateLocale, {
           </td>
           <td>
             <span class="pill" :class="u.disabled ? 'off' : 'ok'">{{ u.disabled ? tr('已停用') : trc('status', '啟用') }}</span>
-            <span v-if="u.mustChangePassword && !u.disabled" class="pill warn" :title="tr('使用初始密碼，下次登入時會要求修改')">{{ tr('待改密碼') }}</span>
+            <!-- 只用單一登入（沒有本機密碼）的帳號不需要改密碼 -->
+            <span v-if="u.mustChangePassword && u.hasPassword !== false && !u.disabled" class="pill warn" :title="u.externalProvider ? tr('單一登入不受影響；用帳號密碼登入時才會要求修改') : tr('使用初始密碼，下次登入時會要求修改')">{{ tr('待改密碼') }}</span>
           </td>
           <td class="muted small">{{ fmt(u.lastLoginAt) }}</td>
           <td><div class="actions">

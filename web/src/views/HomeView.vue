@@ -24,9 +24,6 @@ onMounted(() => {
 // ── 你可以用的資料：四種來源（目錄已依角色權限過濾） ──
 const builtInIds = computed(() => new Set((app.status?.sources ?? []).filter(s => s.builtIn || isBuiltInSource(s.id)).map(s => s.id)))
 /** 開始使用的三個步驟：依目前狀態打勾 */
-const step1Done = computed(() => data.value.companyTools + data.value.public + data.value.mine + data.value.sharedToMe > 0)
-const step2Done = computed(() => myReports.value.some(r => isMine(r)))
-const step3Done = computed(() => myReports.value.some(r => r.shared && r.myAccess === 'manage'))
 const data = computed(() => {
   const sources = app.catalog?.sources ?? []
   const uploads = sources.find(s => s.sourceId === 'uploads')?.datasets ?? []
@@ -111,28 +108,28 @@ async function remove(id: string, title: string) {
       </div>
 
       <ol class="steps" :aria-label="tr('開始使用')">
-        <li :class="{ done: step1Done }">
-          <span class="dot"><Icon v-if="step1Done" name="check" :size="12" /><template v-else>1</template></span>
+        <li>
+          <span class="dot">1</span>
           <div>
             <b>{{ tr('準備資料') }}</b>
             <p>{{ tr('用公司資料來源、公開資料集，或上傳自己的 CSV / Excel。') }}</p>
             <a href="#" @click.prevent="router.push({ name: 'data' })">{{ tr('看看有哪些資料') }}</a>
           </div>
         </li>
-        <li :class="{ done: step2Done }">
-          <span class="dot"><Icon v-if="step2Done" name="check" :size="12" /><template v-else>2</template></span>
+        <li>
+          <span class="dot">2</span>
           <div>
             <b>{{ tr('說出想看什麼') }}</b>
             <p>{{ tr('例如「各區每月營收和目標達成率」，Copilot 會挑圖、排好版面，你再微調。') }}</p>
-            <a href="#" @click.prevent="router.push({ name: 'report', params: { id: 'new' } })">{{ tr('建立第一份報表') }}</a>
+            <a href="#" @click.prevent="router.push({ name: 'report', params: { id: 'new' } })">{{ tr('建立新報表') }}</a>
           </div>
         </li>
-        <li :class="{ done: step3Done }">
-          <span class="dot"><Icon v-if="step3Done" name="check" :size="12" /><template v-else>3</template></span>
+        <li>
+          <span class="dot">3</span>
           <div>
             <b>{{ tr('分享給同事') }}</b>
             <p>{{ tr('在報表按「分享」給指定的人，或發佈成常駐畫面、嵌入其他系統。') }}</p>
-            <span class="muted small">{{ step3Done ? tr('已經分享過報表') : tr('做好報表後在「常用 → 分享」') }}</span>
+            <span class="muted small">{{ tr('做好報表後在「常用 → 分享」') }}</span>
           </div>
         </li>
       </ol>
@@ -280,14 +277,11 @@ async function remove(id: string, title: string) {
 /* 開始使用：真的有先後，所以用編號；做過的步驟打勾 */
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; position: relative; }
 .steps li { display: flex; gap: 14px; padding: 12px 0; position: relative; }
-.steps li:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 42px; bottom: -6px; width: 2px; background: #EDEBE9; }
-.steps li.done:not(:last-child)::after { background: #A7D7A5; }
-.dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--accent); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; background: #fff; position: relative; z-index: 1; }
-.steps li.done .dot { background: #107C10; border-color: #107C10; color: #fff; }
+.steps li:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 42px; bottom: -6px; width: 2px; background: #A7D7A5; }
+.dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #107C10; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; background: #107C10; position: relative; z-index: 1; }
 .steps b { font-size: 15px; }
 .steps p { margin: 3px 0 4px; color: var(--fg-2); font-size: 13px; line-height: 1.6; }
 .steps a { font-size: 13px; color: var(--accent); }
-.steps li.done b { color: var(--fg-2); }
 
 /* 你可以用的資料：四種資料，各一張 */
 .datasets { margin-bottom: 28px; }

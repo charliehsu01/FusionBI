@@ -175,6 +175,12 @@ function toggle(d: CatalogDataset) {
   }
 }
 
+/** 點整列就勾選 / 取消，同時在右邊預覽這個資料集 */
+function pickRow(d: CatalogDataset) {
+  toggle(d)
+  void showPreview(d)
+}
+
 async function showPreview(d: CatalogDataset) {
   const k = keyOf(d)
   previewKey.value = k
@@ -332,8 +338,8 @@ async function onUploaded(ds: UploadedDataset) {
             <ErrorHint v-else-if="s.error" :error="s.error" compact />
             <template v-for="(d, i) in s.datasets" :key="d.key">
             <div v-if="d.group && d.group !== s.datasets[i - 1]?.group" class="grp">{{ tr(d.group) }}</div>
-            <div class="ds" :class="{ on: !!picked[keyOf(d)] || pickedEntries.some(([k]) => k.startsWith(keyOf(d) + '#')), focus: previewKey === keyOf(d) }" @click="showPreview(d)">
-              <input type="checkbox" :checked="!!picked[keyOf(d)]" @click.stop="toggle(d)" />
+            <div class="ds" :class="{ on: !!picked[keyOf(d)] || pickedEntries.some(([k]) => k.startsWith(keyOf(d) + '#')), focus: previewKey === keyOf(d) }" role="checkbox" tabindex="0" :aria-checked="!!picked[keyOf(d)]" @click="pickRow(d)" @keydown.enter.prevent="pickRow(d)" @keydown.space.prevent="pickRow(d)">
+              <input type="checkbox" tabindex="-1" :checked="!!picked[keyOf(d)]" @click.stop="pickRow(d)" />
               <div class="info">
                 <div class="name">{{ d.name }}</div>
                 <div class="muted small desc">{{ d.description || d.fetchTool }}</div>
@@ -459,6 +465,7 @@ async function onUploaded(ds: UploadedDataset) {
 .ds:hover { background: #F3F2F1; }
 .ds.on { background: #EFF6FC; }
 .ds.focus { box-shadow: inset 3px 0 0 var(--brand); }
+.ds:focus-visible { outline: 2px solid #0F6CBD; outline-offset: -2px; }
 .ds input { margin-top: 3px; }
 .info { min-width: 0; }
 .name { font-size: 13px; font-weight: 600; }

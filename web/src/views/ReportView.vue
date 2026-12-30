@@ -293,10 +293,14 @@ function applyJson() {
             <span class="group-label">AI</span>
           </div>
           <div class="group">
-            <button class="rb big" @click="openJson"><Icon name="sql" :size="22" /><span>{{ tr('報表規格') }}</span></button>
             <button class="rb big" :disabled="!report.spec" @click="showPublish = true"><Icon name="focus" :size="22" /><span>{{ tr('發佈 / 常駐') }}</span></button>
             <button class="rb big" :disabled="!report.spec" :title="tr('收起功能區與窗格，只看報表（Esc 回到編輯）')" @click="enterRead"><Icon name="eye" :size="22" /><span>{{ tr('閱讀模式') }}</span></button>
             <span class="group-label">{{ tr('分享') }}</span>
+          </div>
+          <!-- 不常用：放在「分享」群組的右邊 -->
+          <div class="group">
+            <button class="rb big" :title="tr('查看或直接編輯這份報表的 JSON 規格')" @click="openJson"><Icon name="sql" :size="22" /><span>{{ tr('報表規格') }}</span></button>
+            <span class="group-label">{{ tr('進階') }}</span>
           </div>
         </template>
 

@@ -315,6 +315,7 @@ public sealed class SettingsService(ISettingsStore store)
         CompanySso = MaskCompanySso(s.CompanySso ?? new CompanySsoSettings()),
         Embed = MaskEmbed(s.Embed ?? new EmbedSettings()),
         Branding = s.Branding ?? new BrandingSettings(),
+        Snapshot = s.Snapshot ?? new SnapshotSettings(),
     };
 
     /// <summary>金鑰雜湊不回傳給前端（只顯示開頭）。</summary>
@@ -353,6 +354,23 @@ public sealed class SettingsService(ISettingsStore store)
         if (next.CustomLogo != old.CustomLogo || next.LogoVersion is null)
             next.LogoVersion = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(next.CustomLogo ?? next.Icon)))[..12].ToLowerInvariant();
         current.Branding = next;
+        await store.SaveAsync(current, ct);
+        return next;
+    }
+
+    /// <summary>快照設定：浮水印文字與字的大小。沒帶的欄位沿用原本的設定；文字空字串 = 不加浮水印。</summary>
+    public async Task<SnapshotSettings> UpdateSnapshotAsync(SnapshotSettings incoming, CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        var old = current.Snapshot ?? new SnapshotSettings();
+        var next = new SnapshotSettings
+        {
+            Watermark = incoming.Watermark is null ? old.Watermark : incoming.Watermark.Trim(),
+            WatermarkSize = incoming.WatermarkSize ?? old.WatermarkSize,
+        };
+        var errors = SnapshotSettings.Validate(next);
+        if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors));
+        current.Snapshot = next;
         await store.SaveAsync(current, ct);
         return next;
     }

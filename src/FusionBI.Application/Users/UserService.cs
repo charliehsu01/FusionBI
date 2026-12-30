@@ -251,6 +251,13 @@ public sealed partial class UserService(IUserStore store, TimeProvider clock)
             }
 
             if (user.Disabled) return (null, "這個帳號已被停用，請聯絡系統管理員。");
+            // 改用單一登入的一般員工：管理員當初給的初始密碼用不到了，直接作廢，也就不用「待改密碼」。
+            // 系統管理員保留密碼（單一登入壞掉時要能從 /admin-login 進來），用帳號密碼登入時才要改。
+            if (user.MustChangePassword && user.Role != UserRole.Admin)
+            {
+                user.PasswordHash = "";
+                user.MustChangePassword = false;
+            }
             user.Email = id.Email ?? user.Email;
             if (string.IsNullOrWhiteSpace(user.DisplayName) || user.DisplayName == user.Username) user.DisplayName = id.DisplayName;
             user.LastLoginAt = clock.GetUtcNow();

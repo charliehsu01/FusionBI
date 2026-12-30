@@ -9,7 +9,7 @@ import type {
   VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
   AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, LoginMethod, LoginSettings, SampleReportInfo, CompanySsoSettings, CompanySsoProbe, CompanySsoProbeResult, CompanySsoCookieCheck, EmbedApp, EmbedSettings, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
-  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, ReportTheme, BrandingSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing, SnapshotStatus, AccessOverview, AccessRole, AccessImportPreview, AccessImportResult, AccessImportRow } from './types'
+  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, DatabaseSummary, ReportTheme, BrandingSettings, SnapshotSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing, SnapshotStatus, AccessOverview, AccessRole, AccessImportPreview, AccessImportResult, AccessImportRow } from './types'
 
 /** 後端回傳的 RFC 7807 ProblemDetails。 */
 export class ApiError extends Error {
@@ -117,7 +117,7 @@ export interface RunPayload {
 }
 
 export const api = {
-  me: () => get<{ branding?: import('@/utils/brand').Branding; needsSetup: boolean; openLogin?: boolean; demoMode?: boolean; demoAccount?: { username: string; password: string } | null; entra?: { enabled: boolean; buttonText: string; mode?: EntraLoginMode }; companySso?: { enabled: boolean; buttonText: string }; login?: { method: LoginMethod; allowMemberPassword: boolean; autoRedirect: boolean }; user?: UserInfo | null }>('/api/auth/me'),
+  me: () => get<{ branding?: import('@/utils/brand').Branding; snapshot?: { watermark?: string; watermarkSize?: number }; needsSetup: boolean; openLogin?: boolean; demoMode?: boolean; demoAccount?: { username: string; password: string } | null; entra?: { enabled: boolean; buttonText: string; mode?: EntraLoginMode }; companySso?: { enabled: boolean; buttonText: string }; login?: { method: LoginMethod; allowMemberPassword: boolean; autoRedirect: boolean }; user?: UserInfo | null }>('/api/auth/me'),
   login: (username: string, password: string) => post<UserInfo>('/api/auth/login', { username, password }),
   setup: (username: string, displayName: string, password: string) => post<UserInfo>('/api/auth/setup', { username, displayName, password }),
   /** redirect：用公司帳號登入時，要再轉到公司登出頁 */
@@ -151,9 +151,13 @@ export const api = {
   saveEntra: (s: EntraIdSettings) => put<EntraIdSettings>('/api/settings/entra', s),
   databaseStatus: () => get<DatabaseStatus>('/api/settings/database'),
   testDatabase: (body: { provider: DatabaseProvider; connectionString: string; schema?: string }) =>
-    post<{ ok: boolean; message: string }>('/api/settings/database/test', body),
+    post<{ ok: boolean; message: string; existing?: number | null }>('/api/settings/database/test', body),
   saveDatabase: (body: { provider: DatabaseProvider; connectionString: string; copyData: boolean; schema?: string }) =>
-    put<{ ok: boolean; message: string; copied?: number; restartRequired?: boolean }>('/api/settings/database', body),
+    put<{ ok: boolean; message: string; copied?: number; verified?: boolean; restartRequired?: boolean }>('/api/settings/database', body),
+  databaseSummary: () => get<DatabaseSummary>('/api/settings/database/summary'),
+  /** 資料庫轉移：把目前的資料複製到目標並逐筆檢查，不切換 */
+  migrateDatabase: (body: { provider: DatabaseProvider; connectionString: string; schema?: string }) =>
+    post<{ ok: boolean; message?: string; copied?: number; existing?: number | null; migratedAt?: string }>('/api/settings/database/migrate', body),
   saveLogin: (s: LoginSettings) => put<LoginSettings>('/api/settings/login', s),
   saveCompanySso: (s: CompanySsoSettings) => put<CompanySsoSettings>('/api/settings/company-sso', s),
   testCompanySso: (settings: CompanySsoSettings, token: string) =>
@@ -220,6 +224,7 @@ export const api = {
   // ── 嵌入：其他系統用 iframe 嵌入報表 ──
   saveEmbed: (s: Omit<EmbedSettings, 'apps'>) => put<EmbedSettings>('/api/settings/embed', s),
   saveBranding: (b: BrandingSettings) => put<BrandingSettings>('/api/settings/branding', b),
+  saveSnapshotSettings: (s: SnapshotSettings) => put<SnapshotSettings>('/api/settings/snapshot', s),
   removeBrandingLogo: () => request<BrandingSettings>('DELETE', '/api/settings/branding/logo'),
   createEmbedApp: (a: Partial<EmbedApp>) => post<{ app: EmbedApp; key: string }>('/api/settings/embed/apps', a),
   updateEmbedApp: (a: EmbedApp) => put<EmbedApp>(`/api/settings/embed/apps/${enc(a.id)}`, a),
@@ -236,6 +241,9 @@ export const api = {
   embedCopilot: (reportId: string) => get<{ available: boolean; perHour: number }>(`/api/embed/${enc(reportId)}/copilot`),
   embedAsk: (reportId: string, b: { question: string; history: ChatTurn[]; focus?: AskFocus; parameters?: Record<string, Scalar>; snapshot?: boolean }, signal?: AbortSignal) =>
     post<AskResponse>(`/api/embed/${enc(reportId)}/ask`, b, signal),
+  /** 登入後看快照時的 Copilot：只根據快照回答 */
+  snapshotAsk: (reportId: string, b: { question: string; history: ChatTurn[]; focus?: AskFocus; parameters?: Record<string, Scalar> }, signal?: AbortSignal) =>
+    post<AskResponse>(`/api/reports/${enc(reportId)}/snapshot/ask`, b, signal),
   runSaved: (id: string, p: RunPayload, signal?: AbortSignal) => post<RunResult>(`/api/reports/${enc(id)}/run`, p, signal),
   runDraft: (spec: ReportSpec, p: RunPayload, signal?: AbortSignal) => post<RunResult>('/api/reports/run-draft', { spec, ...p }, signal),
   query: (datasets: DatasetSpec[], sql: string, parameters?: Record<string, Scalar>, views?: DerivedTable[]) =>

@@ -336,8 +336,45 @@ public sealed class SqlDocumentStorage(DatabaseConfig config) : IDocumentStorage
 // 搬移
 // ------------------------------------------------------------------------------------------------
 
+/// <param name="Copied">複製的筆數。</param>
+/// <param name="Mismatched">複製後讀回來內容不一樣（或讀不到）的文件：「種類/id」。</param>
+/// <param name="PerKind">每種文件複製了幾份。</param>
+public sealed record CopyResult(int Copied, IReadOnlyList<string> Mismatched, IReadOnlyDictionary<string, int> PerKind);
+
 public static class DocumentCopier
 {
+    /// <summary>每種要搬的文件各有幾份（給「切換前先看會搬什麼」用）。</summary>
+    public static async Task<Dictionary<string, int>> CountAsync(IDocumentStorage storage, CancellationToken ct)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var kind in DocKinds.Persistent) counts[kind] = (await storage.ListAsync(kind, ct)).Count;
+        return counts;
+    }
+
+    /// <summary>
+    /// 複製所有要保存的文件，再逐筆讀回來比對內容，確認目標裡的每一份都和原本一模一樣。
+    /// 原本的資料不動，隨時可以切回來。
+    /// </summary>
+    public static async Task<CopyResult> CopyAndVerifyAsync(IDocumentStorage from, IDocumentStorage to, CancellationToken ct)
+    {
+        var mismatched = new List<string>();
+        var perKind = new Dictionary<string, int>(StringComparer.Ordinal);
+        var count = 0;
+        foreach (var kind in DocKinds.Persistent)
+        {
+            var docs = await from.ListAsync(kind, ct);
+            foreach (var doc in docs) await to.PutAsync(kind, doc.Id, doc.Content, ct);
+            foreach (var doc in docs)
+            {
+                var back = await to.GetAsync(kind, doc.Id, ct);
+                if (back is null || back.Content != doc.Content) mismatched.Add($"{kind}/{doc.Id}");
+            }
+            perKind[kind] = docs.Count;
+            count += docs.Count;
+        }
+        return new CopyResult(count, mismatched, perKind);
+    }
+
     /// <summary>把所有需要保存的文件從一個儲存複製到另一個（覆蓋同 id），回傳複製的筆數。</summary>
     public static async Task<int> CopyAllAsync(IDocumentStorage from, IDocumentStorage to, CancellationToken ct)
     {

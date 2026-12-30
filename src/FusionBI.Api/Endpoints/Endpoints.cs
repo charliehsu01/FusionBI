@@ -15,7 +15,7 @@ using FusionBI.Domain.Sources;
 
 namespace FusionBI.Api.Endpoints;
 
-/// <param name="KeepDays">快照保存天數：1、7、30、90，0 = 不過期；省略 = 7 天</param>
+/// <param name="KeepDays">快照保存天數：1、3、7；省略 = 7 天</param>
 public sealed record PublishRequest(int? KeepDays);
 
 /// <summary>快照過期：410，說明要請擁有者重新發佈。</summary>
@@ -130,8 +130,69 @@ public static class SettingsEndpoints
                 dataDirectory = dir,
             });
         });
+        // 切換前先看會搬哪些資料：每種各幾份，以及不會搬進資料庫、留在資料夾的自訂資料集檔案
+        g.MapGet("/database/summary", async (IDocumentStorage current, Microsoft.Extensions.Options.IOptions<StorageOptions> storage, CancellationToken ct) =>
+        {
+            var counts = await DocumentCopier.CountAsync(current, ct);
+            var users = 0;
+            if (await current.GetAsync(DocKinds.Users, DocKinds.Main, ct) is { } u)
+                try { users = System.Text.Json.Nodes.JsonNode.Parse(u.Content) is System.Text.Json.Nodes.JsonArray a ? a.Count : 0; }
+                catch (System.Text.Json.JsonException) { }
+            var uploadDir = Path.Combine(storage.Value.DataDirectory, "uploads");
+            var files = Directory.Exists(uploadDir) ? new DirectoryInfo(uploadDir).GetFiles("*.json.gz") : [];
+            return Results.Ok(new
+            {
+                total = counts.Values.Sum(),
+                reports = counts.GetValueOrDefault(DocKinds.Report),
+                snapshots = counts.GetValueOrDefault(DocKinds.Snapshot),
+                uploads = counts.GetValueOrDefault(DocKinds.Upload),
+                users,
+                keys = counts.GetValueOrDefault(DocKinds.DataProtectionKey),
+                uploadFiles = files.Length,
+                uploadBytes = files.Sum(f => f.Length),
+                uploadDirectory = uploadDir,
+            });
+        });
         g.MapPost("/database/test", async (DatabaseRequest body, Microsoft.Extensions.Options.IOptions<StorageOptions> storage, CancellationToken ct) =>
-            Results.Ok(await DatabaseConfigLoader.TestAsync(body.Provider, body.ConnectionString ?? "", storage.Value.DataDirectory, ct, body.Schema)));
+        {
+            var dir = storage.Value.DataDirectory;
+            var r = await DatabaseConfigLoader.TestAsync(body.Provider, body.ConnectionString ?? "", dir, ct, body.Schema);
+            long? existing = r.Ok ? await DatabaseConfigLoader.ExistingDocumentsAsync(body.Provider, body.ConnectionString ?? "", dir, ct, body.Schema) : null;
+            return Results.Ok(new { r.Ok, r.Message, existing });
+        });
+        // 資料庫轉移：把目前資料庫的資料複製到目標並逐筆檢查，不切換（切換用「儲存並切換」）。
+        // 可以重複執行：同 id 的資料會更新成目前的內容，目標裡其他的資料不動。
+        g.MapPost("/database/migrate", async (DatabaseRequest body, DatabaseConfig active, IDocumentStorage current,
+            Microsoft.Extensions.Options.IOptions<StorageOptions> storage, ILoggerFactory loggers, CancellationToken ct) =>
+        {
+            var dir = storage.Value.DataDirectory;
+            var test = await DatabaseConfigLoader.TestAsync(body.Provider, body.ConnectionString ?? "", dir, ct, body.Schema);
+            if (!test.Ok) return Results.Ok(new { ok = false, message = test.Message });
+            var target = DatabaseConfigLoader.Normalize(new DatabaseConfig(body.Provider, EnvExpander.Expand(body.ConnectionString) ?? "", "file",
+                DatabaseConfigLoader.NormalizeSchema(body.Schema)), dir);
+            var same = target.Provider == active.Provider && target.ConnectionString == active.ConnectionString
+                       && (target.Provider != DatabaseProvider.SqlServer || target.Schema.Equals(active.Schema, StringComparison.OrdinalIgnoreCase));
+            if (same) return Results.Ok(new { ok = false, message = "目標就是目前使用中的資料庫，不需要轉移。" });
+            try
+            {
+                var targetStorage = new SqlDocumentStorage(target);
+                await targetStorage.EnsureSchemaAsync(ct);
+                var result = await DocumentCopier.CopyAndVerifyAsync(current, targetStorage, ct);
+                if (result.Mismatched.Count > 0)
+                    return Results.Ok(new
+                    {
+                        ok = false,
+                        message = $"複製後檢查有 {result.Mismatched.Count} 份資料和原本不一樣（例如 {string.Join("、", result.Mismatched.Take(5))}），請再轉移一次；還是不行請檢查目標資料庫。",
+                    });
+                loggers.CreateLogger("Database").LogWarning("資料庫轉移：已把 {Count} 份資料複製到 {Provider} 並檢查完成（尚未切換）。", result.Copied, body.Provider);
+                var existing = await DatabaseConfigLoader.ExistingDocumentsAsync(body.Provider, body.ConnectionString ?? "", dir, ct, body.Schema);
+                return Results.Ok(new { ok = true, copied = result.Copied, perKind = result.PerKind, existing, migratedAt = DateTimeOffset.Now });
+            }
+            catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or IOException or ArgumentException)
+            {
+                return Results.Ok(new { ok = false, message = "建立資料表或複製資料失敗：" + ex.Message });
+            }
+        });
         g.MapPut("/database", async (DatabaseRequest body, DatabaseConfig active, IDocumentStorage current,
             Microsoft.Extensions.Options.IOptions<StorageOptions> storage, ILoggerFactory loggers, CancellationToken ct) =>
         {
@@ -145,13 +206,26 @@ public static class SettingsEndpoints
             var target = DatabaseConfigLoader.Normalize(new DatabaseConfig(body.Provider, EnvExpander.Expand(body.ConnectionString) ?? "", "file",
                 DatabaseConfigLoader.NormalizeSchema(body.Schema)), dir);
             var copied = 0;
+            IReadOnlyDictionary<string, int>? perKind = null;
             try
             {
                 var targetStorage = new SqlDocumentStorage(target);
                 await targetStorage.EnsureSchemaAsync(ct);
                 var same = target.Provider == active.Provider && target.ConnectionString == active.ConnectionString
                            && (target.Provider != DatabaseProvider.SqlServer || target.Schema.Equals(active.Schema, StringComparison.OrdinalIgnoreCase));
-                if (body.CopyData && !same) copied = await DocumentCopier.CopyAllAsync(current, targetStorage, ct);
+                if (body.CopyData && !same)
+                {
+                    // 複製後逐筆讀回來比對；有任何一筆不一樣就不切換（設定檔不改，繼續用原本的資料庫）
+                    var result = await DocumentCopier.CopyAndVerifyAsync(current, targetStorage, ct);
+                    if (result.Mismatched.Count > 0)
+                        return Results.Ok(new
+                        {
+                            ok = false,
+                            message = $"複製後檢查有 {result.Mismatched.Count} 份資料和原本不一樣（例如 {string.Join("、", result.Mismatched.Take(5))}），所以沒有切換，仍然使用原本的資料庫。",
+                        });
+                    copied = result.Copied;
+                    perKind = result.PerKind;
+                }
             }
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or IOException or ArgumentException)
             {
@@ -160,7 +234,7 @@ public static class SettingsEndpoints
 
             DatabaseConfigLoader.Save(dir, body.Provider, body.ConnectionString ?? "", body.Schema);
             loggers.CreateLogger("Database").LogWarning("後台資料庫設定已改為 {Provider}，複製了 {Count} 份資料；重新啟動後生效。", body.Provider, copied);
-            return Results.Ok(new { ok = true, copied, restartRequired = true, message = test.Message });
+            return Results.Ok(new { ok = true, copied, verified = perKind is not null, perKind, restartRequired = true, message = test.Message });
         });
 
         // 金鑰狀態：只回傳來源與遮罩後的提示（前 7 碼 + 末 4 碼），完整金鑰永遠不會送到瀏覽器
@@ -197,6 +271,9 @@ public static class SettingsEndpoints
         // 品牌：網站名稱與圖示
         g.MapPut("/branding", (BrandingSettings body, SettingsService s, CancellationToken ct) => s.UpdateBrandingAsync(body, ct));
         g.MapDelete("/branding/logo", (SettingsService s, CancellationToken ct) => s.RemoveBrandingLogoAsync(ct));
+
+        // 快照：浮水印文字與字的大小
+        g.MapPut("/snapshot", (SnapshotSettings body, SettingsService s, CancellationToken ct) => s.UpdateSnapshotAsync(body, ct));
 
         // 嵌入：其他系統用 iframe 嵌入報表（API 金鑰只在新增 / 重新產生時回傳一次）
         g.MapPut("/embed", (EmbedSettings body, SettingsService s, CancellationToken ct) => s.UpdateEmbedAsync(body, ct));
@@ -535,7 +612,7 @@ public static class ReportEndpoints
         {
             if ((await guard.LoadAsync(id, ReportAccessLevel.Edit, ct)).Error is { } denied) return denied;
             var days = body?.KeepDays ?? SnapshotRetention.DefaultDays;
-            if (!SnapshotRetention.IsAllowed(days)) return Validation.Problem(["保存期限只能選 1、7、30、90 天或不過期。"]);
+            if (!SnapshotRetention.IsAllowed(days)) return Validation.Problem(["保存期限只能選 1、3、7 天。"]);
             var snap = await publish.PublishAsync(id, ct, days);
             return Results.Ok(new { id, snap.PublishedAt, snap.ExpiresAt, pages = snap.Pages.Count });
         });
@@ -554,6 +631,23 @@ public static class ReportEndpoints
             if ((await guard.LoadAsync(id, ReportAccessLevel.View, ct)).Error is { } denied) return denied;
             if (await store.GetAsync(id, ct) is not { } snap) return Results.NotFound();
             return snap.IsExpired(DateTimeOffset.Now) ? SnapshotResults.Expired(snap) : Results.Ok(snap);
+        });
+
+        // 登入後看快照時問 Copilot：只根據快照內容回答（和 token 畫面一樣鎖定，不會查即時資料、不會修改報表）
+        g.MapPost("/{id}/snapshot/ask", async (string id, EmbedAskRequest body, ISnapshotStore store, ReportGuard guard, AskService ask, CancellationToken ct) =>
+        {
+            if ((await guard.LoadAsync(id, ReportAccessLevel.View, ct)).Error is { } denied) return denied;
+            var question = body.Question?.Trim() ?? "";
+            if (question.Length == 0) return Validation.Problem(["請輸入問題。"]);
+            if (await store.GetAsync(id, ct) is not { } snap) return Results.NotFound();
+            if (snap.IsExpired(DateTimeOffset.Now)) return SnapshotResults.Expired(snap);
+            var spec = snap.Spec;
+            spec.Brief = null;
+            spec.Access = null;
+            var history = (body.History ?? []).TakeLast(12)
+                .Select(t => t with { Content = t.Content.Length > 4000 ? t.Content[..4000] : t.Content })
+                .ToList();
+            return Results.Ok(await ask.AskAsync(new AskRequest(question, history, spec, body.Focus, body.Parameters), ct, new AskLock(spec, snap)));
         });
 
         g.MapGet("/snapshots", async (ISnapshotStore store, IReportRepository repo, ReportGuard guard, CancellationToken ct) =>

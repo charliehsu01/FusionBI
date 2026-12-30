@@ -2,7 +2,7 @@
 
 > 這是我的個人 side project，用來練習 **.NET 10（Clean Architecture、Minimal API）**、**Vue 3 + TypeScript**、**DuckDB**、**MCP（Model Context Protocol）** 與 **LLM 應用**的整合。歡迎參考、fork 或提出建議；不保證可以直接用在正式環境，使用前請自行評估安全性與穩定性。
 
-**English summary** — FusionBI is a hobby project: a Power BI–style reporting tool that pulls data from **MCP servers**, REST APIs (OpenAPI / Swagger), databases and uploaded CSV / Excel files, joins them across sources in an in-memory **DuckDB**, and lets you build reports by hand or with an **AI Copilot** (OpenAI, Azure OpenAI, Azure AI Foundry or Anthropic Claude). Saved reports run deterministically without AI. It also covers sharing with per-user permissions, token-based iframe embedding, read-only "Ask" Copilot on published views, and snapshots with an expiry. Backend: C# / .NET 10; frontend: Vue 3 + Vite; deploys to IIS or Docker. The UI is available in Traditional Chinese, Simplified Chinese and English (switch with the globe button; Copilot answers in the selected language); the docs are in Traditional Chinese. Licensed under MIT.
+**English summary** — FusionBI is a hobby project: a Power BI–style reporting tool that pulls data from **MCP servers**, REST APIs (OpenAPI / Swagger), databases and uploaded CSV / Excel files, joins them across sources in an in-memory **DuckDB**, and lets you build reports by hand or with an **AI Copilot** (OpenAI, Azure OpenAI, Azure AI Foundry or Anthropic Claude). Saved reports run deterministically without AI. It also covers sharing with per-user permissions, token-based iframe embedding, read-only "Ask" Copilot on published views, and snapshots (sign-in required, 1/3/7-day expiry, configurable watermark). Backend: C# / .NET 10; frontend: Vue 3 + Vite; deploys to IIS or Docker. The UI is available in Traditional Chinese, Simplified Chinese and English (switch with the globe button; Copilot answers in the selected language); the docs are in Traditional Chinese. Licensed under MIT.
 
 | 技術 | 用在哪裡 |
 |---|---|
@@ -27,11 +27,11 @@ Power BI 風格的報表工具：連接多個 **MCP 資料來源**（Google MCP 
 - **資料治理**：跨來源關聯、欄位說明與指標定義（AI 會讀取），可匯入 Excel 資料字典、dbt、Toolbox 的定義。
 - **角色與工具權限（RBAC）**：工具管理員建立角色、把人加進角色、勾選每個角色能用哪些工具；員工只看得到、只能使用自己角色開放的工具，報表、工具頁與 Copilot 都套用。
 - **報表分享**：每份報表有擁有者，可分享給多人或所有人（只能看 / 可以編輯）；一般員工看不到連線設定與金鑰。
-- **發佈與嵌入**：即時常駐畫面、快照（可設保存期限）、iframe 嵌入其他系統，一律用一次性 token 開啟；畫面上的 Copilot 只有 Ask 模式，只能查那份報表的資料。
+- **發佈與嵌入**：即時常駐畫面與 iframe 嵌入用一次性 token 開啟；快照（保存 1 / 3 / 7 天，有浮水印）登入後就能看，不用 token；畫面上的 Copilot 只有 Ask 模式，只能查那份報表的資料。
 - **登入**：本機帳號、Microsoft Entra ID、公司內部登入；系統管理員也可以用單一登入，但系統一定會保留至少一位能用帳號密碼登入的管理員，避免被鎖在外面。
 - **公開資料集**：管理員上傳的 CSV / Excel，所有人都能看、都能拿來做報表，不受角色限制。
 - **多語系**：繁體中文、簡體中文、英文，右上角地球圖示切換（預設跟著瀏覽器語言）；後端錯誤訊息與 Copilot 的回答也會用選的語言。發佈 / 嵌入網址可以加 `&lang=en` 固定語言。
-- **品牌**：網站名稱與圖示可以在後台換成自己的。
+- **品牌**：網站名稱與圖示可以在後台換成自己的；快照浮水印在「設定 → 快照」。
 - **部署**：同一個站台提供 API 與前端，支援 IIS（含虛擬目錄）與 Docker；後台資料存 SQLite 或 SQL Server，覆蓋更新不會動到資料。
 
 每個功能的完整說明見 **[docs/features.md](docs/features.md)**。
@@ -124,7 +124,7 @@ AI 只是輔助，所有融合都能手動完成：
 | 方式 | 網址 / 檔案 | 說明 |
 |---|---|---|
 | 即時常駐儀表板 | `/view/{id}?refresh=300&token=…` | 全螢幕唯讀，每 300 秒重新向 MCP 取資料，適合電視牆。一律要帶 token（token 的取得方式同嵌入），不看是否登入；管理員在「發佈」視窗選一個系統，按「開啟 / 複製」就會自動帶上 token |
-| 快照（固定結果） | `/view/{id}?mode=snapshot&token=…`、`/api/reports/{id}/snapshot` | 發佈時把所有頁面的結果存進後台資料庫，之後不再查詢。可選保存 1 / 7 / 30 / 90 天或不過期（預設 7 天）；過期後畫面顯示「快照已過期」，擁有者重新發佈即可（網址不變） |
+| 快照（固定結果） | `/view/{id}?mode=snapshot`（要登入，能檢視這份報表的人才看得到；不用 token） | 發佈時把所有頁面的結果存進後台資料庫，之後不再查詢。可選保存 1 / 3 / 7 天（預設 7 天，最多 7 天）；畫面有浮水印（預設是網站名稱、快照時間與看的人，管理員可在「設定 → 快照」改文字、字的大小或關掉）；過期後畫面顯示「快照已過期」，擁有者重新發佈即可（網址不變） |
 
 要讓其他系統（ERP、入口網站）用 iframe 嵌入報表，見 [docs/embed.md](docs/embed.md)：管理員在「設定 → 嵌入」新增系統、取得 API 金鑰，對方後端換 token 後打開嵌入網址。
 
@@ -180,7 +180,7 @@ LLM（選用）：讀目錄與資料模型 → 產生 SQL、圖表類型、X / Y
 - **資料量上限**：每次 tool 呼叫的列數上限、每個視覺效果的列數上限可在設定調整。
 - **登入與權限**：所有 `/api` 都需要登入（HttpOnly Cookie，SameSite=Lax，7 天滑動到期）。資料來源設定、AI 設定與使用者管理只有管理員能存取（後端強制，不只是前端隱藏）。正式環境請使用 HTTPS（cookie 會自動帶 Secure）。Microsoft Entra ID 登入使用 OpenID Connect 授權碼 + PKCE，ID token 以 Microsoft 公開金鑰驗證簽章、issuer、audience、nonce 與有效期限（`src/FusionBI.Infrastructure/Auth/EntraIdClient.cs`）。公司內部登入的驗證 API 只由後端呼叫，預設必須是 https（測試時可以在設定中允許 http）；導回 FusionBI 的位置只接受站內路徑（不會被拿來轉址到外部網站）；用網址參數帶 token 時，登入必須從 FusionBI 出發（防止別人把自己的 token 做成連結讓你登入成他的帳號），導回後 token 不會留在網址上（`src/FusionBI.Infrastructure/Auth/CompanySsoClient.cs`）。
 - **報表權限**：每份報表有擁有者，只能看到自己的、別人分享的與示範報表；所有報表 API 都在後端檢查權限，沒有權限的報表回 404（不透露存在與否）。
-- **嵌入與發佈畫面**：一律用一次性 token 開啟，換成只能看那一份報表的唯讀連線；畫面上的 Copilot 只能詢問（Ask 模式），只查那份報表已有的資料集，並有每小時次數上限；快照過期後就不能再看。
+- **嵌入與常駐畫面**：一律用一次性 token 開啟（快照則要登入、依報表的檢視權限），換成只能看那一份報表的唯讀連線；畫面上的 Copilot 只能詢問（Ask 模式），只查那份報表已有的資料集，並有每小時次數上限；快照過期後就不能再看。
 - 一般員工可以呼叫管理員設定好的連線上的任何 tool；若某個 MCP server 含有會寫入資料的 tool，請在 MCP 端（例如 tools.yaml、Tableau `INCLUDE_TOOLS`）只開放唯讀 tool。
 
 ## 敏感資料與環境變數
@@ -233,7 +233,7 @@ cd web && npm run typecheck && npm run build   # 輸出到 src/FusionBI.Api/wwwr
 - **IIS（Windows Server）**：`bash publish-iis.sh`（Mac）或 `.\publish-iis.ps1`（Windows）產生 `publish/FusionBI-iis.zip`，完整步驟見 [docs/iis-deploy.md](docs/iis-deploy.md)。
 - **Docker**：`docker compose up -d --build`，開 http://localhost:8080 。資料保存在 `fusionbi-data` volume。
 
-後台資料預設存在資料夾中的**本機 SQLite**（`fusionbi.db`），也可以在「設定 → 資料庫」改成**遠端 SQL Server**（資料表放在自己的 schema，預設 `fusionbi.fb_documents`，不會和同一個資料庫裡其他系統的資料表打架）；舊版存成 JSON 檔的資料，第一次啟動會自動匯入（說明見 [docs/architecture.md](docs/architecture.md#改用-sqlite--sql-server)）。
+後台資料預設存在資料夾中的**本機 SQLite**（`fusionbi.db`），也可以在「設定 → 資料庫」改成**遠端 SQL Server**（資料表放在自己的 schema，預設 `fusionbi.fb_documents`，不會和同一個資料庫裡其他系統的資料表打架）。先用 SQLite 上線、之後再換 SQL Server 也可以：依序按「測試連線 → 資料庫轉移 → 儲存並切換」，「資料庫轉移」會把報表、帳號、設定等全部複製過去並逐筆檢查，原本的 SQLite 檔保留不動；舊版存成 JSON 檔的資料，第一次啟動會自動匯入（說明見 [docs/architecture.md](docs/architecture.md#改用-sqlite--sql-server)）。
 
 資料位置：本機開發用專案的 `data/`；正式環境（IIS）預設是**站台資料夾裡的 `App_Data`**（`appsettings.Production.json`，IIS 預設禁止從網址存取）。部署包不含 `App_Data`，覆蓋更新不會動到報表、設定與帳號；第一次啟動時資料夾若是空的，會自動放入範例資料；之後更新版本時，內建範例（`samples/` 底下的範例資料與範例報表）會自動換成新版，不需要手動複製檔案——資料庫裡的範例報表只有在沒被修改過時才會更新，改過的保留。
 

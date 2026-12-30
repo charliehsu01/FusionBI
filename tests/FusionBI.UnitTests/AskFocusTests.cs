@@ -1,5 +1,8 @@
 using System.Text.Json.Nodes;
+using FusionBI.Application.Abstractions;
 using FusionBI.Application.Ai;
+using FusionBI.Domain.Reports;
+using FusionBI.Domain.Sources;
 using Xunit;
 
 namespace FusionBI.UnitTests;
@@ -31,5 +34,38 @@ public class AskFocusTests
         Assert.Contains("類別「北區」", text);
         Assert.Contains("反白的文字：「北區營收」", text);
         Assert.Contains("channel = 線上", text);
+    }
+
+    private static ReportSpec ReportWith(string source) => new()
+    {
+        Id = "r", Title = "r",
+        Datasets = [new DatasetSpec { Name = "orders", Source = source, Tool = "get_orders" }],
+    };
+
+    [Fact]
+    public void CopilotAlwaysStaysInTheReportDatasets()
+    {
+        var report = ReportWith("erp");
+        var focus = new AskFocus(Visuals: [new FocusVisual("v1", "各區營收", "bar", "SELECT 1")]);
+        // Ask 模式：只能用報表的資料集
+        Assert.Same(report, AskService.ReportScope(new AskRequest("q", Report: report, AllowEdit: false)));
+        // Agent 模式聚焦在某張圖：也只能用報表的資料集
+        Assert.Same(report, AskService.ReportScope(new AskRequest("q", Report: report, Focus: focus, AllowEdit: true)));
+        // Agent 模式一般提問：一樣只用報表的資料集
+        Assert.Same(report, AskService.ReportScope(new AskRequest("q", Report: report, AllowEdit: true)));
+        // 報表還沒有資料集：不限定
+        Assert.Null(AskService.ReportScope(new AskRequest("q", Report: new ReportSpec { Id = "e", Title = "e" })));
+    }
+
+    [Fact]
+    public void SampleSourcesAreHiddenUnlessTheReportUsesThem()
+    {
+        var catalog = new Catalog(
+        [
+            new SourceCatalog("erp", "ERP", DataSourceKind.OpenApi, []),
+            new SourceCatalog(BuiltInSources.Sales, "範例", DataSourceKind.Mock, []),
+        ], [], null);
+        Assert.Equal(["erp"], AskService.WithoutUnusedSamples(catalog, ReportWith("erp")).Sources.Select(s => s.SourceId));
+        Assert.Equal(2, AskService.WithoutUnusedSamples(catalog, ReportWith(BuiltInSources.Sales)).Sources.Count);
     }
 }

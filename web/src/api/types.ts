@@ -678,6 +678,7 @@ export interface AppSettings {
   companySso: CompanySsoSettings
   embed: EmbedSettings
   branding?: BrandingSettings
+  snapshot?: SnapshotSettings
 }
 
 /** 「設定 → 品牌」：網站名稱與圖示 */
@@ -688,6 +689,14 @@ export interface BrandingSettings {
   /** 上傳的 logo（data URL）；送出時留空代表沿用原本的圖 */
   customLogo?: string | null
   logoVersion?: string | null
+}
+
+/** 「設定 → 快照」：快照畫面的浮水印 */
+export interface SnapshotSettings {
+  /** 浮水印文字：{site} {time} {user} {report}；空字串 = 不加浮水印；null = 預設 */
+  watermark?: string | null
+  /** 浮水印字的大小（px，10–40）；null = 預設 15 */
+  watermarkSize?: number | null
 }
 
 /** 「設定 → 嵌入」：其他系統用 iframe 嵌入報表 */
@@ -920,6 +929,20 @@ export interface UserInfo {
 }
 
 export type DatabaseProvider = 'sqlite' | 'sqlServer'
+
+/** 切換資料庫前：目前的資料庫裡有哪些資料會被搬過去 */
+export interface DatabaseSummary {
+  total: number
+  reports: number
+  snapshots: number
+  uploads: number
+  users: number
+  keys: number
+  /** 自訂資料集的資料檔（放在資料夾 uploads/，不會搬進資料庫） */
+  uploadFiles: number
+  uploadBytes: number
+  uploadDirectory: string
+}
 
 export interface DatabaseStatus {
   provider: DatabaseProvider

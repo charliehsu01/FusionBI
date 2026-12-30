@@ -105,7 +105,6 @@ function onPick(e: Event) {
   void addImages([...(input.files ?? [])])
   input.value = ''
 }
-const enabledSources = computed(() => app.status?.sources.filter(s => s.enabled) ?? [])
 /** 這份報表用到的資料來源（歡迎訊息只列這些，不列出所有已開放的來源） */
 const reportSourceNames = computed(() => {
   const ids = [...new Set(report.spec?.datasets.map(d => d.source) ?? [])]
@@ -312,7 +311,9 @@ async function send(text = input.value) {
     abort = new AbortController()
     const r = report.embed && report.spec
       ? await api.embedAsk(report.spec.id, { question: q, history, focus: report.buildFocus(), parameters: report.params, snapshot: !!report.snapshot }, abort.signal)
-      : await api.ask(q, history, report.spec, abort.signal, report.buildFocus(), report.params, attached.length ? attached : undefined, mode.value === 'agent')
+      : report.snapshot && report.spec
+        ? await api.snapshotAsk(report.spec.id, { question: q, history, focus: report.buildFocus(), parameters: report.params }, abort.signal)
+        : await api.ask(q, history, report.spec, abort.signal, report.buildFocus(), report.params, attached.length ? attached : undefined, mode.value === 'agent')
     abort = undefined
     if (r.answer.trim() || r.visual || !r.editInstruction) {
       push({
@@ -433,16 +434,22 @@ function pin(m: Message) {
 
       <div v-if="!messages.length" class="welcome">
         <div class="logo"><Icon name="sparkle" :size="28" /></div>
-        <p>
-          {{ tr('用自然語言詢問資料，我會附上{0}。', askOnly ? tr('圖表說明') : tr('可以釘選到報表的圖表')) }}
-          <template v-if="reportSourceNames.length">{{ tr('主要使用') }}<span :title="reportSourceNames.join('\n')">{{ tr('這份報表的資料') }}</span>{{ tr('，需要時也會查詢其他已開放的資料來源並跨來源融合。') }}</template>
-          <template v-else>{{ tr('資料來自系統管理員開放的') }} <b :title="enabledSources.map(s => s.name).join('\n')">{{ tr('{0} 個資料來源', enabledSources.length) }}</b>{{ tr('，需要時跨來源融合後回答。') }}</template>
+        <!-- 可以修改報表時：直接選 Ask 或 Agent（同下方輸入框的模式選單） -->
+        <div v-if="!askOnly" class="modes" role="radiogroup" :aria-label="tr('Copilot 模式')">
+          <button type="button" role="radio" class="mode-card" :class="{ on: mode === 'ask' }" :aria-checked="mode === 'ask'" :disabled="busy" @click="mode = 'ask'">
+            <span class="mc-head"><Icon name="eye" :size="14" /> <b>Ask</b><span class="mc-sub">{{ tr('詢問資料') }}</span></span>
+            <span class="mc-desc">{{ tr('回答問題並附上圖表，可以釘選到報表；不會修改報表。') }}</span>
+          </button>
+          <button type="button" role="radio" class="mode-card" :class="{ on: mode === 'agent' }" :aria-checked="mode === 'agent'" :disabled="busy" @click="mode = 'agent'">
+            <span class="mc-head"><Icon name="sparkle" :size="14" /> <b>Agent</b><span class="mc-sub">{{ tr('修改報表') }}</span></span>
+            <span class="mc-desc">{{ tr('也可以說「加一張…的圖」「把這張改成…」，我會修改報表並先試跑驗證。') }}</span>
+          </button>
+        </div>
+        <p v-else class="mode-note"><b>{{ tr('Ask 模式') }}</b>{{ tr('：{0}不會修改報表。', report.snapshot ? tr('根據 {0} 發佈的快照回答，', new Date(report.snapshot.publishedAt).toLocaleString(dateLocale)) : tr('只查詢這份報表的資料，')) }}<template v-if="isSample">{{ tr('範例報表不能修改；想請 Copilot 幫你改，請先「另存副本」。') }}</template></p>
+        <p class="scope">
+          <template v-if="hasData"><Icon name="database" :size="12" /> <span :title="reportSourceNames.join('\n')">{{ tr('只使用這份報表的 {0} 個資料集', report.spec?.datasets.length) }}</span></template>
+          <template v-else>{{ tr('這份報表還沒有資料集，先在「資料」窗格加入要用的資料集。') }}</template>
         </p>
-        <p v-if="askOnly" class="mode-note"><b>{{ tr('Ask 模式') }}</b>{{ tr('：{0}不會修改報表。', report.snapshot ? tr('根據 {0} 發佈的快照回答，', new Date(report.snapshot.publishedAt).toLocaleString(dateLocale)) : tr('只查詢這份報表的資料，')) }}<template v-if="isSample">{{ tr('範例報表不能修改；想請 Copilot 幫你改，請先「另存副本」。') }}</template></p>
-        <p v-else-if="mode === 'agent'" class="mode-note">
-          <b>{{ tr('Agent 模式') }}</b>{{ tr('：也可以直接說「加一張…的圖」「把這張改成…」，我會修改報表並先試跑驗證{0}。', hasData ? tr('（只使用這份報表的 {0} 個資料集）', report.spec?.datasets.length) : tr('；還沒選資料集時會先請你選擇')) }}
-        </p>
-        <p v-else class="mode-note"><b>{{ tr('Ask 模式') }}</b>{{ tr('：只回答問題，不會修改報表。') }}</p>
         <button v-for="s in suggestions" :key="s" class="suggestion" :disabled="!configured" @click="send(s)">{{ s }}</button>
       </div>
 
@@ -557,6 +564,18 @@ function pin(m: Message) {
 .notice { background: #FFF4CE; border: 1px solid #F2C811; padding: 8px 10px; font-size: 12px; line-height: 1.6; }
 .welcome { text-align: center; padding: 12px 4px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 .welcome p { font-size: 13px; color: var(--fg-2); line-height: 1.6; margin: 4px 0 8px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; text-align: left; }
+.mode-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: inherit; cursor: pointer; color: var(--fg-1); text-align: left; }
+.mode-card:hover:not(:disabled) { border-color: #C8C6C4; }
+.mode-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: #EFF6FC; }
+.mode-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mode-card:disabled { cursor: default; opacity: 0.7; }
+.mc-head { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.mode-card.on .mc-head { color: var(--accent); }
+.mc-sub { color: var(--fg-2); font-size: 12px; }
+.mc-desc { font-size: 12px; color: var(--fg-2); line-height: 1.5; }
+.welcome p.scope { font-size: 12px; color: var(--fg-3); margin: 0 0 4px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+@media (max-width: 420px) { .modes { grid-template-columns: 1fr; } }
 .logo { color: #6D4FD6; background: #F1EDFC; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
 .suggestion { text-align: left; border: 1px solid var(--line); background: #fff; padding: 8px 10px; font-size: 12px; cursor: pointer; border-radius: 6px; line-height: 1.4; }
 .suggestion:hover:not(:disabled) { border-color: var(--accent); background: #F3F9FF; }

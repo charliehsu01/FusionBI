@@ -18,11 +18,14 @@ public sealed class SnapshotRetentionTests : IDisposable
     [Fact]
     public void Only_listed_days_are_allowed_and_zero_never_expires()
     {
-        foreach (var d in new[] { 1, 7, 30, 90, 0 }) Assert.True(SnapshotRetention.IsAllowed(d));
-        foreach (var d in new[] { -1, 2, 365 }) Assert.False(SnapshotRetention.IsAllowed(d));
+        foreach (var d in new[] { 1, 3, 7 }) Assert.True(SnapshotRetention.IsAllowed(d));
+        foreach (var d in new[] { -1, 0, 2, 30, 90 }) Assert.False(SnapshotRetention.IsAllowed(d));
         Assert.Equal(7, SnapshotRetention.DefaultDays);
-        Assert.Null(SnapshotRetention.ExpiresAt(Published, 0));
-        Assert.Equal(Published.AddDays(7), SnapshotRetention.ExpiresAt(Published, 7));
+        Assert.Equal(Published.AddDays(3), SnapshotRetention.ExpiresAt(Published, 3));
+        // 舊的「不過期」或 90 天快照：最多保存 7 天
+        var spec = new ReportSpec { Id = "s", Title = "s" };
+        Assert.Equal(Published.AddDays(7), new ReportSnapshot(spec, Published, new Dictionary<string, RunResult>()).ExpiresAt);
+        Assert.Equal(Published.AddDays(7), new ReportSnapshot(spec, Published, new Dictionary<string, RunResult>(), Published.AddDays(90)).ExpiresAt);
     }
 
     [Fact]
@@ -32,8 +35,8 @@ public sealed class SnapshotRetentionTests : IDisposable
         var snap = new ReportSnapshot(spec, Published, new Dictionary<string, RunResult>(), Published.AddDays(1));
         Assert.False(snap.IsExpired(Published.AddHours(23)));
         Assert.True(snap.IsExpired(Published.AddDays(1)));
-        // 舊版快照沒有到期時間：不過期
-        Assert.False(new ReportSnapshot(spec, Published, new Dictionary<string, RunResult>()).IsExpired(Published.AddYears(5)));
+        // 舊版快照沒有到期時間：發佈 7 天後到期
+        Assert.True(new ReportSnapshot(spec, Published, new Dictionary<string, RunResult>()).IsExpired(Published.AddDays(7)));
         Assert.Contains("重新發佈", SnapshotRetention.ExpiredMessage(Published.AddDays(1)));
     }
 
@@ -53,6 +56,6 @@ public sealed class SnapshotRetentionTests : IDisposable
         var sales = Assert.Single(list, s => s.Id == "sales");
         Assert.Equal(Published.AddDays(7), sales.ExpiresAt);
         Assert.Equal(Published, sales.PublishedAt);
-        Assert.Null(Assert.Single(list, s => s.Id == "old").ExpiresAt);
+        Assert.Equal(Published.AddDays(7), Assert.Single(list, s => s.Id == "old").ExpiresAt);
     }
 }

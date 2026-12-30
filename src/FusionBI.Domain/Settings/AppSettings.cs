@@ -21,6 +21,9 @@ public sealed class AppSettings
     /// <summary>網站名稱與圖示（舊版設定沒有這一段時用預設的 FusionBI）。</summary>
     public BrandingSettings Branding { get; set; } = new();
 
+    /// <summary>快照畫面的浮水印（舊版設定沒有這一段時用預設值）。</summary>
+    public SnapshotSettings Snapshot { get; set; } = new();
+
     /// <summary>角色與每個角色能用的工具（RBAC）。</summary>
     public AccessSettings Access { get; set; } = new();
 }

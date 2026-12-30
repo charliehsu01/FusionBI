@@ -11,15 +11,30 @@ import UploadedDatasetsPanel from '@/components/uploads/UploadedDatasetsPanel.vu
 import LoginMethodSettings from '@/components/settings/LoginMethodSettings.vue'
 import EmbedSettings from '@/components/settings/EmbedSettings.vue'
 import BrandingPanel from '@/components/settings/BrandingPanel.vue'
+import SnapshotPanel from '@/components/settings/SnapshotPanel.vue'
 import DatabaseSettings from '@/components/settings/DatabaseSettings.vue'
 import { useAppStore } from '@/stores/app'
+import { brand } from '@/utils/brand'
 import { api, errorMessage } from '@/api/client'
 import { kindLabel, isBuiltInSource, sourceKindIcon } from '@/utils/catalog'
 import type { AppSettings, ConnectionTestResult, DataSourceConnection, DataSourceKind, KeyStatus, LlmProvider, LlmSettings } from '@/api/types'
 
-type Tab = 'sources' | 'public' | 'samples' | 'ai' | 'users' | 'access' | 'sso' | 'embed' | 'database' | 'branding' | 'general' | 'about'
+type Tab = 'sources' | 'public' | 'samples' | 'ai' | 'users' | 'access' | 'sso' | 'embed' | 'database' | 'branding' | 'snapshot' | 'general' | 'about'
 
 const app = useAppStore()
+/** 關於頁：作者、授權與原始碼（MIT 授權要保留版權聲明） */
+const REPO = 'https://github.com/charliehsu01/FusionBI'
+const AUTHOR = 'charliehsu01'
+/** 主要使用的開源元件 */
+const CREDITS = [
+  { name: '.NET / ASP.NET Core', url: 'https://dotnet.microsoft.com/' },
+  { name: 'DuckDB', url: 'https://duckdb.org/' },
+  { name: 'Vue', url: 'https://vuejs.org/' },
+  { name: 'Pinia', url: 'https://pinia.vuejs.org/' },
+  { name: 'Apache ECharts', url: 'https://echarts.apache.org/' },
+  { name: 'Vite', url: 'https://vite.dev/' },
+  { name: 'Model Context Protocol', url: 'https://modelcontextprotocol.io/' },
+]
 const route = useRoute()
 const router = useRouter()
 const tab = ref<Tab>((route.query.tab as Tab) ?? 'sources')
@@ -220,6 +235,7 @@ const openAiModels = [
       <button :class="{ on: tab === 'access' }" @click="tab = 'access'"><Icon name="shield" /> {{ tr('角色與權限') }}</button>
       <button :class="{ on: tab === 'sso' }" @click="tab = 'sso'"><Icon name="key" /> {{ tr('登入方式') }}</button>
       <button :class="{ on: tab === 'embed' }" @click="tab = 'embed'"><Icon name="focus" /> {{ tr('嵌入') }}</button>
+      <button :class="{ on: tab === 'snapshot' }" @click="tab = 'snapshot'"><Icon name="image" /> {{ tr('快照') }}</button>
       <button :class="{ on: tab === 'database' }" @click="tab = 'database'"><Icon name="table" /> {{ tr('資料庫') }}</button>
       <button :class="{ on: tab === 'branding' }" @click="tab = 'branding'"><Icon name="palette" /> {{ tr('品牌') }}</button>
       <button :class="{ on: tab === 'about' }" @click="tab = 'about'"><Icon name="info" /> {{ tr('關於') }}</button>
@@ -425,6 +441,7 @@ const openAiModels = [
       <EmbedSettings v-else-if="tab === 'embed'" />
       <DatabaseSettings v-else-if="tab === 'database'" />
       <BrandingPanel v-else-if="tab === 'branding'" />
+      <SnapshotPanel v-else-if="tab === 'snapshot'" />
 
       <section v-else-if="tab === 'general'" class="narrow">
         <h2>{{ trc('settings', '一般') }}</h2>
@@ -441,7 +458,23 @@ const openAiModels = [
 
       <!-- 關於 -->
       <section v-else class="narrow">
-        <h2>{{ tr('關於 FusionBI') }}</h2>
+        <h2>{{ tr('關於 {0}', brand.name) }}</h2>
+        <p v-if="brand.name !== 'FusionBI'" class="muted based">{{ tr('以 FusionBI 為基礎') }}</p>
+
+        <div class="card about credit">
+          <dl>
+            <dt>{{ tr('作者') }}</dt>
+            <dd><a :href="`https://github.com/${AUTHOR}`" target="_blank" rel="noopener">{{ AUTHOR }}</a></dd>
+            <dt>{{ tr('授權') }}</dt>
+            <dd><a :href="`${REPO}/blob/main/LICENSE`" target="_blank" rel="noopener">MIT License</a><span class="muted"> · Copyright (c) 2026 {{ AUTHOR }}</span></dd>
+            <dt>{{ tr('原始碼') }}</dt>
+            <dd><a :href="REPO" target="_blank" rel="noopener">github.com/charliehsu01/FusionBI</a></dd>
+            <dt>{{ tr('問題回報') }}</dt>
+            <dd><a :href="`${REPO}/issues`" target="_blank" rel="noopener">{{ tr('到 GitHub 開 issue') }}</a></dd>
+          </dl>
+          <p class="muted small">{{ tr('使用的開源元件：') }}<template v-for="(c, i) in CREDITS" :key="c.name"><a :href="c.url" target="_blank" rel="noopener">{{ c.name }}</a>{{ i < CREDITS.length - 1 ? '、' : '' }}</template></p>
+        </div>
+
         <div class="card about">
           <div><b>{{ tr('版本') }}</b> {{ app.status?.version }}</div>
           <div><b>{{ tr('健康檢查') }}</b> <code>/healthz</code>：{{ health }}</div>
@@ -523,6 +556,14 @@ h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .result.ok { background: #DFF6DD; }
 .result.bad { background: #FDE7E9; white-space: pre-wrap; }
 .about { font-size: 13px; line-height: 1.7; }
+.based { margin: -6px 0 12px; }
+.credit { margin-bottom: 12px; }
+.credit dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 0 0 8px; }
+.credit dt { font-weight: 600; }
+.credit dd { margin: 0; }
+.credit a { color: #0F6CBD; text-decoration: none; }
+.credit a:hover { text-decoration: underline; }
+.credit p { margin: 0; }
 .about ul { margin: 0; padding-left: 20px; }
 .toolwarn { margin-top: 6px; color: #8A6100; background: #FFF4CE; padding: 6px 8px; font-size: 12px; }
 /* 平板以下：左側選單改成上方可左右滑動的一排；手機：卡片與表單改成一欄 */

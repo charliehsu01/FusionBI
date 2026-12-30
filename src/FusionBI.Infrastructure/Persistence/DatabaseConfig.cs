@@ -129,6 +129,47 @@ public static class DatabaseConfigLoader
         }
     }
 
+    /// <summary>
+    /// 目標裡原本已經有幾份資料（不建立任何東西；資料表還不存在或連不上時回傳 null）。
+    /// 用來在切換前提醒：同 id 的會被覆蓋，目標裡其他的資料會留著。
+    /// </summary>
+    public static async Task<long?> ExistingDocumentsAsync(DatabaseProvider provider, string connectionString, string dataDirectory, CancellationToken ct, string? schema = null)
+    {
+        try
+        {
+            var config = Normalize(new DatabaseConfig(provider, EnvExpander.Expand(connectionString) ?? "", "test", NormalizeSchema(schema)), dataDirectory);
+            var kinds = string.Join(", ", DocKinds.Persistent.Select(k => $"'{k}'"));
+            if (provider == DatabaseProvider.Sqlite)
+            {
+                var csb = new SqliteConnectionStringBuilder(config.ConnectionString);
+                if (!File.Exists(csb.DataSource)) return null; // 檔案已存在才打開，不會建立新檔
+                await using var conn = new SqliteConnection(csb.ToString());
+                await conn.OpenAsync(ct);
+                await using var check = conn.CreateCommand();
+                check.CommandText = $"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '{SqlDocumentStorage.Table}'";
+                if (Convert.ToInt64(await check.ExecuteScalarAsync(ct)) == 0) return null;
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = $"SELECT COUNT(*) FROM {SqlDocumentStorage.Table} WHERE kind IN ({kinds})";
+                return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
+            }
+            var builder = new SqlConnectionStringBuilder(config.ConnectionString) { ConnectTimeout = 10 };
+            await using (var conn = new SqlConnection(builder.ConnectionString))
+            {
+                await conn.OpenAsync(ct);
+                await using var cmd = conn.CreateCommand();
+                // schema 名稱已經過 NormalizeSchema 檢查（只有英數與底線）
+                cmd.CommandText = $"IF OBJECT_ID(N'[{config.Schema}].[{SqlDocumentStorage.Table}]', N'U') IS NULL SELECT CAST(-1 AS bigint) " +
+                                  $"ELSE SELECT CAST(COUNT(*) AS bigint) FROM [{config.Schema}].[{SqlDocumentStorage.Table}] WHERE kind IN ({kinds})";
+                var n = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
+                return n < 0 ? null : n;
+            }
+        }
+        catch (Exception ex) when (ex is DbException or ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException or IOException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>測試連線：SQLite 只檢查資料夾；SQL Server 實際連線（資料庫不存在時確認能連到伺服器）。</summary>
     public static async Task<DatabaseTestResult> TestAsync(DatabaseProvider provider, string connectionString, string dataDirectory, CancellationToken ct, string? schema = null)
     {

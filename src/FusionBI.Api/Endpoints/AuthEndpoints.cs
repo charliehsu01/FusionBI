@@ -53,6 +53,8 @@ public static class AuthEndpoints
                 login = new { method = login.Method, allowMemberPassword = login.MembersMayUsePassword, autoRedirect = login.AutoRedirect },
                 user = user is null || user.Disabled ? null : Info(user, general.DemoMode, IsSsoSession(http.User)),
                 branding = PublicBranding(all.Branding),
+                // 快照畫面的浮水印（看快照的人要先知道文字與大小）
+                snapshot = new { watermark = (all.Snapshot ?? new SnapshotSettings()).EffectiveWatermark(), watermarkSize = (all.Snapshot ?? new SnapshotSettings()).EffectiveWatermarkSize() },
             });
         }).AllowAnonymous();
 
