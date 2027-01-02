@@ -488,12 +488,21 @@ public static class ReportEndpoints
         // 內建組件（熱力圖、甘特圖…）的欄位角色與設定：前端依此自動產生屬性面板
         api.MapGet("/visuals", () => VisualComponents.All).WithTags("Reports");
 
-        // 每個人只看得到自己能存取的報表（管理員看得到全部）
+        // 每個人只看得到自己能存取的報表（管理員看得到全部；「平台總覽」不列出）
         g.MapGet("/", async (IReportRepository repo, ReportGuard guard, FusionBI.Application.Reports.ISnapshotStore snapshots, CancellationToken ct) =>
         {
             var snaps = (await snapshots.ListAsync(ct)).GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.MaxBy(s => s.PublishedAt)!, StringComparer.Ordinal);
-            return guard.Filter(await repo.ListAsync(ct), snaps);
+            // 「平台總覽」從左側選單進入，不放在報表清單裡
+            return guard.Filter((await repo.ListAsync(ct)).Where(r => r.Id != FusionBI.Application.Platform.PlatformOverviewReport.Id), snaps);
         });
+
+        // 內建的「平台總覽」被刪掉時重新建立（只有系統管理員；已經有就不動）
+        api.MapPost("/platform/overview", async (IReportRepository repo, CancellationToken ct) =>
+        {
+            var id = FusionBI.Application.Platform.PlatformOverviewReport.Id;
+            if (await repo.GetAsync(id, ct) is null) await repo.SaveAsync(FusionBI.Application.Platform.PlatformOverviewReport.Build(), ct);
+            return Results.Ok(new { id });
+        }).WithTags("Platform").RequireAuthorization(Policies.Admin);
 
         // 首頁「示範報表」：內建範例，標出被刪掉或改過的，並可以還原成內建版本
         api.MapGet("/samples/reports", (FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) => samples.ListAsync(ct)).WithTags("Reports");
@@ -518,6 +527,10 @@ public static class ReportEndpoints
             if (sharing && !ReportAccessRules.CanShare(access, guard.IsAdmin))
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "不能再分享",
                     detail: $"「{spec.Title}」是從 {access.CopiedFromOwnerName ?? "別人"} 分享給你的報表另存的副本，只能自己使用，不能再分享給別人。");
+            // 用到「平台資料」的報表只給系統管理員看（系統管理員本來就看得到全部報表），不用分享
+            if (sharing && spec.Datasets.Any(d => d.Source == FusionBI.Domain.Sources.PlatformSource.Id))
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "不能分享",
+                    detail: "這份報表用到「平台資料」（只有系統管理員能看），不能分享。其他系統管理員本來就看得到這份報表。");
             var known = (await users.ListAsync(ct)).Where(u => !u.Disabled).Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
             var shares = ReportAccessRules.Normalize(body.Users, access.OwnerId);
             var unknown = shares.Where(s => !known.Contains(s.UserId)).ToList();
@@ -590,6 +603,7 @@ public static class ReportEndpoints
             {
                 level = ReportAccessLevel.Manage;
                 spec.Access = guard.NewOwner();
+                if (FusionBI.Application.Audit.AuditScope.Current is { } audit) audit.Action = "建立報表";
             }
 
             // 開啟之後別人已經存過：不要默默覆蓋，讓使用者決定

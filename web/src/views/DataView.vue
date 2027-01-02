@@ -14,6 +14,7 @@ import { dataTabs, firstTab, groupByTab, tabOf, TAB_ORDER, type DataTab } from '
 import { useCollapsed } from '@/utils/collapse'
 import type { CatalogDataset, QueryResponse, UploadedDataset, UploadInfo, WidgetSpec } from '@/api/types'
 import UploadDialog from '@/components/uploads/UploadDialog.vue'
+import DatabaseDatasetDialog from '@/components/uploads/DatabaseDatasetDialog.vue'
 import DataPathPicker from '@/components/common/DataPathPicker.vue'
 import UploadSettingsDialog from '@/components/uploads/UploadSettingsDialog.vue'
 
@@ -47,6 +48,7 @@ function applyPath(p: string | null) {
 const uploads = ref<Record<string, UploadInfo>>({})
 const uploading = ref<{ target?: UploadedDataset } | null>(null)
 const editingUpload = ref<UploadedDataset>()
+const connecting = ref<{ target?: UploadedDataset } | null>(null)
 const currentUpload = computed(() => (current.value?.source === 'uploads' ? uploads.value[current.value.key] : undefined))
 async function loadUploads() {
   try { uploads.value = Object.fromEntries((await api.uploads()).items.map(i => [i.dataset.id, i])) } catch { /* 清單讀不到不影響其他資料來源 */ }
@@ -55,6 +57,7 @@ async function loadUploads() {
 async function afterUpload(ds: UploadedDataset) {
   uploading.value = null
   editingUpload.value = undefined
+  connecting.value = null
   await Promise.all([app.loadCatalog(true), loadUploads()])
   const d = app.catalog?.sources.find(s => s.sourceId === 'uploads')?.datasets.find(x => x.key === ds.id)
   if (d) select(d)
@@ -240,11 +243,13 @@ async function run() {
       <div v-if="currentUpload" class="upload-bar">
         <span><Icon name="user" :size="12" /> {{ currentUpload.dataset.ownerName }}</span>
         <span class="badge" :class="currentUpload.dataset.visibility">{{ visibilityLabel(currentUpload.dataset) }}</span>
-        <span class="muted">{{ tr('{0} 列 · {1}{2} · {3} · 更新於 {4}', currentUpload.dataset.rowCount.toLocaleString(), currentUpload.dataset.fileName, currentUpload.dataset.sheet ? `（${currentUpload.dataset.sheet}）` : '', mb(currentUpload.dataset.sourceBytes), new Date(currentUpload.dataset.updatedAt).toLocaleString(dateLocale, { hour12: false })) }}</span>
+        <span v-if="currentUpload.dataset.database" class="muted">{{ tr('資料庫連線（即時查詢）· 上次 {0} 列 · 更新於 {1}', currentUpload.dataset.rowCount.toLocaleString(), new Date(currentUpload.dataset.updatedAt).toLocaleString(dateLocale, { hour12: false })) }}</span>
+        <span v-else class="muted">{{ tr('{0} 列 · {1}{2} · {3} · 更新於 {4}', currentUpload.dataset.rowCount.toLocaleString(), currentUpload.dataset.fileName, currentUpload.dataset.sheet ? `（${currentUpload.dataset.sheet}）` : '', mb(currentUpload.dataset.sourceBytes), new Date(currentUpload.dataset.updatedAt).toLocaleString(dateLocale, { hour12: false })) }}</span>
         <span class="spacer" />
         <template v-if="currentUpload.canEdit">
           <button class="btn sm" @click="editingUpload = currentUpload.dataset"><Icon name="share" :size="12" /> {{ tr('設定與分享') }}</button>
-          <button class="btn sm" @click="uploading = { target: currentUpload.dataset }"><Icon name="upload" :size="12" /> {{ tr('更新資料') }}</button>
+          <button v-if="currentUpload.dataset.database" class="btn sm" @click="connecting = { target: currentUpload.dataset }"><Icon name="database" :size="12" /> {{ tr('修改連線') }}</button>
+          <button v-else class="btn sm" @click="uploading = { target: currentUpload.dataset }"><Icon name="upload" :size="12" /> {{ tr('更新資料') }}</button>
           <button class="btn sm danger" @click="removeUpload(currentUpload.dataset)"><Icon name="trash" :size="12" /> {{ tr('刪除') }}</button>
         </template>
         <span v-else class="muted small">{{ tr('別人分享給你的資料集，只能使用、不能修改') }}</span>
@@ -312,6 +317,7 @@ async function run() {
 
     <UploadDialog v-if="uploading" :target="uploading.target" @close="uploading = null" @done="afterUpload" />
     <UploadSettingsDialog v-if="editingUpload" :dataset="editingUpload" @close="editingUpload = undefined" @done="afterUpload" />
+    <DatabaseDatasetDialog v-if="connecting" :target="connecting.target" @close="connecting = null" @done="afterUpload" />
 
     <aside v-if="current" class="fields">
       <b>{{ tr('欄位') }}</b>

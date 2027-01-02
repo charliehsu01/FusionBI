@@ -406,7 +406,7 @@ export interface QueryResponse {
 
 // ---------- 資料來源與目錄 ----------
 
-export type DataSourceKind = 'googleToolbox' | 'tableau' | 'genericMcp' | 'mock' | 'upload' | 'database' | 'openApi'
+export type DataSourceKind = 'googleToolbox' | 'tableau' | 'genericMcp' | 'mock' | 'upload' | 'database' | 'openApi' | 'platform'
 
 export type DatabaseEngine = 'sqlServer' | 'oracle'
 export type DatabaseParameterType = 'string' | 'number' | 'date'
@@ -702,6 +702,7 @@ export interface GeneralSettings {
   uploadMaxFileMb: number
   /** 自訂資料集：每人上傳空間（MB），管理員不受限 */
   uploadQuotaMbPerUser: number
+  allowPersonalDatabases: boolean
 }
 
 export interface AppSettings {
@@ -1033,10 +1034,45 @@ export interface UploadedDataset {
   sourceBytes: number
   fileName: string
   sheet?: string | null
+  /** 個人資料庫連線（即時查詢）；null = 上傳的檔案。不是擁有者時主機、帳號、查詢是空的 */
+  database?: PersonalDatabase | null
+  /** 從政府資料開放平臺下載的公開資料集 */
+  openData?: OpenDataInfo | null
   createdAt: string
   updatedAt: string
   updatedBy?: string | null
 }
+export interface OpenDataInfo { key: string; datasetId: string; provider?: string | null; sourceUrl: string; license?: string | null; modifiedDate?: string | null; files: string[]; downloadedAt: string }
+export interface OpenDataSourceInfo {
+  key: string; name: string; provider: string; description: string; category: string; pageUrl: string; license: string
+  datasetId?: string | null; rowCount?: number | null; modifiedDate?: string | null; downloadedAt?: string | null
+}
+export interface OpenDataResult { key: string; name: string; ok: boolean; datasetId?: string | null; rowCount: number; created: boolean; error?: string | null }
+export interface PersonalDatabase {
+  engine: DatabaseEngine
+  host: string
+  port?: number | null
+  database?: string | null
+  user: string
+  options?: string | null
+  table?: string | null
+  sql?: string | null
+  hasPassword: boolean
+}
+/** 個人資料庫連線的輸入：password 留空 = 沿用（編輯中的資料集，或 from 指定的自己另一個資料集） */
+export interface PersonalDbInput {
+  engine: DatabaseEngine
+  host: string
+  port?: number | null
+  database?: string | null
+  user: string
+  password?: string | null
+  options?: string | null
+  table?: string | null
+  sql?: string | null
+  from?: string | null
+}
+export interface PersonalDbConnectionChoice { datasetId: string; datasetName: string; engine: DatabaseEngine; host: string; port?: number | null; database?: string | null; user: string; options?: string | null }
 export interface UploadInfo { dataset: UploadedDataset; canEdit: boolean; isOwner: boolean }
 export interface UploadQuota { usedBytes: number; quotaBytes: number; maxFileBytes: number }
 export interface InferredColumn { source: string; name: string; type: UploadColumnType; blank: number; invalid: number }

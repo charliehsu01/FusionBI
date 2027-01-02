@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<HtmlAssistService>();
         services.AddScoped<BriefService>();
         services.AddScoped<Migrations.MigrationService>();
+        services.AddSingleton<Platform.PlatformDataService>();
         return services;
     }
 }

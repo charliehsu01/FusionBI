@@ -22,6 +22,7 @@ public sealed class CatalogService(
     IConnectorRegistry connectors,
     ICatalogCacheStore cacheStore,
     Uploads.UploadService uploads,
+    Platform.PlatformDataService platform,
     Access.ToolAccessService access,
     ILogger<CatalogService> logger)
 {
@@ -56,6 +57,9 @@ public sealed class CatalogService(
         {
             Datasets = mine.Datasets.Where(d => model.Find(mine.SourceId, d.Key)?.Hidden != true).Select(d => Annotate(d, model)).ToList(),
         });
+
+        // 平台資料：只有系統管理員看得到
+        if (platform.Catalog() is { } p) visible.Add(p);
 
         return new Abstractions.Catalog(visible, model.Relationships, model.Notes);
     }

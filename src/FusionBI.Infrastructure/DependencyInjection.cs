@@ -43,6 +43,20 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, AllowAutoRedirect = true, MaxAutomaticRedirections = 3 });
         services.AddSingleton<McpResultReader>();
         services.AddHttpClient("llm", c => c.Timeout = TimeSpan.FromMinutes(5));
+        // 公開資料下載：有些網站（IMF、勞動部）的防火牆會擋不像瀏覽器的請求，所以送一般瀏覽器的識別（仍標明 FusionBI）；
+        // 支援 gzip / br 壓縮，不帶 cookie
+        services.AddHttpClient(Connectors.OpenDataFetcher.HttpClientName, c =>
+        {
+            c.Timeout = TimeSpan.FromMinutes(3);
+            c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", Connectors.OpenDataFetcher.UserAgent);
+            c.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json, text/csv, application/zip, text/plain, */*;q=0.8");
+            c.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7");
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            UseCookies = false, AllowAutoRedirect = true, MaxAutomaticRedirections = 5,
+            AutomaticDecompression = System.Net.DecompressionMethods.All,
+        });
+        services.AddSingleton<Application.Uploads.IOpenDataFetcher, Connectors.OpenDataFetcher>();
         // REST API（OpenAPI）：逾時由每個連線自己控制；不跟著轉址（避免被導到別的主機）
         services.AddHttpClient(Connectors.OpenApiConnector.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
@@ -59,8 +73,14 @@ public static class DependencyInjection
         services.AddSingleton<SampleReports>();
         services.AddSingleton<Application.Reports.ISnapshotStore, SnapshotStore>();
         services.AddSingleton<Application.Migrations.IMigrationStore, MigrationStore>();
+        // 事件紀錄：背景批次寫入
+        services.AddSingleton<Audit.DocumentAuditLog>();
+        services.AddSingleton<Application.Audit.IAuditLog>(sp => sp.GetRequiredService<Audit.DocumentAuditLog>());
+        services.AddHostedService<Audit.AuditFlushService>();
         services.AddSingleton<Application.Users.IUserStore, UserStore>();
         services.AddSingleton<Application.Uploads.IUploadStore, UploadStore>();
+        services.AddSingleton<Application.Uploads.IUploadSecretStore, UploadSecretStore>();
+        services.AddSingleton<Application.Uploads.IPersonalDatabaseClient, Connectors.PersonalDatabaseClient>();
 
         // MCP 與資料來源 connectors（新增類型：實作 IDataSourceConnector 並在此註冊）
         services.AddSingleton<McpClientPool>();

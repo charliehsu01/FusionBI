@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -112,3 +114,34 @@ public sealed partial class UploadStore(IDocumentStorage docs, IOptions<StorageO
     [GeneratedRegex("^[0-9a-f]{32}$")]
     private static partial Regex TokenPattern();
 }
+
+/// <summary>個人資料庫連線的密碼：用資料保護金鑰加密，存在後台資料庫（和資料集說明分開）。</summary>
+public sealed class UploadSecretStore(IDocumentStorage docs, Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection,
+    Microsoft.Extensions.Logging.ILogger<UploadSecretStore> logger) : IUploadSecretStore
+{
+    private readonly Microsoft.AspNetCore.DataProtection.IDataProtector _protector = protection.CreateProtector("FusionBI.UploadSecret.v1");
+
+    private sealed record Secret(string Value);
+
+    public async Task<string?> GetAsync(string datasetId, CancellationToken ct)
+    {
+        var doc = await docs.ReadAsync<Secret>(DocKinds.UploadSecret, datasetId, ct);
+        if (doc is null) return null;
+        try
+        {
+            return _protector.Unprotect(doc.Value);
+        }
+        catch (System.Security.Cryptography.CryptographicException ex)
+        {
+            logger.LogWarning(ex, "無法解密資料集 {Id} 的資料庫密碼（金鑰可能已更換），請擁有者重新輸入。", datasetId);
+            return null;
+        }
+    }
+
+    public async Task SaveAsync(string datasetId, string? secret, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(secret)) await docs.DeleteAsync(DocKinds.UploadSecret, datasetId, ct);
+        else await docs.WriteAsync(DocKinds.UploadSecret, datasetId, new Secret(_protector.Protect(secret)), ct);
+    }
+}
+

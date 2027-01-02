@@ -43,3 +43,19 @@ public sealed class UploadAccessException(string message) : Exception(message);
 
 /// <summary>上傳的內容不符規則（太大、超過配額、沒有欄位…），訊息直接給使用者看。</summary>
 public sealed class UploadRuleException(string message) : Exception(message);
+
+/// <summary>個人資料庫連線的密碼：加密存放，和資料集說明分開（說明會傳到前端，密碼永遠不會）。</summary>
+public interface IUploadSecretStore
+{
+    Task<string?> GetAsync(string datasetId, CancellationToken ct);
+    /// <summary>null = 刪除。</summary>
+    Task SaveAsync(string datasetId, string? secret, CancellationToken ct);
+}
+
+/// <summary>執行個人資料庫連線（沿用公司資料庫連線的驅動、唯讀檢查與列數上限）。</summary>
+public interface IPersonalDatabaseClient
+{
+    Task<IReadOnlyList<FusionBI.Application.Abstractions.DatabaseObject>> ListObjectsAsync(FusionBI.Domain.Sources.DatabaseSourceSettings settings, CancellationToken ct);
+    Task<FusionBI.Application.Abstractions.DatabasePreview> PreviewAsync(FusionBI.Domain.Sources.DatabaseSourceSettings settings, int maxRows, CancellationToken ct);
+    Task<IReadOnlyList<JsonObject>> FetchAsync(FusionBI.Domain.Sources.DatabaseSourceSettings settings, CancellationToken ct);
+}

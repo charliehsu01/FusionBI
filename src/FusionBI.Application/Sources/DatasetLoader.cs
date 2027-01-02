@@ -17,12 +17,14 @@ public sealed class DatasetLoader(
     IMemoryCache cache,
     Uploads.UploadService uploads,
     Access.ToolAccessService access,
+    Platform.PlatformDataService platform,
     ILogger<DatasetLoader> logger)
 {
     public async Task<DatasetLoadResult> LoadAsync(string name, string sourceId, string tool, JsonObject args, bool refresh, CancellationToken ct, string? dataPath = null)
     {
         dataPath = string.IsNullOrWhiteSpace(dataPath) ? null : dataPath.Trim();
-        if (sourceId == Domain.Uploads.UploadSource.Id) return await LoadUploadAsync(name, tool, ct);
+        if (sourceId == Domain.Uploads.UploadSource.Id) return await LoadUploadAsync(name, tool, refresh, ct);
+        if (sourceId == Domain.Sources.PlatformSource.Id) return await LoadPlatformAsync(name, tool, ct);
 
         var settings = await settingsStore.GetAsync(ct);
         var connection = settings.Sources.FirstOrDefault(s => s.Id == sourceId);
@@ -65,8 +67,23 @@ public sealed class DatasetLoader(
         }
     }
 
+    /// <summary>平台資料：只有系統管理員；每次都重新統計，不快取。</summary>
+    private async Task<DatasetLoadResult> LoadPlatformAsync(string name, string tool, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var rows = await platform.LoadAsync(tool, ct);
+            return new(name, Domain.Sources.PlatformSource.Id, tool, rows, false, sw.ElapsedMilliseconds, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return new(name, Domain.Sources.PlatformSource.Id, tool, [], false, sw.ElapsedMilliseconds, ex.Message);
+        }
+    }
+
     /// <summary>自訂資料集：每次都檢查目前使用者有沒有權限，資料依「最後更新時間」快取。</summary>
-    private async Task<DatasetLoadResult> LoadUploadAsync(string name, string id, CancellationToken ct)
+    private async Task<DatasetLoadResult> LoadUploadAsync(string name, string id, bool refresh, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
         try
@@ -74,10 +91,15 @@ public sealed class DatasetLoader(
             var meta = await uploads.GetAsync(id, ct);
             if (meta is null) await uploads.LoadRowsAsync(id, ct); // 丟出「找不到」或「沒有權限」的說明
             var key = $"upload|{id}|{meta!.UpdatedAt.UtcTicks}";
-            if (cache.TryGetValue(key, out IReadOnlyList<JsonObject>? cached) && cached is not null)
+            // 重新整理時，資料庫連線要重查（上傳的檔案沒有變，直接用快取）
+            if (!(refresh && meta.Database is not null) && cache.TryGetValue(key, out IReadOnlyList<JsonObject>? cached) && cached is not null)
                 return new(name, Domain.Uploads.UploadSource.Id, id, cached, true, 0, null);
             var rows = await uploads.LoadRowsAsync(id, ct);
-            cache.Set(key, rows, new MemoryCacheEntryOptions { SlidingExpiration = TimeSpan.FromMinutes(30), Size = rows.Count + 1 });
+            // 上傳的檔案：內容只在更新時改變，放久一點；資料庫連線：即時查詢，跟公司資料來源一樣只快取幾秒
+            var options = meta.Database is null
+                ? new MemoryCacheEntryOptions { SlidingExpiration = TimeSpan.FromMinutes(30), Size = rows.Count + 1 }
+                : new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(Math.Max(1, (await settingsStore.GetAsync(ct)).General.DataCacheSeconds)), Size = rows.Count + 1 };
+            cache.Set(key, rows, options);
             logger.LogInformation("已載入自訂資料集 {Dataset}（{Name}）{Rows} 列，耗時 {Ms} ms", name, meta.Name, rows.Count, sw.ElapsedMilliseconds);
             return new(name, Domain.Uploads.UploadSource.Id, id, rows, false, sw.ElapsedMilliseconds, null);
         }

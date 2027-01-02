@@ -6,7 +6,7 @@ import type {
   RefinedBrief,
   ReportLayout,
   DataShape,
-  VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
+  VisualComponentDef, Row, ColumnInfo, UploadInfo, PersonalDbInput, PersonalDbConnectionChoice, OpenDataSourceInfo, OpenDataResult, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
   AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, LoginMethod, LoginSettings, SampleReportInfo, CompanySsoSettings, CompanySsoProbe, CompanySsoProbeResult, CompanySsoCookieCheck, EmbedApp, EmbedSettings, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
   ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, DatabaseSummary, LlmModelList, ReportTheme, BrandingSettings, SnapshotSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing, SnapshotStatus, AccessOverview, AccessRole, AccessImportPreview, AccessImportResult, AccessImportRow } from './types'
@@ -225,7 +225,44 @@ export const api = {
   visualComponents: () => get<VisualComponentDef[]>('/api/visuals'),
 
   // ── 自訂資料集（上傳的 CSV / Excel） ──
-  uploads: () => get<{ items: UploadInfo[]; quota: UploadQuota }>('/api/uploads/'),
+  uploads: () => get<{ items: UploadInfo[]; quota: UploadQuota; allowDatabase: boolean }>('/api/uploads/'),
+  // 政府開放資料與離線包（系統管理員）
+  openDataSources: () => get<OpenDataSourceInfo[]>('/api/uploads/opendata/sources'),
+  openDataDownload: (keys: string[]) => post<OpenDataResult[]>('/api/uploads/opendata/download', { keys }),
+  /** 一鍵清除公開資料集（openDataOnly = 只清除下載的公開資料） */
+  clearPublicDatasets: (openDataOnly: boolean) => post<{ deleted: number }>('/api/uploads/opendata/clear', { openDataOnly }),
+  /** 下載失敗時：要用瀏覽器下載哪些檔案、上傳下載好的檔案 */
+  openDataLinks: (key: string) => get<{ label: string; url: string }[]>(`/api/uploads/opendata/${enc(key)}/links`),
+  openDataUploadFiles: (key: string, files: File[]) => {
+    const f = new FormData()
+    for (const file of files) f.append('files', file)
+    return post<OpenDataResult>(`/api/uploads/opendata/${enc(key)}/files`, f)
+  },
+  offlinePackImport: (file: File) => {
+    const f = new FormData()
+    f.append('file', file)
+    return post<OpenDataResult[]>('/api/uploads/opendata/import', f)
+  },
+  /** 匯出離線包：回傳 zip 檔與建議的檔名 */
+  offlinePackExport: async (ids: string[]) => {
+    const res = await fetch(withBase('/api/uploads/opendata/export'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-FusionBI-Lang': locale }, body: JSON.stringify({ ids }),
+    })
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`
+      try { const d = await res.json(); detail = d.detail ?? d.title ?? detail } catch { /* 不是 JSON */ }
+      throw new ApiError(res.status, detail)
+    }
+    const name = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(res.headers.get('Content-Disposition') ?? '')?.[1]
+    return { blob: await res.blob(), fileName: name ? decodeURIComponent(name) : 'fusionbi-public-data.zip' }
+  },
+  // 個人資料庫連線
+  dbConnections: () => get<PersonalDbConnectionChoice[]>('/api/uploads/database/connections'),
+  dbDatasetObjects: (connection: PersonalDbInput, datasetId?: string) => post<DatabaseObject[]>('/api/uploads/database/objects', { connection, datasetId }),
+  dbDatasetPreview: (connection: PersonalDbInput, datasetId?: string) => post<DatabasePreview>('/api/uploads/database/preview', { connection, datasetId }),
+  dbDatasetCreate: (body: { connection: PersonalDbInput; name: string; tableName?: string; description?: string; visibility: UploadVisibility; sharedWith: string[] }) =>
+    post<UploadedDataset>('/api/uploads/database', body),
+  dbDatasetUpdate: (id: string, connection: PersonalDbInput) => put<UploadedDataset>(`/api/uploads/${enc(id)}/database`, connection),
   uploadShareTargets: () => get<ShareTarget[]>('/api/uploads/share-targets'),
   uploadPreview: (file: File, options: { sheet?: string; headerRow?: number; encoding?: string } = {}) => {
     const f = new FormData()
@@ -242,6 +279,7 @@ export const api = {
     patch<UploadedDataset>(`/api/uploads/${enc(id)}`, body),
   uploadDelete: (id: string) => del(`/api/uploads/${enc(id)}`),
   report: (id: string) => get<ReportSpec>(`/api/reports/${enc(id)}`),
+  restorePlatformOverview: () => post<{ id: string }>('/api/platform/overview'),
   saveReport: (spec: ReportSpec, force = false) => put<ReportSpec>(`/api/reports/${enc(spec.id)}${force ? '?force=true' : ''}`, spec),
   deleteReport: (id: string) => del(`/api/reports/${enc(id)}`),
   /** 分享：只有擁有者與系統管理員可以修改 */

@@ -45,12 +45,16 @@ public static class DocKinds
     public const string Migration = "migration";
     /// <summary>轉移報表：管理員上傳的原儀表板截圖（id = 轉移紀錄 id + 儀表板序號）。</summary>
     public const string MigrationShot = "migshot";
+    /// <summary>事件紀錄：每天一份（id = d20270102）。</summary>
+    public const string Audit = "audit";
+    /// <summary>個人資料庫連線的密碼（加密）。</summary>
+    public const string UploadSecret = "upsecret";
 
     /// <summary>單一文件的種類固定用這個 id。</summary>
     public const string Main = "main";
 
     /// <summary>搬移資料時要複製的種類（目錄快取可以重建，不搬）。</summary>
-    public static readonly string[] Persistent = [Settings, Users, Model, Report, Snapshot, DataProtectionKey, Meta, Upload, Migration, MigrationShot];
+    public static readonly string[] Persistent = [Settings, Users, Model, Report, Snapshot, DataProtectionKey, Meta, Upload, Migration, MigrationShot, Audit, UploadSecret];
 }
 
 // ------------------------------------------------------------------------------------------------

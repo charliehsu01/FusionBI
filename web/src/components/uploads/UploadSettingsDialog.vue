@@ -46,6 +46,7 @@ async function save() {
       </label>
       <label class="field"><span>{{ tr('說明（AI 也會參考）') }}</span><textarea v-model="description" rows="3" /></label>
       <div class="field"><span>{{ tr('誰可以使用') }}</span><SharingEditor v-model:visibility="visibility" v-model:shared-with="sharedWith" /></div>
+      <p v-if="dataset.database && visibility !== 'private'" class="warn-box">{{ tr('被分享的人使用時，是用你的資料庫帳號查詢：他們會看到你的帳號查得到的資料，但看不到連線設定和密碼，也不能再分享給別人。') }}</p>
       <div v-if="error" class="err small">{{ error }}</div>
     </div>
     <template #footer>
@@ -60,4 +61,5 @@ async function save() {
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .field > span:first-child { font-weight: 600; }
 .err { color: var(--danger); }
+.warn-box { background: #FFF8E6; color: #7A4B00; border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.6; margin: 0; }
 </style>

@@ -43,7 +43,10 @@ public sealed partial class UploadService(
     ISettingsStore settingsStore,
     IUserStore userStore,
     IUserContext user,
-    ILogger<UploadService> logger)
+    ILogger<UploadService> logger,
+    IPersonalDatabaseClient? db = null,
+    IUploadSecretStore? secrets = null,
+    IOpenDataFetcher? web = null)
 {
     private const int PreviewRows = 50;
 
@@ -93,6 +96,7 @@ public sealed partial class UploadService(
         if (c.Mode is "replace" or "append")
         {
             ds = await RequireEditableAsync(c.TargetId ?? "", ct);
+            if (ds.Database is not null) throw new UploadRuleException($"「{ds.Name}」是資料庫連線，不能用上傳的檔案取代或附加。");
             if (c.Mode == "append")
             {
                 // 附加：欄位要對得上（多的欄位不匯入、少的補空白），型別沿用原本的
@@ -159,7 +163,16 @@ public sealed partial class UploadService(
 
     public async Task<IReadOnlyList<UploadInfo>> ListAsync(CancellationToken ct) =>
         (await VisibleAsync(ct)).OrderByDescending(d => d.UpdatedAt)
-            .Select(d => new UploadInfo(d, d.CanEdit(Me, IsAdminOrSystem), d.OwnerId == Me)).ToList();
+            .Select(d => new UploadInfo(ForViewer(d), d.CanEdit(Me, IsAdminOrSystem), d.OwnerId == Me)).ToList();
+
+    /// <summary>資料庫連線型的資料集：只有能修改的人（擁有者、管理員）看得到主機、帳號和查詢。</summary>
+    private UploadedDataset ForViewer(UploadedDataset d)
+    {
+        if (d.Database is null || d.CanEdit(Me, IsAdminOrSystem)) return d;
+        var copy = System.Text.Json.JsonSerializer.Deserialize<UploadedDataset>(System.Text.Json.JsonSerializer.Serialize(d))!;
+        copy.Database = d.Database.Redacted();
+        return copy;
+    }
 
     public async Task<UploadedDataset> UpdateAsync(string id, UploadUpdate u, CancellationToken ct)
     {
@@ -178,6 +191,7 @@ public sealed partial class UploadService(
     {
         var ds = await RequireEditableAsync(id, ct);
         await store.DeleteAsync(ds.Id, ct);
+        if (ds.Database is not null && secrets is not null) await secrets.SaveAsync(ds.Id, null, ct);
         logger.LogInformation("{User} 刪除自訂資料集 {Id}（{Name}）", user.DisplayName, ds.Id, ds.Name);
     }
 
@@ -187,11 +201,12 @@ public sealed partial class UploadService(
         var ds = await store.GetAsync(id, ct) ?? throw new KeyNotFoundException($"找不到自訂資料集「{id}」，可能已被刪除。");
         if (!CanView(ds))
             throw new UploadAccessException($"沒有權限使用自訂資料集「{ds.Name}」（擁有者：{ds.OwnerName}）。請擁有者分享給你。");
+        if (ds.Database is not null) return await DbFetchAsync(ds, ct);
         return await store.ReadRowsAsync(id, ct);
     }
 
     public async Task<UploadedDataset?> GetAsync(string id, CancellationToken ct) =>
-        await store.GetAsync(id, ct) is { } ds && CanView(ds) ? ds : null;
+        await store.GetAsync(id, ct) is { } ds && CanView(ds) ? ForViewer(ds) : null;
 
     public async Task<UploadQuota> QuotaAsync(CancellationToken ct)
     {
@@ -214,7 +229,11 @@ public sealed partial class UploadService(
         var list = await VisibleAsync(ct);
         var datasets = list.OrderBy(d => d.Name, StringComparer.CurrentCulture).Select(d => new CatalogDataset(
             UploadSource.Id, d.Id, d.Name,
-            (d.Description is { Length: > 0 } desc ? desc + "。" : "") + $"上傳的 {Path.GetExtension(d.FileName).TrimStart('.').ToUpperInvariant()}（{d.RowCount:N0} 列，擁有者：{d.OwnerName}）",
+            (d.Description is { Length: > 0 } desc ? desc + "。" : "") + (d.Database is { } db
+                ? $"個人資料庫連線（{(db.Engine == DatabaseEngine.Oracle ? "Oracle" : "SQL Server")}，即時查詢，上次約 {d.RowCount:N0} 列，擁有者：{d.OwnerName}）"
+                : d.OpenData is { } od
+                ? $"政府開放資料（{od.Provider}，平臺資料更新於 {od.ModifiedDate ?? "未知"}，{d.RowCount:N0} 列）"
+                : $"上傳的 {Path.GetExtension(d.FileName).TrimStart('.').ToUpperInvariant()}（{d.RowCount:N0} 列，擁有者：{d.OwnerName}）"),
             d.Id, new JsonObject(), new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() },
             d.Columns.Select(c => new CatalogField(c.Name, c.Type == "number" ? "number" : c.Type, null)).ToList(),
             d.SampleRows,

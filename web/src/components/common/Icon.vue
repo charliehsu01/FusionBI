@@ -4,6 +4,7 @@ const props = withDefaults(defineProps<{ name: string; size?: number }>(), { siz
 
 const paths: Record<string, string> = {
   home: 'M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5',
+  pulse: 'M1.5 8.5h3l2-5 3 9 2-4.5h3',
   migrate: 'M2 5h9.5M9 2.5 11.5 5 9 7.5M14 11H4.5M7 8.5 4.5 11 7 13.5',
   undo: 'M5 3 2.5 5.5 5 8M2.5 5.5h7a4 4 0 0 1 0 8H6',
   globe: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM1.5 8h13M8 1.5c1.8 1.9 2.7 4 2.7 6.5S9.8 12.6 8 14.5M8 1.5C6.2 3.4 5.3 5.5 5.3 8s.9 4.6 2.7 6.5',

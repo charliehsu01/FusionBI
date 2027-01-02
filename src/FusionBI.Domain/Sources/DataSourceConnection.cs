@@ -73,6 +73,13 @@ public sealed class DataSourceConnection
         OpenApi is null ? "" : System.Text.Json.JsonSerializer.Serialize(OpenApi));
 }
 
+/// <summary>「平台資料」：整個平台的使用狀況（使用者、報表、分享、快照、事件紀錄），只有系統管理員能用。不是設定頁的連線。</summary>
+public static class PlatformSource
+{
+    public const string Id = "platform";
+    public const string Name = "平台資料（系統管理員）";
+}
+
 public enum DataSourceKind
 {
     /// <summary>Google MCP Toolbox for Databases：每個 tool 是一個資料集。</summary>
@@ -89,6 +96,8 @@ public enum DataSourceKind
     Database,
     /// <summary>REST API（OpenAPI / Swagger 規格）：管理員開放的 GET 端點，每個是一個資料集。</summary>
     OpenApi,
+    /// <summary>平台資料（只有系統管理員，不是設定頁的連線，只出現在目錄中）。</summary>
+    Platform,
 }
 
 public enum McpTransportKind

@@ -52,6 +52,7 @@ export const kindLabel: Record<string, string> = {
   upload: tr('自訂資料集'),
   database: tr('資料庫直接連線'),
   openApi: 'REST API（OpenAPI）',
+  platform: tr('平台資料'),
 }
 
 export const kindIcon: Record<string, string> = {
@@ -62,4 +63,5 @@ export const kindIcon: Record<string, string> = {
   upload: 'upload',
   database: 'database',
   openApi: 'braces',
+  platform: 'shield',
 }

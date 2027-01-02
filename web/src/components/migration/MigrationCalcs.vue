@@ -2,14 +2,14 @@
 import { tr } from '@/i18n'
 import { computed, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '@/api/client'
-import MigrationModelPicker from './MigrationModelPicker.vue'
 import type { CalcMapping, MigrationPreview, MigrationRecord, MigrationUpdate } from '@/api/migration'
 import type { Row } from '@/api/types'
 import Icon from '@/components/common/Icon.vue'
 import { useAppStore } from '@/stores/app'
 import { calcStatusLabel } from './labels'
 
-const props = defineProps<{ record: MigrationRecord }>()
+/** hasModel：有沒有設定 AI 模型（模型在精靈上方選） */
+const props = defineProps<{ record: MigrationRecord; hasModel?: boolean }>()
 const emit = defineEmits<{ save: [body: MigrationUpdate]; 'update:record': [r: MigrationRecord] }>()
 const app = useAppStore()
 
@@ -68,7 +68,7 @@ function saveNotes() {
 }
 
 // 沒有設定任何 AI 模型：不能按「用 AI 轉換」
-const noModel = ref(false)
+const noModel = computed(() => props.hasModel === false)
 
 const converting = ref(false)
 async function convertAll() {
@@ -117,7 +117,6 @@ const show = (v: unknown) => v === null || v === undefined ? 'NULL' : typeof v =
       <p class="muted">{{ tr('一般的公式用規則直接轉換；LOD 運算式與表計算要請 AI 改寫成視窗函數，轉好之後請試算、確認。送給 AI 的只有欄位名稱、型別與公式，不會送資料。') }}</p>
     </div>
     <div v-if="pending.length" class="ai-box">
-      <MigrationModelPicker :disabled="converting" @ready="ok => noModel = !ok" />
       <button class="btn primary" :disabled="converting || noModel" @click="convertAll">
         <span v-if="converting" class="spinner sm light" /><Icon v-else name="sparkle" /> {{ tr('用 AI 轉換 {0} 個', pending.length) }}
       </button>

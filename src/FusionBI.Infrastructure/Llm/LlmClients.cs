@@ -20,7 +20,10 @@ public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory
         var pick = LlmModels.Pick(s, user.RequestedModel, user.IsAdmin, user.IsReportAdmin);
         if (pick is null) return null;
         // 依使用者選的介面語言，請 AI 用同一種語言回答
-        return new LanguageAwareLlmClient(Create(LlmModels.For(s, pick)));
+        var client = Create(LlmModels.For(s, pick));
+        // 事件紀錄：記下這個請求實際用的模型
+        if (FusionBI.Application.Audit.AuditScope.Current is { } audit) audit.Model = client.DisplayName;
+        return new LanguageAwareLlmClient(client);
     }
 
     /// <summary>

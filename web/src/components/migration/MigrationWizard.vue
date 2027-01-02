@@ -198,6 +198,8 @@ async function complete() {
         <span v-if="record" class="muted small">{{ record.fileName }} · <span class="status" :class="record.status">{{ statusLabel(record.status) }}</span><template v-if="record.isSample"> · <span class="status sample">{{ tr('範例練習') }}</span></template></span>
       </div>
       <span v-if="saving" class="muted small"><span class="spinner sm" /> {{ tr('儲存中…') }}</span>
+      <!-- 這次轉移用的 AI 模型：一開始就決定，計算欄位與版面調整都用它 -->
+      <MigrationModelPicker v-if="record" :disabled="adjusting" @ready="ok => hasModel = ok" />
     </div>
 
     <div v-if="error" class="error-box">{{ error }}</div>
@@ -271,7 +273,7 @@ async function complete() {
 
       <!-- 4. 計算欄位 -->
       <div v-else-if="step === 4" class="card">
-        <MigrationCalcs :record="record" @save="save" @update:record="r => record = r" />
+        <MigrationCalcs :record="record" :has-model="hasModel" @save="save" @update:record="r => record = r" />
         <div class="nav">
           <button class="btn" @click="goto(3)"><Icon name="left" /> {{ tr('上一步') }}</button>
           <span class="muted small">
@@ -354,7 +356,6 @@ async function complete() {
               <textarea v-model="instruction" rows="2" maxlength="2000" :disabled="adjusting"
                 :placeholder="tr('想怎麼調整這一頁？（選填）例如：KPI 放最上面一列、兩張圖並排、第一張改成直條圖、標題改成英文')" />
               <div class="cmp-bar">
-                <MigrationModelPicker :disabled="adjusting" @ready="ok => hasModel = ok" />
                 <button class="btn primary" :disabled="adjusting || !hasModel || (!hasShot(cmp.d.name) && !instruction.trim())"
                   :title="hasShot(cmp.d.name) || instruction.trim() ? '' : tr('請上傳截圖，或寫下想怎麼調整這一頁')" @click="adjustLayout">
                   <span v-if="adjusting" class="spinner sm light" /><Icon v-else name="sparkle" />
@@ -419,14 +420,14 @@ async function complete() {
 
 <style scoped>
 .wizard { max-width: 1100px; margin: 0 auto; }
-.top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .ttl { flex: 1; min-width: 0; }
 .ttl h2 { margin: 0; font-size: 20px; }
 .status { font-size: 12px; padding: 0 8px; border-radius: 8px; background: #F3F2F1; color: var(--fg-2); }
 .status.review { background: #FFF4CE; color: #835B00; }
 .status.done { background: #DFF6DD; color: #107C10; }
 .status.sample { background: #EBF3FC; color: #0F6CBD; }
-.sample-note { margin-bottom: 12px; flex-wrap: nowrap; }
+.note.sample-note { margin: 0 0 12px; flex-wrap: nowrap; align-items: center; }
 
 .stepper { display: flex; list-style: none; padding: 0; margin: 0 0 14px; gap: 4px; }
 .stepper li { flex: 1; min-width: 0; }

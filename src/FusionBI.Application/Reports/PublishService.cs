@@ -55,6 +55,9 @@ public sealed class PublishService(IReportRepository reports, ReportExecutionSer
     {
         if (!SnapshotRetention.IsAllowed(keepDays)) throw new ArgumentException("保存期限只能選 1、3、7 天");
         var spec = await reports.GetAsync(id, ct) ?? throw new KeyNotFoundException($"找不到報表「{id}」");
+        // 平台資料只有系統管理員能看：快照會把資料凍結給所有能看這份報表的人，所以不能發佈
+        if (spec.Datasets.Any(d => d.Source == Domain.Sources.PlatformSource.Id))
+            throw new ArgumentException("這份報表用到「平台資料」（只有系統管理員能看），不能發佈快照。");
         var pages = new Dictionary<string, RunResult>(StringComparer.Ordinal);
         foreach (var page in spec.Pages)
             pages[page.Id] = await executor.RunAsync(spec, new RunOptions(PageId: page.Id), ct);

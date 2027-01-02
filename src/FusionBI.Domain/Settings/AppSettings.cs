@@ -102,6 +102,9 @@ public sealed class GeneralSettings
 
     /// <summary>自訂資料集：每位使用者上傳檔案的總空間（MB）；管理員不受限。</summary>
     public int UploadQuotaMbPerUser { get; set; } = 500;
+
+    /// <summary>自訂資料集：讓使用者自己連個人或單位的資料庫（SQL Server / Oracle），不用請管理員註冊成公司資料來源。</summary>
+    public bool AllowPersonalDatabases { get; set; } = true;
 }
 
 public sealed class LlmSettings

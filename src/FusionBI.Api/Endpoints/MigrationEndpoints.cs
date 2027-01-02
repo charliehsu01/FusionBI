@@ -37,7 +37,9 @@ public static class MigrationEndpoints
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms, ct);
             ms.Position = 0;
-            return Results.Ok(await s.CreateAsync(ms, file.FileName, user.UserId, user.DisplayName, ct));
+            var created = await s.CreateAsync(ms, file.FileName, user.UserId, user.DisplayName, ct);
+            if (FusionBI.Application.Audit.AuditScope.Current is { } audit) { audit.TargetId = created.Id; audit.Detail = created.FileName; }
+            return Results.Ok(created);
         }).DisableAntiforgery();
 
         // 用內建的測試工作簿試試：資料表對應到內建的練習資料
@@ -47,7 +49,9 @@ public static class MigrationEndpoints
             var path = Path.Combine(storage.Value.DataDirectory, "samples", "migration", "sample.twbx");
             if (!File.Exists(path)) return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "找不到資源", detail: "找不到範例工作簿（samples/migration/sample.twbx）。");
             await using var f = File.OpenRead(path);
-            return Results.Ok(await s.CreateSampleAsync(f, user.UserId, user.DisplayName, ct));
+            var created = await s.CreateSampleAsync(f, user.UserId, user.DisplayName, ct);
+            if (FusionBI.Application.Audit.AuditScope.Current is { } audit) audit.TargetId = created.Id;
+            return Results.Ok(created);
         });
 
         g.MapGet("/{id}", (string id, MigrationService s, CancellationToken ct) => s.GetAsync(id, ct));

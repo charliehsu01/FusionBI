@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PLATFORM_REPORT_ID } from '@/utils/platform'
 import { UI_SCALES, uiScale, setUiScale } from '@/utils/uiScale'
 import { tr } from '@/i18n'
 import BrandLogo from '@/components/common/BrandLogo.vue'
@@ -68,11 +69,17 @@ const nav = computed(() => [
   { name: 'model', icon: 'model', label: tr('治理') },
   // 轉移報表（Tableau → FusionBI）：目前只開放系統管理員
   ...(auth.isAdmin ? [{ name: 'migrations', icon: 'migrate', label: tr('轉移報表') }] : []),
+  // 平台總覽：整個平台的使用狀況（只有系統管理員）
+  ...(auth.isAdmin ? [{ name: 'platform', icon: 'pulse', label: tr('平台總覽') }] : []),
 ])
+
+// 「平台總覽」其實是一份報表：打開它時亮的是「平台總覽」，不是「報表」
+const onPlatform = computed(() => route.name === 'platform' || (route.name === 'report' && route.params.id === PLATFORM_REPORT_ID))
+const isOn = (name: string) => (name === 'platform' ? onPlatform.value : name === 'report' ? route.name === 'report' && !onPlatform.value : route.name === name)
 
 function go(name: string) {
   if (name === 'report') {
-    const id = report.spec && !report.isNew ? report.spec.id : app.reports[0]?.id
+    const id = report.spec && !report.isNew && report.spec.id !== PLATFORM_REPORT_ID ? report.spec.id : app.reports[0]?.id
     void router.push(id ? { name: 'report', params: { id } } : { name: 'report', params: { id: 'new' } })
   } else {
     void router.push({ name })
@@ -140,12 +147,12 @@ function go(name: string) {
     </div>
     <div class="body">
       <nav class="rail">
-        <button v-for="n in nav" :key="n.name" :class="{ on: route.name === n.name }" :title="n.label" @click="go(n.name)">
+        <button v-for="n in nav" :key="n.name" :class="{ on: isOn(n.name) }" :title="n.label" @click="go(n.name)">
           <Icon :name="n.icon" :size="20" /><span>{{ n.label }}</span>
         </button>
         <div class="grow" />
         <button v-if="auth.canManageAccess" :class="{ on: route.name === 'access' }" :title="tr('角色與權限：定義每個角色能用哪些工具')" @click="go('access')">
-          <Icon name="shield" :size="20" /><span>{{ tr('權限') }}</span>
+          <Icon name="shield" :size="20" /><span>{{ tr('工具權限') }}</span>
         </button>
         <button v-if="auth.isAdmin" :class="{ on: route.name === 'settings' }" :title="tr('設定（管理員）')" @click="go('settings')">
           <Icon name="settings" :size="20" /><span>{{ tr('設定') }}</span>

@@ -91,7 +91,14 @@ public static class AuthEndpoints
             // 新的帳號密碼第一次登入就自動建立成一般員工（沒有角色、看不到工具，由工具管理員分配）。
             // 使用單一登入、且沒有允許一般員工用帳號密碼時，不會自動建立帳號，帳號密碼只留給系統管理員
             var (user, error) = await users.LoginAsync(body, ct, login.MembersMayUsePassword);
-            if (user is null) return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "登入失敗", detail: error);
+            if (user is null)
+            {
+                // 事件紀錄：登入失敗（記下輸入的帳號，不記密碼）
+                var name = body.Username?.Trim() ?? "";
+                http.RequestServices.GetRequiredService<FusionBI.Application.Audit.IAuditLog>().Record(new(
+                    DateTimeOffset.UtcNow, "登入", "登入失敗", "user", null, null, name.Length > 100 ? name[..100] : name, Detail: error));
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "登入失敗", detail: error);
+            }
             if (user.Role != UserRole.Admin && !login.MembersMayUsePassword)
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "登入失敗",
                     detail: (login.Method == LoginMethod.EntraId ? "請用 Microsoft 帳號登入" : "請用公司帳號登入") + "（登入頁上的單一登入按鈕）。帳號密碼登入只開放給系統管理員。");
@@ -128,7 +135,7 @@ public static class AuthEndpoints
         g.MapPost("/password", async (ChangePasswordRequest body, HttpContext http, UserService users, CancellationToken ct) =>
         {
             var user = await users.ChangePasswordAsync(CurrentUserId(http), body, ct);
-            await SignInAsync(http, user); // 密碼變更後更新 cookie（舊裝置上的登入會失效）
+            await SignInAsync(http, user, audit: false); // 密碼變更後更新 cookie（舊裝置上的登入會失效）
             return Results.NoContent();
         });
 
@@ -518,8 +525,15 @@ public static class AuthEndpoints
     /// <summary>這次的登入是不是單一登入（舊的 cookie 沒有這個 claim，當作帳號密碼登入）。</summary>
     public static bool IsSsoSession(ClaimsPrincipal? user) => user?.FindFirstValue(LoginMethodClaim) == "sso";
 
-    private static Task SignInAsync(HttpContext http, AppUser user, bool sso = false)
+    private static Task SignInAsync(HttpContext http, AppUser user, bool sso = false, bool audit = true)
     {
+        // 事件紀錄：登入（登入前還不知道是誰，中介層記不到，在這裡記）
+        if (audit)
+        {
+            http.RequestServices.GetRequiredService<FusionBI.Application.Audit.IAuditLog>().Record(new(
+                DateTimeOffset.UtcNow, "登入", sso ? "單一登入" : "帳號密碼登入", "user", user.Id, user.Id, user.Username));
+            if (FusionBI.Application.Audit.AuditScope.Current is { } scope) scope.Handled = true;
+        }
         var identity = new ClaimsIdentity(
         [
             new Claim(ClaimTypes.NameIdentifier, user.Id),

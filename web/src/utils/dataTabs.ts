@@ -16,7 +16,7 @@ export const TAB_ORDER: DataTab[] = ['company', 'custom', 'public', 'sample']
 
 export const dataTabs = (): { id: DataTab; label: string; hint: string }[] => [
   { id: 'company', label: tr('公司資料來源'), hint: tr('系統管理員設定、你有權限使用的資料來源') },
-  { id: 'custom', label: tr('自訂資料集'), hint: tr('你上傳的，以及別人分享給你的 CSV / Excel') },
+  { id: 'custom', label: tr('自訂資料集'), hint: tr('你上傳的 CSV / Excel、自己連線的資料庫，以及別人分享給你的資料集') },
   { id: 'public', label: tr('公開資料集'), hint: tr('管理員上傳給大家用的資料，以及政府開放資料') },
   { id: 'sample', label: tr('範例資料'), hint: tr('內建的練習資料，可以用來試做報表') },
 ]

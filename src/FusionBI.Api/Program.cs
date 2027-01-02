@@ -83,6 +83,20 @@ SpaHost.SeedDataDirectory(app.Environment.ContentRootPath,
     }
 }
 
+// 內建的「平台總覽」報表（只有系統管理員看得到）：第一次啟動時建立；刪掉之後不再自動建立
+{
+    var storage = app.Services.GetRequiredService<FusionBI.Infrastructure.Persistence.IDocumentStorage>();
+    const string seededId = "platform-overview-seeded";
+    if (await storage.GetAsync(FusionBI.Infrastructure.Persistence.DocKinds.Meta, seededId, CancellationToken.None) is null)
+    {
+        var reports = app.Services.GetRequiredService<FusionBI.Application.Abstractions.IReportRepository>();
+        if (await reports.GetAsync(FusionBI.Application.Platform.PlatformOverviewReport.Id, CancellationToken.None) is null)
+            await reports.SaveAsync(FusionBI.Application.Platform.PlatformOverviewReport.Build(), CancellationToken.None);
+        await storage.PutAsync(FusionBI.Infrastructure.Persistence.DocKinds.Meta, seededId, "{}", CancellationToken.None);
+        app.Logger.LogInformation("已建立內建報表「平台總覽」");
+    }
+}
+
 // 第一次啟動：建立預設管理員（帳密可在 .env 用 FUSIONBI_ADMIN_USERNAME / FUSIONBI_ADMIN_PASSWORD 覆寫）。
 // Demo 模式關閉時，第一次登入會強制修改密碼。
 {
@@ -105,6 +119,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMustChangePassword();
+app.UseAuditLog(); // 事件紀錄：登入、開啟報表、分享、發佈、上傳、AI…（系統管理員在「平台資料」看）
 
 app.MapHealthChecks("/healthz");
 

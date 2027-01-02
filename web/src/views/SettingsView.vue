@@ -507,6 +507,9 @@ const openAiModels = [
           <label class="field"><span>{{ tr('每次 tool 呼叫最多載入列數') }}</span><input v-model.number="settings.general.maxRowsPerDataset" type="number" min="100" /></label>
           <label class="field"><span>{{ tr('自訂資料集：單一上傳檔案上限（MB）') }}</span><input v-model.number="settings.general.uploadMaxFileMb" type="number" min="1" max="1000" /></label>
           <label class="field"><span>{{ tr('自訂資料集：每人上傳空間（MB，管理員不受限）') }}</span><input v-model.number="settings.general.uploadQuotaMbPerUser" type="number" min="0" /></label>
+          <label class="toggle-row"><input v-model="settings.general.allowPersonalDatabases" type="checkbox" />
+            <span><b>{{ tr('允許使用者連線自己的資料庫') }}</b><br /><span class="muted small">{{ tr('在「個人資料」用自己的帳號密碼連 SQL Server / Oracle，建立資料集並分享給別人（只能讀取）。關閉後，已經建立的資料庫資料集也會停止查詢。') }}</span></span>
+          </label>
           <label class="field"><span>{{ tr('Copilot 每次問答最多工具步驟') }}</span><input v-model.number="settings.general.maxAgentSteps" type="number" min="2" max="30" /></label>
         </div>
         <button class="btn primary" @click="saveGeneral">{{ tr('儲存') }}</button>
@@ -551,6 +554,8 @@ const openAiModels = [
 </template>
 
 <style scoped>
+.toggle-row { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 10px; font-size: 12.5px; line-height: 1.55; cursor: pointer; }
+.toggle-row input { margin-top: 3px; }
 .guide-text { width: 100%; box-sizing: border-box; min-height: 280px; font-size: 12px; line-height: 1.6; resize: vertical; }
 .guide p { margin: 6px 0; }
 .settings { flex: 1; display: flex; min-height: 0; min-width: 0; background: #FAF9F8; }

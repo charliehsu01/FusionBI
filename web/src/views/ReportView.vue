@@ -65,6 +65,11 @@ async function init(id: string) {
       report.pane = 'copilot'
       report.mode = 'read'
     }
+    // ?read=1：直接用閱讀模式打開（例如左側選單的「平台總覽」），按「離開閱讀模式」就能修改
+    else if (route.query.read) {
+      report.pane = null
+      report.mode = 'read'
+    }
   } catch (e) {
     loadError.value = errorMessage(e)
   }

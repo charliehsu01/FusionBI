@@ -30,20 +30,26 @@ onMounted(async () => {
 })
 watch(modelId, id => { if (id) setMigrationModel(id) })
 const label = computed(() => models.value?.models.find(m => m.id === modelId.value)?.label ?? '')
+const none = computed(() => !!models.value && models.value.models.length === 0)
 </script>
 
 <template>
   <label v-if="models && models.models.length" class="model">
-    <span class="muted small">{{ tr('AI 模型') }}</span>
-    <select v-if="models.models.length > 1" v-model="modelId" :disabled="disabled" :title="tr('轉換公式用的模型：LOD 與表計算建議選比較好的模型。會記在這台瀏覽器，和 Copilot 的選擇分開。')">
+    <span class="muted small">{{ tr('這次轉移用的 AI 模型') }}</span>
+    <select v-if="models.models.length > 1" v-model="modelId" :disabled="disabled" :title="tr('轉換計算欄位、調整版面都用這個模型：LOD 與表計算建議選比較好的模型。會記在這台瀏覽器，和 Copilot 的選擇分開。')">
       <option v-for="m in models.models" :key="m.id" :value="m.id">{{ m.label }}{{ m.id === models.defaultModel ? tr('（預設）') : '' }}</option>
     </select>
-    <b v-else class="small one">{{ label }}</b>
+    <b v-else class="small one" :title="tr('「設定 → AI 模型」只設定了一個模型')">{{ label }}</b>
   </label>
+  <div v-else-if="none" class="model">
+    <span class="muted small">{{ tr('這次轉移用的 AI 模型') }}</span>
+    <span class="small one warn">{{ tr('還沒有設定') }} · <RouterLink :to="{ name: 'settings', query: { tab: 'ai' } }">{{ tr('前往設定') }}</RouterLink></span>
+  </div>
 </template>
 
 <style scoped>
 .model { display: flex; flex-direction: column; gap: 3px; }
 .model select { max-width: 260px; }
 .one { line-height: 28px; }
+.warn { color: #835B00; }
 </style>

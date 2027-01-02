@@ -53,7 +53,7 @@ public static partial class SpecValidator
 
             if (string.IsNullOrWhiteSpace(d.Source)) errors.Add($"dataset「{d.Name}」缺少 source。");
             // 上傳的 CSV / Excel 是內建的資料來源（不在設定頁的連線清單裡）
-            else if (knownSources is not null && d.Source != Uploads.UploadSource.Id && !knownSources.Contains(d.Source))
+            else if (knownSources is not null && d.Source != Uploads.UploadSource.Id && d.Source != Sources.PlatformSource.Id && !knownSources.Contains(d.Source))
                 errors.Add($"dataset「{d.Name}」的資料來源「{d.Source}」不存在，請到設定頁新增。");
             if (string.IsNullOrWhiteSpace(d.Tool)) errors.Add($"dataset「{d.Name}」缺少 tool。");
             if (!string.IsNullOrWhiteSpace(d.DataPath) && !d.DataPath.StartsWith('/'))
