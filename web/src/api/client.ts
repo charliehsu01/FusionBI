@@ -9,7 +9,7 @@ import type {
   VisualComponentDef, Row, ColumnInfo, UploadInfo, UploadQuota, UploadPreview, UploadCommit, UploadedDataset, UploadVisibility, ShareTarget,
   AppSettings, AskResponse, EntraIdSettings, EntraLoginMode, LoginMethod, LoginSettings, SampleReportInfo, CompanySsoSettings, CompanySsoProbe, CompanySsoProbeResult, CompanySsoCookieCheck, EmbedApp, EmbedSettings, KeyStatus, DerivedTable, Catalog, ChatTurn, ConnectionTestResult, DataSourceConnection, DatasetSpec,
   FilterSpec, GeneralSettings, GenerateReportResult, Json, LlmSettings, McpToolInfo, QueryResponse,
-  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, DatabaseSummary, ReportTheme, BrandingSettings, SnapshotSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing, SnapshotStatus, AccessOverview, AccessRole, AccessImportPreview, AccessImportResult, AccessImportRow } from './types'
+  ReportSnapshot, ReportSpec, ReportSummary, RunResult, Scalar, SemanticModel, SystemStatus, UserInfo, UserRole, AskFocus, DatabaseProvider, DatabaseStatus, DatabaseSummary, LlmModelList, ReportTheme, BrandingSettings, SnapshotSettings, OpenApiOperation, OpenApiSpecInfo, ReportPermission, ReportShare, ReportSharing, SnapshotStatus, AccessOverview, AccessRole, AccessImportPreview, AccessImportResult, AccessImportRow } from './types'
 
 /** 後端回傳的 RFC 7807 ProblemDetails。 */
 export class ApiError extends Error {
@@ -23,6 +23,34 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Copilot 選的模型（報表管理員、系統管理員可以切換）：記在這台瀏覽器，送給後端的 AI 請求都帶上。
+ * 後端會再檢查這個人能不能用；不能用就改用預設模型。
+ */
+const MODEL_KEY = 'fb.copilotModel'
+export function pickedModel(): string {
+  try { return localStorage.getItem(MODEL_KEY) ?? '' } catch { return '' }
+}
+export function setPickedModel(id: string | null) {
+  try { if (id) localStorage.setItem(MODEL_KEY, id); else localStorage.removeItem(MODEL_KEY) } catch { /* 無痕模式：不記住 */ }
+}
+/** 轉移報表用的模型（系統管理員選）：和 Copilot 分開記，轉換公式可以用比較好的模型 */
+const MIGRATION_MODEL_KEY = 'fb.migrationModel'
+export function migrationModel(): string {
+  try { return localStorage.getItem(MIGRATION_MODEL_KEY) ?? '' } catch { return '' }
+}
+export function setMigrationModel(id: string | null) {
+  try { if (id) localStorage.setItem(MIGRATION_MODEL_KEY, id); else localStorage.removeItem(MIGRATION_MODEL_KEY) } catch { /* 無痕模式：不記住 */ }
+}
+function aiHeaders(url: string): Record<string, string> {
+  if (/^\/api\/migrations\/[^/]+\/(calcs\/ai|dashboards\/\d+\/layout\/ai)$/.test(url)) {
+    const mm = migrationModel()
+    return mm ? { 'X-FusionBI-Model': mm } : {}
+  }
+  const m = url.startsWith('/api/ai/') || url.includes('/snapshot/ask') ? pickedModel() : ''
+  return m ? { 'X-FusionBI-Model': m } : {}
+}
+
 async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const form = body instanceof FormData
   const res = await fetch(withBase(url), {
@@ -30,7 +58,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     signal,
     // 上傳檔案用表單；自訂標頭讓後端確認是 App 自己送的（跨站表單帶不了）
     // X-FusionBI-Lang：後端依這個語系翻譯錯誤訊息、AI 也用這個語言回答
-    headers: body === undefined ? { 'X-FusionBI-Lang': locale } : form ? { 'X-FusionBI-Upload': '1', 'X-FusionBI-Lang': locale } : { 'Content-Type': 'application/json', 'X-FusionBI-Lang': locale },
+    headers: { ...(body === undefined ? { 'X-FusionBI-Lang': locale } : form ? { 'X-FusionBI-Upload': '1', 'X-FusionBI-Lang': locale } : { 'Content-Type': 'application/json', 'X-FusionBI-Lang': locale }), ...aiHeaders(url) },
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   })
   if (res.status === 204) return undefined as T
@@ -61,7 +89,7 @@ async function postStream<T>(url: string, body: unknown, onEvent: (event: string
   const res = await fetch(withBase(url), {
     method: 'POST',
     signal,
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-FusionBI-Lang': locale },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-FusionBI-Lang': locale, ...aiHeaders(url) },
     body: JSON.stringify(body),
   })
   if (!res.ok || !res.body || !(res.headers.get('content-type') ?? '').includes('text/event-stream')) {
@@ -155,6 +183,8 @@ export const api = {
   saveDatabase: (body: { provider: DatabaseProvider; connectionString: string; copyData: boolean; schema?: string }) =>
     put<{ ok: boolean; message: string; copied?: number; verified?: boolean; restartRequired?: boolean }>('/api/settings/database', body),
   databaseSummary: () => get<DatabaseSummary>('/api/settings/database/summary'),
+  /** Copilot 的模型：這個人可以選哪些 */
+  aiModels: () => get<LlmModelList>('/api/ai/models'),
   /** 資料庫轉移：把目前的資料複製到目標並逐筆檢查，不切換 */
   migrateDatabase: (body: { provider: DatabaseProvider; connectionString: string; schema?: string }) =>
     post<{ ok: boolean; message?: string; copied?: number; existing?: number | null; migratedAt?: string }>('/api/settings/database/migrate', body),
@@ -278,6 +308,34 @@ export const api = {
   /** 用一句話請 AI 修改 HTML 區塊的範本 */
   editHtml: (body: { html?: string | null; instruction: string; columns?: ColumnInfo[]; rows?: Row[]; theme?: ReportTheme | null; title?: string; images?: string[] }, signal?: AbortSignal) =>
     post<{ html: string; summary?: string; warnings: string[]; model: string }>('/api/ai/edit-html', body, signal),
+
+  // 轉移報表（系統管理員）
+  migrations: () => get<import('./migration').MigrationSummary[]>('/api/migrations/'),
+  migration: (id: string) => get<import('./migration').MigrationRecord>(`/api/migrations/${enc(id)}`),
+  /** 用內建的測試工作簿建立一筆練習紀錄（資料表對應到內建範例資料） */
+  createSampleMigration: () => post<import('./migration').MigrationRecord>('/api/migrations/sample'),
+  createMigration: (file: File) => {
+    const f = new FormData()
+    f.append('file', file)
+    return post<import('./migration').MigrationRecord>('/api/migrations/', f)
+  },
+  updateMigration: (id: string, body: import('./migration').MigrationUpdate) => put<import('./migration').MigrationRecord>(`/api/migrations/${enc(id)}`, body),
+  suggestMigration: (id: string) => post<import('./migration').MigrationRecord>(`/api/migrations/${enc(id)}/suggest`),
+  migrationPreview: (id: string) => get<import('./migration').MigrationPreview>(`/api/migrations/${enc(id)}/preview`),
+  migrationAi: (id: string, names?: string[]) => post<import('./migration').MigrationRecord>(`/api/migrations/${enc(id)}/calcs/ai`, { names }),
+  generateMigration: (id: string, title: string) => post<{ record: import('./migration').MigrationRecord; reportId: string }>(`/api/migrations/${enc(id)}/generate`, { title }),
+  saveMigrationScreenshot: (id: string, index: number, image: string) =>
+    put<import('./migration').MigrationRecord>(`/api/migrations/${enc(id)}/dashboards/${index}/screenshot`, { image }),
+  deleteMigrationScreenshot: (id: string, index: number) =>
+    request<import('./migration').MigrationRecord>('DELETE', `/api/migrations/${enc(id)}/dashboards/${index}/screenshot`),
+  /** 截圖的網址（給 <img>；v 換掉就重新載入） */
+  migrationScreenshotUrl: (id: string, index: number, v: string) => withBase(`/api/migrations/${enc(id)}/dashboards/${index}/screenshot?v=${encodeURIComponent(v)}`),
+  adjustMigrationLayout: (id: string, index: number, instruction?: string) =>
+    post<{ record: import('./migration').MigrationRecord; note?: string | null; changed: number }>(`/api/migrations/${enc(id)}/dashboards/${index}/layout/ai`, { instruction }),
+  undoMigrationLayout: (id: string, index: number) =>
+    post<import('./migration').MigrationRecord>(`/api/migrations/${enc(id)}/dashboards/${index}/layout/undo`),
+  completeMigration: (id: string) => post<import('./migration').MigrationRecord>(`/api/migrations/${enc(id)}/complete`),
+  deleteMigration: (id: string) => del(`/api/migrations/${enc(id)}`),
 }
 
 export function errorMessage(e: unknown): string {

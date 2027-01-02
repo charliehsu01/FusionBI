@@ -4,7 +4,8 @@ import type { Scalar, VisualResult, WidgetSpec, PointEvent, Row } from '@/api/ty
 import { formatValue, guessFormat } from '@/utils/format'
 import { buildTableModel, cellClass, cellInnerHtml, TABLE_CSS } from '@/visuals/table'
 
-const props = defineProps<{ widget: WidgetSpec; result: VisualResult; highlight?: { value: Scalar } }>()
+/** raw：顯示原始值（不加千分位、貨幣符號），給「檢視資料」核對資料用 */
+const props = defineProps<{ widget: WidgetSpec; result: VisualResult; highlight?: { value: Scalar }; raw?: boolean }>()
 const emit = defineEmits<{ pick: [value: Scalar]; point: [p: PointEvent] }>()
 
 // 表格樣式只需要載入一次
@@ -20,6 +21,7 @@ const desc = ref(true)
 const numeric = computed(() => new Set(props.result.columns.filter(c => c.type === 'number').map(c => c.name)))
 
 function fmt(c: string, v: Scalar) {
+  if (props.raw) return v === null || v === undefined ? '' : String(v)
   return formatValue(v, typeof v === 'number' ? guessFormat(c, props.widget.format) : undefined)
 }
 

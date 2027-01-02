@@ -37,6 +37,13 @@ public sealed class ReportSharing
     /// <summary>分享給所有人（None = 不分享給所有人）。</summary>
     public ReportPermission Everyone { get; set; } = ReportPermission.None;
     public List<ReportShare> Users { get; set; } = [];
+
+    /// <summary>
+    /// 從別人分享給自己的報表「另存副本」時，記下原本的擁有者。這種副本只能自己用，不能再分享給別人：
+    /// 分享只有一層（A 分享給 B，B 不能再分享給 C），副本也一樣。
+    /// </summary>
+    public string? CopiedFromOwnerId { get; set; }
+    public string? CopiedFromOwnerName { get; set; }
 }
 
 public static class ReportAccessRules
@@ -62,6 +69,24 @@ public static class ReportAccessRules
         ReportPermission.Edit => ReportAccessLevel.Edit,
         _ => ReportAccessLevel.None,
     };
+
+    /// <summary>
+    /// 能不能分享這份報表（呼叫前已確認有管理權限）：從別人分享的報表另存的副本不能再分享；系統管理員不受限。
+    /// </summary>
+    public static bool CanShare(ReportSharing? access, bool isAdmin) =>
+        isAdmin || string.IsNullOrEmpty(access?.CopiedFromOwnerId);
+
+    /// <summary>
+    /// 另存副本時，副本的「來源擁有者」：複製別人的報表（不是示範報表）就記下原本的擁有者；
+    /// 複製的是自己的「不能分享」副本，就沿用原本的記號。系統管理員的副本不受限。
+    /// </summary>
+    public static (string? OwnerId, string? OwnerName) CopiedFrom(ReportSharing? source, string? userId, bool isAdmin, bool isSample)
+    {
+        if (isAdmin || isSample || source is null) return (null, null);
+        if (!string.IsNullOrEmpty(source.CopiedFromOwnerId)) return (source.CopiedFromOwnerId, source.CopiedFromOwnerName);
+        if (string.IsNullOrEmpty(source.OwnerId)) return ("(admin)", "系統管理員"); // 沒有擁有者的舊報表歸系統管理員
+        return source.OwnerId == userId ? (null, null) : (source.OwnerId, source.OwnerName);
+    }
 
     /// <summary>整理分享清單：去掉擁有者自己、重複的人、沒有權限的項目。</summary>
     public static List<ReportShare> Normalize(IEnumerable<ReportShare>? shares, string? ownerId) =>

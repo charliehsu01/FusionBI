@@ -120,6 +120,15 @@ public sealed class LlmSettings
     /// 留空 = 使用內建規範（DesignGuide.Default）。
     /// </summary>
     public string? DesignGuide { get; set; }
+
+    /// <summary>
+    /// 一般使用者用的模型（<see cref="LlmModels.Id"/>，例如 anthropic:claude-sonnet-5-5）。
+    /// 留空 = 「使用中的供應商」的主要模型。
+    /// </summary>
+    public string? DefaultModel { get; set; }
+
+    /// <summary>報表管理員在 Copilot 可以切換的模型（系統管理員可以切換所有已設定的模型）。</summary>
+    public List<string> ReportAdminModels { get; set; } = [];
 }
 
 public enum LlmProvider { None, AzureOpenAi, Anthropic, AzureFoundry, OpenAi }
@@ -153,6 +162,8 @@ public sealed class AzureFoundrySettings
     public string? ClientSecret { get; set; }
     /// <summary>Entra ID 權杖範圍；留空使用 https://ai.azure.com/.default。</summary>
     public string? TokenScope { get; set; }
+    /// <summary>同一個連線（同一組金鑰）的其他模型 / 部署名稱，可以給報表管理員、系統管理員在 Copilot 切換。</summary>
+    public List<string> ExtraModels { get; set; } = [];
 
     public string EffectiveTokenScope => string.IsNullOrWhiteSpace(TokenScope) ? "https://ai.azure.com/.default" : TokenScope!;
 
@@ -167,6 +178,8 @@ public sealed class AzureOpenAiSettings
     public string? ApiKey { get; set; }
     public string Deployment { get; set; } = "";
     public string ApiVersion { get; set; } = "2024-10-21";
+    /// <summary>同一個連線（同一組金鑰）的其他模型 / 部署名稱，可以給報表管理員、系統管理員在 Copilot 切換。</summary>
+    public List<string> ExtraModels { get; set; } = [];
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Endpoint) && !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(Deployment);
 }
@@ -187,6 +200,8 @@ public sealed class OpenAiSettings
     public string? Organization { get; set; }
     /// <summary>選填：OpenAI 專案識別碼（proj_…）。</summary>
     public string? Project { get; set; }
+    /// <summary>同一個連線（同一組金鑰）的其他模型 / 部署名稱，可以給報表管理員、系統管理員在 Copilot 切換。</summary>
+    public List<string> ExtraModels { get; set; } = [];
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(Model);
 }
@@ -196,6 +211,121 @@ public sealed class AnthropicSettings
     public string? ApiKey { get; set; }
     public string Model { get; set; } = "claude-sonnet-5-5";
     public string BaseUrl { get; set; } = "https://api.anthropic.com";
+    /// <summary>同一個連線（同一組金鑰）的其他模型 / 部署名稱，可以給報表管理員、系統管理員在 Copilot 切換。</summary>
+    public List<string> ExtraModels { get; set; } = [];
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(Model);
 }
+
+/// <summary>Copilot 可以選的一個模型：某個已設定的供應商連線 + 模型（或部署）名稱。</summary>
+public sealed record LlmModelChoice(string Id, LlmProvider Provider, string Model, string Label);
+
+/// <summary>
+/// 模型的選擇規則：每個已設定的供應商連線，主要模型加上「其他模型」都是一個選擇。
+/// 一般使用者一律用預設模型；報表管理員可以在允許的清單裡切換；系統管理員可以切換所有已設定的模型。
+/// </summary>
+public static class LlmModels
+{
+    public const int MaxExtraModels = 20;
+
+    public static string Key(LlmProvider p) => p switch
+    {
+        LlmProvider.AzureOpenAi => "azureopenai",
+        LlmProvider.Anthropic => "anthropic",
+        LlmProvider.AzureFoundry => "foundry",
+        LlmProvider.OpenAi => "openai",
+        _ => "none",
+    };
+
+    public static string Id(LlmProvider p, string model) => $"{Key(p)}:{model.Trim()}";
+
+    private static string ProviderLabel(LlmProvider p) => p switch
+    {
+        LlmProvider.AzureOpenAi => "Azure OpenAI",
+        LlmProvider.Anthropic => "Anthropic Claude",
+        LlmProvider.AzureFoundry => "Azure AI Foundry",
+        LlmProvider.OpenAi => "OpenAI",
+        _ => "",
+    };
+
+    /// <summary>所有可以用的模型（只列已設定好的連線；AI 停用時是空的）。第一個是使用中的供應商的主要模型。</summary>
+    public static IReadOnlyList<LlmModelChoice> Available(LlmSettings s)
+    {
+        if (s.Provider == LlmProvider.None) return [];
+        var list = new List<LlmModelChoice>();
+        void Add(LlmProvider p, bool configured, string main, IEnumerable<string>? extra)
+        {
+            if (!configured) return;
+            foreach (var m in new[] { main }.Concat(extra ?? []).Select(x => x?.Trim() ?? "").Where(x => x.Length > 0).Distinct(StringComparer.Ordinal))
+                list.Add(new LlmModelChoice(Id(p, m), p, m, $"{ProviderLabel(p)} · {m}"));
+        }
+        var order = new[] { s.Provider }.Concat(new[] { LlmProvider.Anthropic, LlmProvider.OpenAi, LlmProvider.AzureOpenAi, LlmProvider.AzureFoundry }.Where(p => p != s.Provider));
+        foreach (var p in order)
+        {
+            switch (p)
+            {
+                case LlmProvider.AzureOpenAi: Add(p, s.AzureOpenAi.IsConfigured, s.AzureOpenAi.Deployment, s.AzureOpenAi.ExtraModels); break;
+                case LlmProvider.Anthropic: Add(p, s.Anthropic.IsConfigured, s.Anthropic.Model, s.Anthropic.ExtraModels); break;
+                case LlmProvider.AzureFoundry: Add(p, s.AzureFoundry.IsConfigured, s.AzureFoundry.Model, s.AzureFoundry.ExtraModels); break;
+                case LlmProvider.OpenAi: Add(p, s.OpenAi.IsConfigured, s.OpenAi.Model, s.OpenAi.ExtraModels); break;
+            }
+        }
+        return list;
+    }
+
+    /// <summary>一般使用者的預設模型：管理員指定的那個（還能用的話），否則使用中的供應商的主要模型。</summary>
+    public static LlmModelChoice? Default(LlmSettings s, IReadOnlyList<LlmModelChoice> available) =>
+        available.FirstOrDefault(c => c.Id == s.DefaultModel) ?? available.FirstOrDefault();
+
+    /// <summary>這個人在 Copilot 可以選哪些模型（一般使用者只有預設模型）。</summary>
+    public static IReadOnlyList<LlmModelChoice> Pickable(LlmSettings s, IReadOnlyList<LlmModelChoice> available, bool isAdmin, bool isReportAdmin)
+    {
+        var def = Default(s, available);
+        if (isAdmin) return available;
+        if (!isReportAdmin) return def is null ? [] : [def];
+        var allowed = s.ReportAdminModels.ToHashSet(StringComparer.Ordinal);
+        return available.Where(c => c == def || allowed.Contains(c.Id)).ToList();
+    }
+
+    /// <summary>這次要用的模型：選的模型在可選清單裡就用它，否則用預設模型（不會因為選了不能用的模型就失敗）。</summary>
+    public static LlmModelChoice? Pick(LlmSettings s, string? requested, bool isAdmin, bool isReportAdmin)
+    {
+        var available = Available(s);
+        var pickable = Pickable(s, available, isAdmin, isReportAdmin);
+        return (string.IsNullOrWhiteSpace(requested) ? null : pickable.FirstOrDefault(c => c.Id == requested)) ?? Default(s, available);
+    }
+
+    /// <summary>換成指定的供應商與模型（其他設定不變），給 client factory 建立連線用。</summary>
+    public static LlmSettings For(LlmSettings s, LlmModelChoice c) => new()
+    {
+        Provider = c.Provider,
+        Temperature = s.Temperature,
+        MaxOutputTokens = s.MaxOutputTokens,
+        DesignGuide = s.DesignGuide,
+        DefaultModel = s.DefaultModel,
+        ReportAdminModels = s.ReportAdminModels,
+        AzureOpenAi = c.Provider == LlmProvider.AzureOpenAi
+            ? new AzureOpenAiSettings { Endpoint = s.AzureOpenAi.Endpoint, ApiKey = s.AzureOpenAi.ApiKey, Deployment = c.Model, ApiVersion = s.AzureOpenAi.ApiVersion }
+            : s.AzureOpenAi,
+        Anthropic = c.Provider == LlmProvider.Anthropic
+            ? new AnthropicSettings { ApiKey = s.Anthropic.ApiKey, Model = c.Model, BaseUrl = s.Anthropic.BaseUrl }
+            : s.Anthropic,
+        AzureFoundry = c.Provider == LlmProvider.AzureFoundry
+            ? new AzureFoundrySettings
+            {
+                Endpoint = s.AzureFoundry.Endpoint, Protocol = s.AzureFoundry.Protocol, Model = c.Model, AuthMode = s.AzureFoundry.AuthMode,
+                ApiKey = s.AzureFoundry.ApiKey, TenantId = s.AzureFoundry.TenantId, ClientId = s.AzureFoundry.ClientId,
+                ClientSecret = s.AzureFoundry.ClientSecret, TokenScope = s.AzureFoundry.TokenScope,
+            }
+            : s.AzureFoundry,
+        OpenAi = c.Provider == LlmProvider.OpenAi
+            ? new OpenAiSettings { ApiKey = s.OpenAi.ApiKey, Model = c.Model, BaseUrl = s.OpenAi.BaseUrl, Organization = s.OpenAi.Organization, Project = s.OpenAi.Project }
+            : s.OpenAi,
+    };
+
+    /// <summary>整理管理員送來的設定：其他模型去空白、去重複、限制數量；名稱不能有換行。</summary>
+    public static List<string> Clean(IEnumerable<string>? names, string main) =>
+        (names ?? []).Select(x => x?.Trim() ?? "").Where(x => x.Length is > 0 and <= 200 && !x.Any(char.IsControl) && x != main.Trim())
+            .Distinct(StringComparer.Ordinal).Take(MaxExtraModels).ToList();
+}
+

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr } from '@/i18n'
+import { dateLocale, tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
@@ -42,10 +42,31 @@ const data = computed(() => {
 // ── 示範報表：內建的範例（本機模擬資料），讓大家了解能做出什麼 ──
 /** 一般員工看不到被管理員移除的示範報表（只有管理員能還原） */
 const samples = computed(() => app.samples.filter(s => s.exists || auth.isAdmin))
-/** 「報表」清單不重複列出示範報表 */
-const myReports = computed(() => app.reports.filter(r => !app.isSample(r.id)))
-/** 自己建立的（清單 API 只回傳擁有者資訊給能管理的人） */
-const isMine = (r: { access?: { ownerId?: string | null } | null; ownerName?: string }) => !!auth.user && r.access?.ownerId === auth.user.id
+/** 「報表」清單不重複列出示範報表；分成我的、分享給我的、（系統管理員）其他人的 */
+const allReports = computed(() => app.reports.filter(r => !app.isSample(r.id)))
+const mineList = computed(() => allReports.value.filter(r => r.mine))
+const sharedList = computed(() => allReports.value.filter(r => !r.mine && r.sharedVia))
+/** 系統管理員的「全部報表」：系統裡所有人的報表（可以搜尋名稱或擁有者） */
+const allSearch = ref('')
+const allList = computed(() => {
+  const q = allSearch.value.trim().toLowerCase()
+  return q ? allReports.value.filter(r => (r.title + ' ' + (r.ownerName ?? '')).toLowerCase().includes(q)) : allReports.value
+})
+type ReportTab = 'mine' | 'shared' | 'all'
+const readTab = (): ReportTab | null => { try { const v = localStorage.getItem('fb.homeTab'); return v === 'mine' || v === 'shared' || v === 'all' ? v : null } catch { return null } }
+const pickedTab = ref<ReportTab | null>(readTab())
+/** 沒選過頁籤：有自己的報表就先看自己的，否則看分享給我的 */
+const tab = computed<ReportTab>({
+  get: () => {
+    const t = pickedTab.value
+    if (t === 'all' && !auth.isAdmin) return 'mine'
+    return t ?? (mineList.value.length || !sharedList.value.length ? 'mine' : 'shared')
+  },
+  set: v => { pickedTab.value = v; try { localStorage.setItem('fb.homeTab', v) } catch { /* 無痕模式：不記住 */ } },
+})
+const now = Date.now()
+const snapState = (r: { snapshotPublishedAt?: string | null; snapshotExpiresAt?: string | null }) =>
+  !r.snapshotPublishedAt ? null : r.snapshotExpiresAt && new Date(r.snapshotExpiresAt).getTime() <= now ? 'expired' : 'live'
 const restoring = ref<string>()
 const showSamples = ref(false)
 const loadSamples = () => app.loadSamples()
@@ -194,29 +215,97 @@ async function remove(id: string, title: string) {
 
     <div class="reports">
       <section class="panel">
-        <h2>{{ tr('報表') }}</h2>
-        <table v-if="myReports.length" class="list">
-          <thead><tr><th>{{ tr('名稱') }}</th><th class="c-owner">{{ tr('擁有者') }}</th><th class="c-num">{{ tr('頁面') }}</th><th class="c-num">{{ tr('視覺效果') }}</th><th class="c-time">{{ tr('更新') }}</th><th /></tr></thead>
-          <tbody>
-            <tr v-for="r in myReports" :key="r.id" @click="router.push({ name: 'report', params: { id: r.id } })">
-              <td><div class="name"><Icon name="report" class="ic" /><div><b>{{ r.title }}</b>
-                <span v-if="r.myAccess === 'view'" class="perm view" :title="tr('分享給你的權限：只能看（可以另存副本來改）')">{{ tr('只能看') }}</span>
-                <span v-else-if="r.myAccess === 'edit'" class="perm edit" :title="tr('分享給你的權限：可以編輯（不能刪除、不能改分享）')">{{ tr('可以編輯') }}</span>
-                <span v-if="r.shared && r.myAccess === 'manage'" class="perm shared" :title="tr('已分享給其他人')"><Icon name="share" :size="10" /> {{ tr('已分享') }}</span>
-                <div class="muted small desc">{{ r.description }}</div></div></div></td>
-              <td class="muted small c-owner">{{ isMine(r) ? tr('我') : r.ownerName }}</td>
-              <td class="c-num">{{ r.pageCount }}</td>
-              <td class="c-num">{{ r.visualCount }}</td>
-              <td class="muted c-time nowrap">{{ timeAgo(r.updatedAt) }}</td>
-              <td class="acts">
-                <button class="btn-icon sm" :title="tr('複製報表')" @click.stop="openCopy(r.id, r.title)"><Icon name="copy" :size="14" /></button>
-                <button v-if="r.myAccess === 'manage'" class="btn-icon sm" :title="tr('刪除')" @click.stop="remove(r.id, r.title)"><Icon name="trash" :size="14" /></button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="muted">{{ tr('還沒有報表。按上方的「建立報表」開始，或打開') }}<a href="#" @click.prevent="showSamples = true">{{ tr('範例教學報表') }}</a>{{ tr('複製一份來改。別人分享給你的報表也會出現在這裡。') }}</p>
+        <div class="r-head">
+          <h2>{{ tr('報表') }}</h2>
+          <div class="r-tabs" role="tablist" :aria-label="tr('報表')">
+            <button role="tab" :aria-selected="tab === 'mine'" :class="{ on: tab === 'mine' }" @click="tab = 'mine'">{{ tr('我的報表') }}<span class="n">{{ mineList.length }}</span></button>
+            <button role="tab" :aria-selected="tab === 'shared'" :class="{ on: tab === 'shared' }" @click="tab = 'shared'">{{ tr('分享給我的') }}<span class="n">{{ sharedList.length }}</span></button>
+            <button v-if="auth.isAdmin" role="tab" :aria-selected="tab === 'all'" :class="{ on: tab === 'all' }" :title="tr('系統裡所有人的報表，只有系統管理員看得到')" @click="tab = 'all'"><Icon name="shield" :size="12" /> {{ tr('全部報表') }}<span class="n">{{ allReports.length }}</span></button>
+          </div>
+        </div>
 
+        <!-- 我的報表：顯示分享與發佈狀態 -->
+        <template v-if="tab === 'mine'">
+          <table v-if="mineList.length" class="list">
+            <thead><tr><th>{{ tr('名稱') }}</th><th class="c-state">{{ tr('分享 / 發佈') }}</th><th class="c-num">{{ tr('頁面') }}</th><th class="c-num">{{ tr('視覺效果') }}</th><th class="c-time">{{ tr('更新') }}</th><th /></tr></thead>
+            <tbody>
+              <tr v-for="r in mineList" :key="r.id" @click="router.push({ name: 'report', params: { id: r.id } })">
+                <td><div class="name"><Icon name="report" class="ic" /><div><b>{{ r.title }}</b>
+                  <span v-if="r.access?.copiedFromOwnerId" class="perm view" :title="tr('從別人分享的報表另存的副本，只能自己使用，不能再分享')">{{ tr('{0} 的副本', r.access.copiedFromOwnerName || tr('別人')) }}</span>
+                  <div class="muted small desc">{{ r.description }}</div></div></div></td>
+                <td class="c-state">
+                  <span v-if="r.sharedEveryone" class="perm shared" :title="tr('分享給所有人')"><Icon name="share" :size="10" /> {{ tr('所有人') }}</span>
+                  <span v-if="r.shareCount" class="perm shared" :title="tr('指定分享的人數')"><Icon name="share" :size="10" /> {{ tr('{0} 人', r.shareCount) }}</span>
+                  <span v-if="snapState(r) === 'live'" class="perm pub" :title="tr('{0} 到期', new Date(r.snapshotExpiresAt!).toLocaleString(dateLocale))"><Icon name="image" :size="10" /> {{ tr('已發佈快照') }}</span>
+                  <span v-else-if="snapState(r) === 'expired'" class="perm expired" :title="tr('{0} 已過期，要重新發佈', new Date(r.snapshotExpiresAt!).toLocaleString(dateLocale))">{{ tr('快照已過期') }}</span>
+                  <span v-if="!r.shared && !snapState(r)" class="muted small">—</span>
+                </td>
+                <td class="c-num">{{ r.pageCount }}</td>
+                <td class="c-num">{{ r.visualCount }}</td>
+                <td class="muted c-time nowrap">{{ timeAgo(r.updatedAt) }}</td>
+                <td class="acts">
+                  <button class="btn-icon sm" :title="tr('複製報表')" @click.stop="openCopy(r.id, r.title)"><Icon name="copy" :size="14" /></button>
+                  <button class="btn-icon sm" :title="tr('刪除')" @click.stop="remove(r.id, r.title)"><Icon name="trash" :size="14" /></button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="muted">{{ tr('還沒有自己的報表。按上方的「建立報表」開始，或打開') }}<a href="#" @click.prevent="showSamples = true">{{ tr('範例教學報表') }}</a>{{ tr('複製一份來改。') }}</p>
+        </template>
+
+        <!-- 分享給我的：顯示是誰分享的、給我的權限 -->
+        <template v-else-if="tab === 'shared'">
+          <table v-if="sharedList.length" class="list">
+            <thead><tr><th>{{ tr('名稱') }}</th><th class="c-owner">{{ tr('分享者') }}</th><th class="c-perm">{{ tr('我的權限') }}</th><th class="c-time">{{ tr('更新') }}</th><th /></tr></thead>
+            <tbody>
+              <tr v-for="r in sharedList" :key="r.id" @click="router.push({ name: 'report', params: { id: r.id } })">
+                <td><div class="name"><Icon name="report" class="ic" /><div><b>{{ r.title }}</b>
+                  <div class="muted small desc">{{ r.description }}</div></div></div></td>
+                <td class="c-owner"><b class="who">{{ r.ownerName }}</b><div class="muted small">{{ r.sharedVia === 'everyone' ? tr('分享給所有人') : tr('分享給你') }}</div></td>
+                <td class="c-perm">
+                  <span v-if="r.myAccess === 'view'" class="perm view" :title="tr('只能看；可以另存副本，但副本不能再分享')">{{ tr('只能看') }}</span>
+                  <span v-else class="perm edit" :title="tr('可以編輯內容；不能刪除、不能再分享')">{{ tr('可以編輯') }}</span>
+                </td>
+                <td class="muted c-time nowrap">{{ timeAgo(r.updatedAt) }}</td>
+                <td class="acts">
+                  <button class="btn-icon sm" :title="tr('另存副本（只能自己用，不能再分享）')" @click.stop="openCopy(r.id, r.title)"><Icon name="copy" :size="14" /></button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="muted">{{ tr('還沒有人分享報表給你。別人分享後，會出現在這裡。') }}</p>
+        </template>
+
+        <!-- 系統管理員：系統裡所有人的報表 -->
+        <template v-else>
+          <div class="all-bar">
+            <span class="muted small"><Icon name="shield" :size="12" /> {{ tr('系統管理員才看得到這個頁籤：列出所有人的報表，可以打開、複製或刪除。') }}</span>
+            <input v-model="allSearch" class="all-search" :placeholder="tr('搜尋報表名稱或擁有者')" :aria-label="tr('搜尋報表名稱或擁有者')" />
+          </div>
+          <table v-if="allList.length" class="list">
+            <thead><tr><th>{{ tr('名稱') }}</th><th class="c-owner">{{ tr('擁有者') }}</th><th class="c-state">{{ tr('分享 / 發佈') }}</th><th class="c-time">{{ tr('更新') }}</th><th /></tr></thead>
+            <tbody>
+              <tr v-for="r in allList" :key="r.id" @click="router.push({ name: 'report', params: { id: r.id } })">
+                <td><div class="name"><Icon name="report" class="ic" /><div><b>{{ r.title }}</b>
+                  <div class="muted small desc">{{ r.description }}</div></div></div></td>
+                <td class="c-owner">{{ r.mine ? tr('我') : r.ownerName }}</td>
+                <td class="c-state">
+                  <span v-if="r.sharedEveryone" class="perm shared"><Icon name="share" :size="10" /> {{ tr('所有人') }}</span>
+                  <span v-if="r.shareCount" class="perm shared"><Icon name="share" :size="10" /> {{ tr('{0} 人', r.shareCount) }}</span>
+                  <span v-if="snapState(r) === 'live'" class="perm pub"><Icon name="image" :size="10" /> {{ tr('已發佈快照') }}</span>
+                  <span v-else-if="snapState(r) === 'expired'" class="perm expired">{{ tr('快照已過期') }}</span>
+                  <span v-if="!r.shared && !snapState(r)" class="muted small">—</span>
+                </td>
+                <td class="muted c-time nowrap">{{ timeAgo(r.updatedAt) }}</td>
+                <td class="acts">
+                  <button class="btn-icon sm" :title="tr('複製報表')" @click.stop="openCopy(r.id, r.title)"><Icon name="copy" :size="14" /></button>
+                  <button class="btn-icon sm" :title="tr('刪除')" @click.stop="remove(r.id, r.title)"><Icon name="trash" :size="14" /></button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="muted">{{ allSearch ? tr('找不到符合的報表。') : tr('系統裡還沒有報表。') }}</p>
+        </template>
       </section>
 
     </div>
@@ -263,6 +352,24 @@ async function remove(id: string, title: string) {
 .perm.view { background: #F2F4F7; color: #475467; }
 .perm.edit { background: #EFF8FF; color: #175CD3; }
 .perm.shared { background: #ECFDF3; color: #027A48; }
+.perm.pub { background: #F4F3FF; color: #5925DC; }
+.perm.expired { background: #FEF0C7; color: #93370D; }
+.c-state .perm:first-child { margin-left: 0; }
+.c-state { white-space: nowrap; }
+.who { font-weight: 600; font-size: 13px; }
+/* 報表頁籤：我的 / 分享給我的 / 其他人的 */
+.r-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.r-head h2 { margin: 0 0 8px !important; }
+.r-tabs { display: flex; gap: 4px; }
+.r-tabs button { border: none; background: none; font: inherit; font-size: 13.5px; padding: 8px 10px; cursor: pointer; color: var(--fg-2); border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; }
+.r-tabs button:hover { color: var(--fg); }
+.r-tabs button.on { color: var(--fg); font-weight: 600; border-bottom-color: #F2C811; }
+.r-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.all-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.all-bar .muted { display: inline-flex; align-items: center; gap: 4px; }
+.all-search { margin-left: auto; width: 240px; max-width: 100%; padding: 5px 8px; border: 1px solid var(--line); font-size: 13px; }
+.r-tabs .n { font-size: 11.5px; font-weight: 600; background: #F3F2F1; color: var(--fg-2); border-radius: 9px; padding: 0 7px; line-height: 18px; }
+.r-tabs button.on .n { background: #252423; color: #fff; }
 .home { flex: 1; overflow: auto; padding: 28px 36px; background: #FAF9F8; }
 .home > section, .home > .hero { max-width: 1600px; margin-left: auto; margin-right: auto; }
 /* 寬螢幕：內容置中，不會全部擠在左邊 */
@@ -325,7 +432,7 @@ async function remove(id: string, title: string) {
   .hero h1 { font-size: 24px; }
 }
 @media (max-width: 700px) {
-  .list .c-num { display: none; }
+  .list .c-num, .list .c-state { display: none; }
 }
 @media (max-width: 600px) {
   .home { padding: 16px 12px; }

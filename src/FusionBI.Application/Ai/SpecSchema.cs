@@ -87,6 +87,9 @@ internal static class SpecSchema
             {
                 ["hideTitle"] = new JsonObject { ["type"] = "boolean", ["description"] = "true = 隱藏標題列" },
                 ["background"] = Str("卡片底色 #RRGGBB（省略 = 主題卡片色）"),
+                ["titleColor"] = Str("標題文字顏色 #RRGGBB（省略 = 主題文字色）"),
+                ["subtitleColor"] = Str("副標題文字顏色 #RRGGBB（省略 = 主題次要文字色）"),
+                ["textColor"] = Str("內文顏色 #RRGGBB：座標軸、圖例、資料標籤、表格與 KPI 的文字（省略 = 主題文字色）"),
                 ["colors"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "這張圖的配色（依系列順序），例如兩張單線趨勢圖各用一個顏色" },
                 ["legend"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(VisualStyle.LegendPositions.Select(i => (JsonNode)JsonValue.Create(i)!).ToArray()), ["description"] = "圖例位置；none = 隱藏" },
                 ["dataLabels"] = new JsonObject { ["type"] = "boolean", ["description"] = "在長條 / 資料點上顯示數值（類別少時好讀）" },

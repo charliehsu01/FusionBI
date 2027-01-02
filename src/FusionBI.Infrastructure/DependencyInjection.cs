@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddSingleton<IReportRepository, ReportRepository>();
         services.AddSingleton<SampleReports>();
         services.AddSingleton<Application.Reports.ISnapshotStore, SnapshotStore>();
+        services.AddSingleton<Application.Migrations.IMigrationStore, MigrationStore>();
         services.AddSingleton<Application.Users.IUserStore, UserStore>();
         services.AddSingleton<Application.Uploads.IUploadStore, UploadStore>();
 

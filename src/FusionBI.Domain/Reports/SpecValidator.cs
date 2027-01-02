@@ -106,6 +106,8 @@ public static partial class SpecValidator
     {
         static bool Hex(string v) => HexColorPattern().IsMatch(v);
         if (s.Background is { Length: > 0 } bg && !Hex(bg)) errors.Add($"{label} 的底色「{bg}」不是 #RRGGBB 色碼。");
+        foreach (var (name, value) in new[] { ("標題顏色", s.TitleColor), ("副標題顏色", s.SubtitleColor), ("內文顏色", s.TextColor) })
+            if (value is { Length: > 0 } v && !Hex(v)) errors.Add($"{label} 的{name}「{v}」不是 #RRGGBB 色碼。");
         if (s.Colors is { } colors)
         {
             if (colors.Count > 20) errors.Add($"{label} 的配色最多 20 個顏色。");

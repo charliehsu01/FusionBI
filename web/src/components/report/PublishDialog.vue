@@ -9,7 +9,8 @@ import { absoluteUrl } from '@/utils/base'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 
-const props = defineProps<{ id: string; canPublish: boolean }>()
+/** canManage：擁有者或系統管理員才能發佈快照（被分享的人只能複製、開啟已發佈的快照） */
+const props = defineProps<{ id: string; canPublish: boolean; canManage?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const app = useAppStore()
 const auth = useAuthStore()
@@ -162,7 +163,7 @@ async function copy(text: string) {
               <option v-for="k in KEEP" :key="k.days" :value="k.days">{{ k.label }}</option>
             </select>
           </label>
-          <button class="btn primary sm" :disabled="busy" @click="publish"><span v-if="busy" class="spinner sm light" /> {{ status?.exists ? tr('重新發佈快照') : tr('發佈快照') }}</button>
+          <button class="btn primary sm" :disabled="busy || canManage === false" :title="canManage === false ? tr('只有報表的擁有者或系統管理員可以發佈快照') : undefined" @click="publish"><span v-if="busy" class="spinner sm light" /> {{ status?.exists ? tr('重新發佈快照') : tr('發佈快照') }}</button>
         </div>
         <p v-if="status?.exists" class="small snap-status" :class="{ bad: expired }">
           <template v-if="expired"><Icon name="warning" :size="12" /> {{ tr('已過期：{0} 到期，快照畫面目前看不到，請重新發佈。', fmt(status.expiresAt!)) }}</template>
@@ -173,6 +174,7 @@ async function copy(text: string) {
           <button class="btn sm" @click="copy(snapUrl)"><Icon name="copy" :size="12" /> {{ tr('複製') }}</button>
           <a class="btn sm" :href="snapUrl" target="_blank" rel="noopener"><Icon name="right" :size="12" /> {{ tr('開啟') }}</a>
         </div>
+        <p v-if="canManage === false" class="muted small hint">{{ tr('這份報表是別人分享給你的：只有擁有者或系統管理員可以發佈快照，你可以複製、開啟已經發佈的快照。') }}</p>
         <p class="muted small hint">{{ tr('快照要登入才看得到，只有能檢視這份報表的人看得到。') }}</p>
       </section>
     </template>

@@ -7,8 +7,8 @@ import { useAuthStore } from '@/stores/auth'
 import VisualHost from '@/components/visuals/VisualHost.vue'
 import { useReportStore } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
-import { api, errorMessage } from '@/api/client'
-import type { ChatTurn, GenerationStep, ReportSpec, Scalar } from '@/api/types'
+import { api, errorMessage, pickedModel, setPickedModel } from '@/api/client'
+import type { ChatTurn, GenerationStep, LlmModelList, ReportSpec, Scalar } from '@/api/types'
 import { useCopilotStore, type CopilotMessage } from '@/stores/copilot'
 import { formatValue } from '@/utils/format'
 import { renderMarkdown } from '@/utils/markdown'
@@ -105,13 +105,19 @@ function onPick(e: Event) {
   void addImages([...(input.files ?? [])])
   input.value = ''
 }
-/** 這份報表用到的資料來源（歡迎訊息只列這些，不列出所有已開放的來源） */
-const reportSourceNames = computed(() => {
-  const ids = [...new Set(report.spec?.datasets.map(d => d.source) ?? [])]
-  return ids.map(id => shortName(app.status?.sources.find(s => s.id === id)?.name ?? (id === 'uploads' ? tr('上傳的檔案') : id)))
-})
 /** 名稱後面括號裡的補充說明（例如「（本機模擬資料，練習用）」）在這裡省略，讓句子好讀 */
 const shortName = (name: string) => name.replace(/\s*[（(][^（）()]*[）)]\s*$/, '') || name
+/** 輸入框上方：這份報表有幾個資料集（Copilot 只會用這些） */
+const datasetCount = computed(() => report.spec?.datasets.length ?? 0)
+const datasetList = computed(() => (report.spec?.datasets ?? []).map(d => {
+  const src = app.status?.sources.find(s => s.id === d.source)?.name ?? (d.source === 'uploads' ? tr('上傳的檔案') : d.source)
+  return `${d.name}（${shortName(src)}）`
+}).join('\n'))
+/** 有資料集：打開右邊的「資料」窗格看；還沒有：直接打開「加入資料集」（可以編輯時） */
+const openData = () => {
+  if (!datasetCount.value && !askOnly.value) report.showAddData = true
+  else report.pane = 'data'
+}
 
 // ── 聚焦：從圖表「問 Copilot」、資料點右鍵、反白文字帶進來 ──
 const inputEl = ref<HTMLTextAreaElement>()
@@ -278,7 +284,24 @@ function finishTasks(m: Message, ok: boolean, problems = 0) {
 function isRetry(tasks: GenerationStep[], i: number) {
   return tasks[i]!.state === 'failed' && i < tasks.length - 1 && tasks.slice(i + 1).some(t => t.state !== 'pending' && t.state !== 'skipped')
 }
-onMounted(() => { flushPending(); flushGenerate() })
+onMounted(() => { flushPending(); flushGenerate(); void loadModels() })
+
+// ── 模型：報表管理員、系統管理員可以切換（一般使用者固定用預設模型，不顯示選單） ──
+const models = ref<LlmModelList>()
+const canPickModel = computed(() => !report.embed && !!models.value?.canPick)
+async function loadModels() {
+  if (report.embed || !(auth.isAdmin || auth.user?.role === 'reportAdmin')) return
+  models.value = await api.aiModels().catch(() => undefined)
+  // 記住的模型已經不能用：清掉，改用預設
+  if (models.value && pickedModel() && models.value.current !== pickedModel()) setPickedModel(null)
+}
+const modelId = computed({
+  get: () => models.value?.current ?? '',
+  set: (id: string) => {
+    setPickedModel(id && id !== models.value?.defaultModel ? id : null)
+    if (models.value) models.value = { ...models.value, current: id }
+  },
+})
 // 從別的窗格切回來（或換到另一份報表的對話）：捲到最新一則
 watch(() => [report.pane, sessionKey.value], async () => {
   if (report.pane !== 'copilot') return
@@ -298,6 +321,13 @@ function clearChat() {
 async function send(text = input.value) {
   const q = text.trim() || (images.value.length && mode.value === 'agent' ? tr('照這張圖的版面與配色設計報表') : '')
   if (!q || busy.value) return
+  // 報表還沒有資料集：Copilot 不能查任何資料（也不會用範例資料），先請使用者加入資料集
+  if (!report.embed && !report.snapshot && !hasData.value) {
+    input.value = ''
+    push({ role: 'user', text: q })
+    push({ role: 'assistant', text: tr('這份報表還沒有資料集，Copilot 只能根據報表加入的資料集回答。請先按功能區的「加入資料集」（或在右邊的「資料」窗格）選擇要用的資料，再問我。') })
+    return
+  }
   input.value = ''
   const attached = images.value
   images.value = []
@@ -446,10 +476,7 @@ function pin(m: Message) {
           </button>
         </div>
         <p v-else class="mode-note"><b>{{ tr('Ask 模式') }}</b>{{ tr('：{0}不會修改報表。', report.snapshot ? tr('根據 {0} 發佈的快照回答，', new Date(report.snapshot.publishedAt).toLocaleString(dateLocale)) : tr('只查詢這份報表的資料，')) }}<template v-if="isSample">{{ tr('範例報表不能修改；想請 Copilot 幫你改，請先「另存副本」。') }}</template></p>
-        <p class="scope">
-          <template v-if="hasData"><Icon name="database" :size="12" /> <span :title="reportSourceNames.join('\n')">{{ tr('只使用這份報表的 {0} 個資料集', report.spec?.datasets.length) }}</span></template>
-          <template v-else>{{ tr('這份報表還沒有資料集，先在「資料」窗格加入要用的資料集。') }}</template>
-        </p>
+        <p v-if="!hasData && !report.embed && !report.snapshot" class="scope">{{ tr('這份報表還沒有資料集，先在「資料」窗格加入要用的資料集。') }}</p>
         <button v-for="s in suggestions" :key="s" class="suggestion" :disabled="!configured" @click="send(s)">{{ s }}</button>
       </div>
 
@@ -519,6 +546,16 @@ function pin(m: Message) {
         <button v-for="s in focusSuggestions" :key="s" :disabled="!configured" @click="send(s)">{{ s }}</button>
       </div>
     </div>
+    <!-- Copilot 只用這份報表的資料集：在輸入框上方標出有幾個 -->
+    <div v-if="!report.embed && !report.snapshot" class="ds-bar" :class="{ empty: !datasetCount }">
+      <Icon name="database" :size="12" />
+      <template v-if="datasetCount">
+        <span :title="datasetList">{{ tr('資料集 {0} 個', datasetCount) }}</span>
+        <span class="muted">{{ tr('· Copilot 只用這些資料回答') }}</span>
+      </template>
+      <span v-else>{{ tr('還沒有資料集，Copilot 不能回答') }}</span>
+      <button type="button" class="link" @click="openData">{{ datasetCount ? tr('查看') : tr('加入資料集') }}</button>
+    </div>
     <div v-if="images.length" class="attachments">
       <span v-for="(src, i) in images" :key="i" class="thumb">
         <img :src="src" :alt="tr('附加的圖片')" />
@@ -546,6 +583,9 @@ function pin(m: Message) {
         <select v-else v-model="mode" class="mode-select" :disabled="busy" :title="mode === 'agent' ? tr('Agent：可以問資料，也可以直接建立 / 修改報表') : tr('Ask：只回答問題，不會修改報表')">
           <option value="agent">Agent</option>
           <option value="ask">Ask</option>
+        </select>
+        <select v-if="canPickModel" v-model="modelId" class="mode-select model-select" :disabled="busy" :title="tr('Copilot 用的 AI 模型（報表管理員、系統管理員可以切換）')" :aria-label="tr('AI 模型')">
+          <option v-for="m in models!.models" :key="m.id" :value="m.id">{{ m.model }}{{ m.id === models!.defaultModel ? tr('（預設）') : '' }}</option>
         </select>
         <span class="spacer" />
         <button class="send" :disabled="!configured || busy || (!input.trim() && !(images.length && mode === 'agent'))" :title="tr('送出（Enter）')" @click="send()"><Icon name="send" /></button>
@@ -613,7 +653,12 @@ function pin(m: Message) {
 .toolbar .spacer { flex: 1; }
 .mode-select { font: inherit; font-size: 12px; border: 1px solid transparent; background: #F3F2F1; border-radius: 10px; padding: 2px 6px; cursor: pointer; color: var(--fg-1); }
 .mode-select:hover:not(:disabled) { border-color: #C8C6C4; }
+.model-select { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 .mode-note { font-size: 12px; color: var(--fg-2); }
+.ds-bar { margin: 0 12px 6px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); }
+.ds-bar span[title] { color: var(--fg-1); font-weight: 600; cursor: help; }
+.ds-bar.empty { color: #93370D; }
+.ds-bar .link { margin-left: auto; padding: 0; }
 .ask-only { font-size: 12px; color: var(--fg-2); background: #F3F2F1; border-radius: 10px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 4px; }
 .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .composer textarea { flex: 1; border: none; outline: none; resize: none; font: inherit; font-size: 13px; padding: 8px 10px; background: transparent; }

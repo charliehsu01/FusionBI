@@ -51,4 +51,30 @@ public class ReportAccessTests
         ], ownerId: "amy");
         Assert.Equal("bob:Edit", string.Join(",", list.Select(s => $"{s.UserId}:{s.Permission}")));
     }
+
+    [Fact]
+    public void Sharing_is_one_level_even_through_copies()
+    {
+        var a = new ReportSharing { OwnerId = "a", OwnerName = "Amy", Users = [new() { UserId = "b", Permission = ReportPermission.Edit }] };
+
+        // B 被分享「可以編輯」：沒有管理權限，不能改分享
+        Assert.Equal(ReportAccessLevel.Edit, ReportAccessRules.Level(a, "b", isAdmin: false));
+
+        // B 另存副本：副本記下原本的擁有者，不能再分享
+        var (id, name) = ReportAccessRules.CopiedFrom(a, "b", isAdmin: false, isSample: false);
+        Assert.Equal("a", id);
+        Assert.Equal("Amy", name);
+        var bCopy = new ReportSharing { OwnerId = "b", CopiedFromOwnerId = id, CopiedFromOwnerName = name };
+        Assert.False(ReportAccessRules.CanShare(bCopy, isAdmin: false));
+        Assert.True(ReportAccessRules.CanShare(bCopy, isAdmin: true));
+
+        // 副本再複製一次：記號沿用
+        Assert.Equal(("a", "Amy"), ReportAccessRules.CopiedFrom(bCopy, "b", isAdmin: false, isSample: false));
+
+        // 複製自己的報表、示範報表、系統管理員的副本：可以分享
+        Assert.Equal((null, null), ReportAccessRules.CopiedFrom(a, "a", isAdmin: false, isSample: false));
+        Assert.Equal((null, null), ReportAccessRules.CopiedFrom(a, "b", isAdmin: false, isSample: true));
+        Assert.Equal((null, null), ReportAccessRules.CopiedFrom(a, "admin", isAdmin: true, isSample: false));
+        Assert.True(ReportAccessRules.CanShare(a, isAdmin: false));
+    }
 }

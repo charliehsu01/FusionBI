@@ -60,13 +60,15 @@ function toSettings(tab: string) {
 
 const inReport = computed(() => route.name === 'report' && !!report.spec)
 
-const nav = [
+const nav = computed(() => [
   { name: 'home', icon: 'home', label: tr('首頁') },
   { name: 'report', icon: 'report', label: tr('報表') },
   { name: 'mydata', icon: 'folder', label: tr('個人資料') },
   { name: 'data', icon: 'tool', label: tr('工具') },
   { name: 'model', icon: 'model', label: tr('治理') },
-]
+  // 轉移報表（Tableau → FusionBI）：目前只開放系統管理員
+  ...(auth.isAdmin ? [{ name: 'migrations', icon: 'migrate', label: tr('轉移報表') }] : []),
+])
 
 function go(name: string) {
   if (name === 'report') {
@@ -110,12 +112,12 @@ function go(name: string) {
           <button class="user-btn" @click="menuOpen = !menuOpen">
             <span class="avatar">{{ (auth.user.displayName || auth.user.username).slice(0, 1).toUpperCase() }}</span>
             <span class="uname">{{ auth.user.displayName || auth.user.username }}</span>
-            <span class="role" :class="auth.user.role">{{ auth.isAdmin ? tr('管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : tr('員工') }}</span>
+            <span class="role" :class="auth.user.role">{{ auth.isAdmin ? tr('管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : auth.user.role === 'reportAdmin' ? tr('報表管理員') : tr('員工') }}</span>
           </button>
           <div v-if="menuOpen" class="menu">
             <div class="menu-head">
               <b>{{ auth.user.displayName || auth.user.username }}</b>
-              <span class="muted small">{{ auth.user.username }} · {{ auth.isAdmin ? tr('系統管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : tr('一般員工') }}</span>
+              <span class="muted small">{{ auth.user.username }} · {{ auth.isAdmin ? tr('系統管理員') : auth.user.role === 'toolAdmin' ? tr('工具管理員') : auth.user.role === 'reportAdmin' ? tr('報表管理員') : tr('一般員工') }}</span>
             </div>
             <button v-if="auth.isAdmin" @click="menuOpen = false; toSettings('users')"><Icon name="settings" :size="14" /> {{ tr('管理使用者') }}</button>
             <!-- 只有有本機密碼的帳號才需要改密碼；只用單一登入的，密碼在 Microsoft / 公司的帳號系統 -->
@@ -194,6 +196,7 @@ function go(name: string) {
 .role { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #3B3A39; color: #C8C6C4; }
 .role.admin { background: #F2C811; color: #252423; }
 .role.toolAdmin { background: #C9B8EC; color: #252423; }
+.role.reportAdmin { background: #A9D8C5; color: #252423; }
 .menu { position: absolute; right: 0; top: 30px; z-index: 100; width: 260px; background: #fff; color: var(--fg-1); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); padding: 4px 0; }
 .menu-head { padding: 8px 12px; border-bottom: 1px solid #F3F2F1; display: flex; flex-direction: column; gap: 2px; }
 .menu button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: none; background: none; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }

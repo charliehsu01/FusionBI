@@ -20,4 +20,12 @@ public sealed class HttpUserContext(IHttpContextAccessor accessor) : IUserContex
     public bool IsAdmin => Principal?.IsInRole(nameof(UserRole.Admin)) == true;
 
     public bool SeesAllTools => IsAdmin || Principal?.IsInRole(nameof(UserRole.ToolAdmin)) == true;
+
+    public bool IsReportAdmin => Principal?.IsInRole(nameof(UserRole.ReportAdmin)) == true;
+
+    /// <summary>前端在 Copilot 選的模型（標頭）；只有登入的人才採用，伺服器還會再檢查能不能用</summary>
+    public string? RequestedModel =>
+        Principal is not null && accessor.HttpContext?.Request.Headers[ModelHeader].ToString() is { Length: > 0 and <= 240 } m ? m : null;
+
+    public const string ModelHeader = "X-FusionBI-Model";
 }

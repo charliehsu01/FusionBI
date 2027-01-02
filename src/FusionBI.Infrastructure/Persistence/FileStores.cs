@@ -198,6 +198,11 @@ public sealed class SettingsStore : ISettingsStore
             },
             new DataSourceConnection
             {
+                Id = BuiltInSources.Migration, Name = "範例：Tableau 轉移練習",
+                Kind = DataSourceKind.Mock, SampleDataPath = "samples/migration",
+            },
+            new DataSourceConnection
+            {
                 Id = BuiltInSources.OpenData, Name = "政府開放資料（本機 CSV / JSON 資料夾）",
                 Kind = DataSourceKind.Mock, SampleDataPath = "opendata",
             },
@@ -348,4 +353,54 @@ public sealed class UserStore(IDocumentStorage docs) : Application.Users.IUserSt
             _cacheStamp = stamp;
         }
     }
+}
+
+/// <summary>轉移報表的紀錄。</summary>
+public sealed class MigrationStore(IDocumentStorage docs) : Application.Migrations.IMigrationStore
+{
+    public async Task<IReadOnlyList<Application.Migrations.MigrationRecord>> ListAsync(CancellationToken ct)
+    {
+        var list = new List<Application.Migrations.MigrationRecord>();
+        foreach (var d in await docs.ListAsync(DocKinds.Migration, ct))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<Application.Migrations.MigrationRecord>(d.Content, FusionJson.Options) is { } r) list.Add(r);
+            }
+            catch (JsonException)
+            {
+                // 壞掉的紀錄略過，不影響其他紀錄
+            }
+        }
+        return list;
+    }
+
+    public async Task<Application.Migrations.MigrationRecord?> GetAsync(string id, CancellationToken ct) =>
+        Valid(id) ? await docs.ReadAsync<Application.Migrations.MigrationRecord>(DocKinds.Migration, id, ct) : null;
+
+    public Task SaveAsync(Application.Migrations.MigrationRecord record, CancellationToken ct) =>
+        Valid(record.Id) ? docs.WriteAsync(DocKinds.Migration, record.Id, record, ct) : throw new ArgumentException("轉移紀錄 id 不合法");
+
+    public async Task<bool> DeleteAsync(string id, CancellationToken ct)
+    {
+        if (!Valid(id)) return false;
+        var record = await GetAsync(id, ct);
+        // 截圖一起刪
+        for (var i = 0; i < (record?.Manifest.Dashboards.Count ?? 0); i++)
+            await docs.DeleteAsync(DocKinds.MigrationShot, ShotId(id, i), ct);
+        return await docs.DeleteAsync(DocKinds.Migration, id, ct);
+    }
+
+    public async Task<Application.Migrations.MigrationScreenshot?> GetScreenshotAsync(string id, int index, CancellationToken ct) =>
+        Valid(id) ? await docs.ReadAsync<Application.Migrations.MigrationScreenshot>(DocKinds.MigrationShot, ShotId(id, index), ct) : null;
+
+    public Task SaveScreenshotAsync(string id, int index, Application.Migrations.MigrationScreenshot image, CancellationToken ct) =>
+        Valid(id) ? docs.WriteAsync(DocKinds.MigrationShot, ShotId(id, index), image, ct) : throw new ArgumentException("轉移紀錄 id 不合法");
+
+    public Task<bool> DeleteScreenshotAsync(string id, int index, CancellationToken ct) =>
+        Valid(id) ? docs.DeleteAsync(DocKinds.MigrationShot, ShotId(id, index), ct) : Task.FromResult(false);
+
+    private static string ShotId(string id, int index) => $"{id}-{index}";
+
+    private static bool Valid(string id) => SpecValidator.Slug().IsMatch(id);
 }

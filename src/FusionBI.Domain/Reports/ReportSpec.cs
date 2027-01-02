@@ -253,6 +253,15 @@ public sealed class VisualStyle
     /// <summary>卡片底色 #RRGGBB（省略 = 主題卡片色）。</summary>
     public string? Background { get; set; }
 
+    /// <summary>標題文字顏色 #RRGGBB（省略 = 主題文字色）。</summary>
+    public string? TitleColor { get; set; }
+
+    /// <summary>副標題文字顏色 #RRGGBB（省略 = 主題的次要文字色）。</summary>
+    public string? SubtitleColor { get; set; }
+
+    /// <summary>內文顏色 #RRGGBB：圖表的座標軸、圖例、資料標籤，表格、KPI、交叉篩選器的文字（省略 = 主題文字色）。</summary>
+    public string? TextColor { get; set; }
+
     /// <summary>這張圖的配色（依系列順序），例如 ["#4472C4", "#ED7D31"]；省略 = 主題配色。</summary>
     public List<string>? Colors { get; set; }
 

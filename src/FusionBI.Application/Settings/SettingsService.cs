@@ -25,6 +25,7 @@ public sealed class SettingsService(ISettingsStore store)
             : incoming.DesignGuide.Trim();
         if (incoming.DesignGuide?.Length > Ai.DesignGuide.MaxLength)
             throw new ArgumentException($"報表設計規範太長（最多 {Ai.DesignGuide.MaxLength} 字）。");
+        CleanModels(incoming);
         current.Llm = incoming;
         await store.SaveAsync(current, ct);
         return MaskAll(current).Llm;
@@ -38,6 +39,18 @@ public sealed class SettingsService(ISettingsStore store)
         incoming.Anthropic.ApiKey = Keep(incoming.Anthropic.ApiKey, current.Llm.Anthropic.ApiKey);
         KeepFoundry(incoming, current.Llm);
         return incoming;
+    }
+
+    /// <summary>其他模型名稱去重複、限制數量；預設模型與報表管理員可用的模型只留格式正確的識別碼。</summary>
+    private static void CleanModels(LlmSettings s)
+    {
+        s.AzureOpenAi.ExtraModels = LlmModels.Clean(s.AzureOpenAi.ExtraModels, s.AzureOpenAi.Deployment);
+        s.Anthropic.ExtraModels = LlmModels.Clean(s.Anthropic.ExtraModels, s.Anthropic.Model);
+        s.AzureFoundry.ExtraModels = LlmModels.Clean(s.AzureFoundry.ExtraModels, s.AzureFoundry.Model);
+        s.OpenAi.ExtraModels = LlmModels.Clean(s.OpenAi.ExtraModels, s.OpenAi.Model);
+        static bool Valid(string? id) => id is { Length: > 0 and <= 240 } && id.Contains(':') && !id.Any(char.IsControl);
+        s.DefaultModel = Valid(s.DefaultModel) ? s.DefaultModel!.Trim() : null;
+        s.ReportAdminModels = (s.ReportAdminModels ?? []).Where(Valid).Select(x => x.Trim()).Distinct(StringComparer.Ordinal).Take(100).ToList();
     }
 
     private static void KeepFoundry(LlmSettings incoming, LlmSettings current)
@@ -280,22 +293,27 @@ public sealed class SettingsService(ISettingsStore store)
                 Organization = s.Llm.OpenAi?.Organization,
                 Project = s.Llm.OpenAi?.Project,
                 ApiKey = string.IsNullOrEmpty(s.Llm.OpenAi?.ApiKey) ? null : Mask,
+                ExtraModels = s.Llm.OpenAi?.ExtraModels ?? [],
             },
             Temperature = s.Llm.Temperature,
             MaxOutputTokens = s.Llm.MaxOutputTokens,
             DesignGuide = s.Llm.DesignGuide,
+            DefaultModel = s.Llm.DefaultModel,
+            ReportAdminModels = s.Llm.ReportAdminModels ?? [],
             AzureOpenAi = new AzureOpenAiSettings
             {
                 Endpoint = s.Llm.AzureOpenAi.Endpoint,
                 Deployment = s.Llm.AzureOpenAi.Deployment,
                 ApiVersion = s.Llm.AzureOpenAi.ApiVersion,
                 ApiKey = string.IsNullOrEmpty(s.Llm.AzureOpenAi.ApiKey) ? null : Mask,
+                ExtraModels = s.Llm.AzureOpenAi.ExtraModels ?? [],
             },
             Anthropic = new AnthropicSettings
             {
                 Model = s.Llm.Anthropic.Model,
                 BaseUrl = s.Llm.Anthropic.BaseUrl,
                 ApiKey = string.IsNullOrEmpty(s.Llm.Anthropic.ApiKey) ? null : Mask,
+                ExtraModels = s.Llm.Anthropic.ExtraModels ?? [],
             },
             AzureFoundry = new AzureFoundrySettings
             {
@@ -308,6 +326,7 @@ public sealed class SettingsService(ISettingsStore store)
                 TokenScope = s.Llm.AzureFoundry.TokenScope,
                 ApiKey = string.IsNullOrEmpty(s.Llm.AzureFoundry.ApiKey) ? null : Mask,
                 ClientSecret = string.IsNullOrEmpty(s.Llm.AzureFoundry.ClientSecret) ? null : Mask,
+                ExtraModels = s.Llm.AzureFoundry.ExtraModels ?? [],
             },
         },
         Sources = s.Sources.Select(MaskSource).ToList(),

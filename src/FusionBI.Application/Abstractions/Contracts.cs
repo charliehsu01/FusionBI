@@ -167,7 +167,18 @@ public sealed record ReportSummary(string Id, string Title, string? Description,
     ReportAccessLevel MyAccess = ReportAccessLevel.None,
     string? OwnerName = null,
     /// <summary>有分享給別人或所有人</summary>
-    bool Shared = false);
+    bool Shared = false,
+    /// <summary>是自己建立的報表（首頁「我的報表」）；沒有擁有者的舊報表對系統管理員也算自己的</summary>
+    bool Mine = false,
+    /// <summary>別人的報表怎麼分享給我：user = 指定分享給我、everyone = 分享給所有人；null = 不是分享來的（自己的，或系統管理員看到的）</summary>
+    string? SharedVia = null,
+    /// <summary>自己的報表分享給幾個人（只回傳給能管理的人）</summary>
+    int ShareCount = 0,
+    /// <summary>自己的報表有分享給所有人</summary>
+    bool SharedEveryone = false,
+    /// <summary>最後一次發佈快照的時間與到期時間（沒有發佈過 = null）</summary>
+    DateTimeOffset? SnapshotPublishedAt = null,
+    DateTimeOffset? SnapshotExpiresAt = null);
 
 public interface IReportRepository
 {
@@ -282,6 +293,9 @@ public interface ILlmClientFactory
 }
 
 public sealed class LlmNotConfiguredException() : InvalidOperationException("尚未設定 AI 模型。請到「設定 → AI 模型」選擇 OpenAI、Azure OpenAI、Azure AI Foundry 或 Anthropic Claude 並填入金鑰。");
+
+/// <summary>報表還沒有資料集：Copilot 只能用報表加入的資料集，不能產生報表（也不會改用範例資料）。</summary>
+public sealed class NoReportDatasetsException() : ArgumentException("這份報表還沒有資料集。請先按「加入資料集」選擇要用的資料，Copilot 只會用報表加入的資料集。");
 
 public sealed class LlmProviderException(string message, Exception? inner = null) : Exception(message, inner)
 {

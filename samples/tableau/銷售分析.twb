@@ -1,0 +1,1227 @@
+<?xml version='1.0' encoding='utf-8' ?>
+
+<workbook xmlns:user="http://www.tableausoftware.com/xml/user" original-version="18.1" source-build="2024.1.3 (20241.24.0510.0916)" source-platform="win" version="18.1">
+  <document-format-change-manifest>
+    <_.fcp.ObjectModelEncapsulateLegacy.true...ObjectModelEncapsulateLegacy />
+    <_.fcp.ObjectModelTableType.true...ObjectModelTableType />
+    <SheetIdentifierTracking />
+    <WindowsPersistSimpleIdentifiers />
+  </document-format-change-manifest>
+  <preferences>
+    <preference name="ui.encoding.shelf.height" value="24" />
+  </preferences>
+  <repository-location id="SalesAnalysis" path="/t/corp/workbooks" revision="1.4" site="corp" />
+  <datasources>
+    <datasource hasconnection="false" inline="true" name="Parameters" version="18.1">
+      <aliases enabled="yes" />
+      <column caption="前 N 名" datatype="integer" name="[Parameter 1]" param-domain-type="range" role="measure" type="quantitative" value="10">
+        <calculation class="tableau" formula="10" />
+        <range granularity="5" max="30" min="5" />
+      </column>
+      <column caption="分析指標" datatype="string" name="[Parameter 2]" param-domain-type="list" role="measure" type="nominal" value="&quot;銷售額&quot;">
+        <calculation class="tableau" formula="&quot;銷售額&quot;" />
+        <members>
+          <member value="&quot;銷售額&quot;" />
+          <member value="&quot;利潤&quot;" />
+          <member value="&quot;數量&quot;" />
+        </members>
+      </column>
+      <column caption="起始月份" datatype="date" name="[Parameter 3]" param-domain-type="any" role="measure" type="quantitative" value="#2025-01-01#">
+        <calculation class="tableau" formula="#2025-01-01#" />
+      </column>
+    </datasource>
+    <datasource caption="銷售資料" inline="true" name="federated.0k2m9x41a8d1xt1b3zq7c0" version="18.1">
+      <connection class="federated">
+        <named-connections>
+          <named-connection caption="sql-bi.corp.example.local" name="sqlserver.0yq1u6l1s5n9ar17d0pmk">
+            <connection authentication="sqlserver" class="sqlserver" dbname="SalesDW" odbc-native-protocol="" one-time-sql="" server="sql-bi.corp.example.local" username="tableau_reader" workgroup_auth_mode="as-is" />
+          </named-connection>
+        </named-connections>
+        <_.fcp.ObjectModelEncapsulateLegacy.false...relation join="inner" type="join">
+          <clause type="join">
+            <expression op="=">
+              <expression op="[orders].[product_id]" />
+              <expression op="[products].[product_id]" />
+            </expression>
+          </clause>
+          <relation join="inner" type="join">
+            <clause type="join">
+              <expression op="=">
+                <expression op="[orders].[customer_id]" />
+                <expression op="[customers].[customer_id]" />
+              </expression>
+            </clause>
+            <relation connection="sqlserver.0yq1u6l1s5n9ar17d0pmk" name="orders" table="[dbo].[orders]" type="table" />
+            <relation connection="sqlserver.0yq1u6l1s5n9ar17d0pmk" name="customers" table="[dbo].[customers]" type="table" />
+          </relation>
+          <relation connection="sqlserver.0yq1u6l1s5n9ar17d0pmk" name="products" table="[dbo].[products]" type="table" />
+        </_.fcp.ObjectModelEncapsulateLegacy.false...relation>
+        <_.fcp.ObjectModelEncapsulateLegacy.true...relation connection="sqlserver.0yq1u6l1s5n9ar17d0pmk" name="orders" table="[dbo].[orders]" type="table" />
+        <cols>
+          <map key="[order_id]" value="[orders].[order_id]" />
+          <map key="[order_date]" value="[orders].[order_date]" />
+          <map key="[ship_date]" value="[orders].[ship_date]" />
+          <map key="[customer_id]" value="[orders].[customer_id]" />
+          <map key="[product_id]" value="[orders].[product_id]" />
+          <map key="[quantity]" value="[orders].[quantity]" />
+          <map key="[discount]" value="[orders].[discount]" />
+          <map key="[sales]" value="[orders].[sales]" />
+          <map key="[profit]" value="[orders].[profit]" />
+          <map key="[shipping_cost]" value="[orders].[shipping_cost]" />
+          <map key="[customer_id (customers)]" value="[customers].[customer_id]" />
+          <map key="[customer_name]" value="[customers].[customer_name]" />
+          <map key="[segment]" value="[customers].[segment]" />
+          <map key="[city]" value="[customers].[city]" />
+          <map key="[region]" value="[customers].[region]" />
+          <map key="[sales_rep]" value="[customers].[sales_rep]" />
+          <map key="[product_id (products)]" value="[products].[product_id]" />
+          <map key="[product_name]" value="[products].[product_name]" />
+          <map key="[category]" value="[products].[category]" />
+          <map key="[sub_category]" value="[products].[sub_category]" />
+          <map key="[unit_price]" value="[products].[unit_price]" />
+        </cols>
+        <metadata-records>
+          <metadata-record class="column">
+            <remote-name>order_id</remote-name>
+            <remote-type>3</remote-type>
+            <local-name>[order_id]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>order_id</remote-alias>
+            <ordinal>1</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>order_date</remote-name>
+            <remote-type>7</remote-type>
+            <local-name>[order_date]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>order_date</remote-alias>
+            <ordinal>2</ordinal>
+            <local-type>date</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>ship_date</remote-name>
+            <remote-type>7</remote-type>
+            <local-name>[ship_date]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>ship_date</remote-alias>
+            <ordinal>3</ordinal>
+            <local-type>date</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>customer_id</remote-name>
+            <remote-type>3</remote-type>
+            <local-name>[customer_id]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>customer_id</remote-alias>
+            <ordinal>4</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>product_id</remote-name>
+            <remote-type>3</remote-type>
+            <local-name>[product_id]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>product_id</remote-alias>
+            <ordinal>5</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>quantity</remote-name>
+            <remote-type>3</remote-type>
+            <local-name>[quantity]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>quantity</remote-alias>
+            <ordinal>6</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>discount</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[discount]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>discount</remote-alias>
+            <ordinal>7</ordinal>
+            <local-type>real</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>sales</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[sales]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>sales</remote-alias>
+            <ordinal>8</ordinal>
+            <local-type>real</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>profit</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[profit]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>profit</remote-alias>
+            <ordinal>9</ordinal>
+            <local-type>real</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>shipping_cost</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[shipping_cost]</local-name>
+            <parent-name>[orders]</parent-name>
+            <remote-alias>shipping_cost</remote-alias>
+            <ordinal>10</ordinal>
+            <local-type>real</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>customer_id</remote-name>
+            <remote-type>3</remote-type>
+            <local-name>[customer_id (customers)]</local-name>
+            <parent-name>[customers]</parent-name>
+            <remote-alias>customer_id</remote-alias>
+            <ordinal>11</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[customers_2F7B9D1C4E6A4B38B0D5C7E9A1F3B5D2]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>customer_name</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[customer_name]</local-name>
+            <parent-name>[customers]</parent-name>
+            <remote-alias>customer_name</remote-alias>
+            <ordinal>12</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[customers_2F7B9D1C4E6A4B38B0D5C7E9A1F3B5D2]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>segment</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[segment]</local-name>
+            <parent-name>[customers]</parent-name>
+            <remote-alias>segment</remote-alias>
+            <ordinal>13</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[customers_2F7B9D1C4E6A4B38B0D5C7E9A1F3B5D2]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>city</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[city]</local-name>
+            <parent-name>[customers]</parent-name>
+            <remote-alias>city</remote-alias>
+            <ordinal>14</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[customers_2F7B9D1C4E6A4B38B0D5C7E9A1F3B5D2]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>region</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[region]</local-name>
+            <parent-name>[customers]</parent-name>
+            <remote-alias>region</remote-alias>
+            <ordinal>15</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[customers_2F7B9D1C4E6A4B38B0D5C7E9A1F3B5D2]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>sales_rep</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[sales_rep]</local-name>
+            <parent-name>[customers]</parent-name>
+            <remote-alias>sales_rep</remote-alias>
+            <ordinal>16</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[customers_2F7B9D1C4E6A4B38B0D5C7E9A1F3B5D2]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>product_id</remote-name>
+            <remote-type>3</remote-type>
+            <local-name>[product_id (products)]</local-name>
+            <parent-name>[products]</parent-name>
+            <remote-alias>product_id</remote-alias>
+            <ordinal>17</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[products_5A3E8C1F7B2D4C69A4E0B6D8F2C1E9A7]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>product_name</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[product_name]</local-name>
+            <parent-name>[products]</parent-name>
+            <remote-alias>product_name</remote-alias>
+            <ordinal>18</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[products_5A3E8C1F7B2D4C69A4E0B6D8F2C1E9A7]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>category</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[category]</local-name>
+            <parent-name>[products]</parent-name>
+            <remote-alias>category</remote-alias>
+            <ordinal>19</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[products_5A3E8C1F7B2D4C69A4E0B6D8F2C1E9A7]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>sub_category</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[sub_category]</local-name>
+            <parent-name>[products]</parent-name>
+            <remote-alias>sub_category</remote-alias>
+            <ordinal>20</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[products_5A3E8C1F7B2D4C69A4E0B6D8F2C1E9A7]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>unit_price</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[unit_price]</local-name>
+            <parent-name>[products]</parent-name>
+            <remote-alias>unit_price</remote-alias>
+            <ordinal>21</ordinal>
+            <local-type>real</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <_.fcp.ObjectModelEncapsulateLegacy.true...object-id>[products_5A3E8C1F7B2D4C69A4E0B6D8F2C1E9A7]</_.fcp.ObjectModelEncapsulateLegacy.true...object-id>
+          </metadata-record>
+        </metadata-records>
+      </connection>
+      <aliases enabled="yes" />
+      <column caption="訂單編號" datatype="integer" name="[order_id]" role="dimension" type="ordinal" />
+      <column caption="訂單日期" datatype="date" name="[order_date]" role="dimension" type="ordinal" />
+      <column caption="出貨日期" datatype="date" name="[ship_date]" role="dimension" type="ordinal" />
+      <column caption="數量" datatype="integer" name="[quantity]" role="measure" type="quantitative" />
+      <column caption="折扣" datatype="real" name="[discount]" role="measure" type="quantitative" default-format="p0%" />
+      <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" default-format="n#,##0" />
+      <column caption="利潤" datatype="real" name="[profit]" role="measure" type="quantitative" default-format="n#,##0" />
+      <column caption="運費" datatype="real" name="[shipping_cost]" role="measure" type="quantitative" default-format="n#,##0" hidden="true" />
+      <column caption="客戶名稱" datatype="string" name="[customer_name]" role="dimension" type="nominal" />
+      <column caption="客群" datatype="string" name="[segment]" role="dimension" type="nominal">
+        <aliases>
+          <alias key="&quot;Corporate&quot;" value="企業" />
+          <alias key="&quot;Consumer&quot;" value="個人" />
+          <alias key="&quot;Home Office&quot;" value="小型辦公室" />
+        </aliases>
+      </column>
+      <column caption="城市" datatype="string" name="[city]" role="dimension" type="nominal" semantic-role="[City].[Name]" />
+      <column caption="區域" datatype="string" name="[region]" role="dimension" type="nominal" />
+      <column caption="業務" datatype="string" name="[sales_rep]" role="dimension" type="nominal" />
+      <column caption="商品名稱" datatype="string" name="[product_name]" role="dimension" type="nominal" />
+      <column caption="類別" datatype="string" name="[category]" role="dimension" type="nominal" />
+      <column caption="子類別" datatype="string" name="[sub_category]" role="dimension" type="nominal" />
+      <column caption="單價" datatype="real" name="[unit_price]" role="measure" type="quantitative" default-format="n#,##0" />
+      <column caption="利潤率" datatype="real" name="[Calculation_1024508918011904]" role="measure" type="quantitative" default-format="p0.0%">
+        <calculation class="tableau" formula="SUM([profit]) / SUM([sales])" />
+      </column>
+      <column caption="出貨天數" datatype="integer" name="[Calculation_1024508918034433]" role="measure" type="quantitative">
+        <calculation class="tableau" formula="DATEDIFF('day', [order_date], [ship_date])" />
+      </column>
+      <column caption="訂單規模" datatype="string" name="[Calculation_1024508918047746]" role="dimension" type="nominal">
+        <calculation class="tableau" formula="IF [sales] &gt;= 50000 THEN '大單'&#10;ELSEIF [sales] &gt;= 10000 THEN '中單'&#10;ELSE '一般' END" />
+      </column>
+      <column caption="客群中文" datatype="string" name="[Calculation_1024508918059011]" role="dimension" type="nominal">
+        <calculation class="tableau" formula="CASE [segment]&#10;WHEN 'Corporate' THEN '企業'&#10;WHEN 'Consumer' THEN '個人'&#10;ELSE '小型辦公室' END" />
+      </column>
+      <column caption="運費佔比" datatype="real" name="[Calculation_1024508918062596]" role="measure" type="quantitative" default-format="p0.0%">
+        <calculation class="tableau" formula="IIF(SUM([sales]) = 0, 0, SUM([shipping_cost]) / SUM([sales]))" />
+      </column>
+      <column caption="城市區域" datatype="string" name="[Calculation_1024508918077189]" role="dimension" type="nominal">
+        <calculation class="tableau" formula="[city] + ' / ' + [region]" />
+      </column>
+      <column caption="訂單數" datatype="integer" name="[Calculation_1024508918080774]" role="measure" type="quantitative">
+        <calculation class="tableau" formula="COUNTD([order_id])" />
+      </column>
+      <column caption="客戶首購日" datatype="date" name="[Calculation_1024508918094215]" role="dimension" type="ordinal">
+        <calculation class="tableau" formula="{ FIXED [customer_id] : MIN([order_date]) }" />
+      </column>
+      <column caption="新客戶" datatype="boolean" name="[Calculation_1024508918107528]" role="dimension" type="nominal">
+        <calculation class="tableau" formula="YEAR([Calculation_1024508918094215]) = YEAR([order_date])" />
+      </column>
+      <column caption="累計銷售" datatype="real" name="[Calculation_1024508918111877]" role="measure" type="quantitative">
+        <calculation class="tableau" formula="RUNNING_SUM(SUM([sales]))" />
+        <table-calc ordering_type="Rows" />
+      </column>
+      <column caption="去年同期銷售" datatype="real" name="[Calculation_1024508918125090]" role="measure" type="quantitative">
+        <calculation class="tableau" formula="LOOKUP(ZN(SUM([sales])), -12)" />
+        <table-calc ordering_type="Rows" />
+      </column>
+      <column caption="年增率" datatype="real" name="[Calculation_1024508918136451]" role="measure" type="quantitative" default-format="p0.0%">
+        <calculation class="tableau" formula="(ZN(SUM([sales])) - [Calculation_1024508918125090]) / ABS([Calculation_1024508918125090])" />
+        <table-calc ordering_type="Rows" />
+      </column>
+      <column caption="銷售排名" datatype="integer" name="[Calculation_1024508918140932]" role="measure" type="quantitative">
+        <calculation class="tableau" formula="RANK(SUM([sales]))" />
+        <table-calc ordering_type="Rows" />
+      </column>
+      <column caption="只看自己的區域" datatype="boolean" name="[Calculation_1024508918153217]" role="dimension" type="nominal">
+        <calculation class="tableau" formula="USERNAME() = [sales_rep] OR ISMEMBEROF('業務主管')" />
+      </column>
+      <column caption="折扣後單價" datatype="real" name="[Calculation_1024508918164580]" role="measure" type="quantitative">
+        <calculation class="tableau" formula="SUM([sales]) / SUM([quantity])" />
+      </column>
+      <column caption="訂單月份" datatype="date" name="[Calculation_1024508918177903]" role="dimension" type="ordinal">
+        <calculation class="tableau" formula="DATETRUNC('month', [order_date])" />
+      </column>
+      <column-instance column="[region]" derivation="None" name="[none:region:nk]" pivot="key" type="nominal" />
+      <layout dim-ordering="alphabetic" measure-ordering="alphabetic" show-structure="true" />
+      <semantic-values>
+        <semantic-value key="[Country].[Name]" value="&quot;台灣&quot;" />
+      </semantic-values>
+      <filter class="categorical" column="[Calculation_1024508918153217]" filter-group="14">
+        <groupfilter function="member" level="[Calculation_1024508918153217]" member="true" user:ui-domain="database" user:ui-enumeration="inclusive" user:ui-marker="enumerate" />
+      </filter>
+      <_.fcp.ObjectModelTableType.true...column caption="orders" datatype="table" name="[__tableau_internal_object_id__].[orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6]" role="measure" type="quantitative" />
+      <_.fcp.ObjectModelTableType.true...column caption="customers" datatype="table" name="[__tableau_internal_object_id__].[customers_2F7B9D1C4E6A4B38B0D5C7E9A1F3B5D2]" role="measure" type="quantitative" />
+      <_.fcp.ObjectModelTableType.true...column caption="products" datatype="table" name="[__tableau_internal_object_id__].[products_5A3E8C1F7B2D4C69A4E0B6D8F2C1E9A7]" role="measure" type="quantitative" />
+      <_.fcp.ObjectModelEncapsulateLegacy.true...object-graph>
+        <objects>
+          <object caption="orders" id="orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6">
+            <properties context="">
+              <relation connection="sqlserver.0yq1u6l1s5n9ar17d0pmk" name="orders" table="[dbo].[orders]" type="table" />
+            </properties>
+          </object>
+          <object caption="customers" id="customers_2F7B9D1C4E6A4B38B0D5C7E9A1F3B5D2">
+            <properties context="">
+              <relation connection="sqlserver.0yq1u6l1s5n9ar17d0pmk" name="customers" table="[dbo].[customers]" type="table" />
+            </properties>
+          </object>
+          <object caption="products" id="products_5A3E8C1F7B2D4C69A4E0B6D8F2C1E9A7">
+            <properties context="">
+              <relation connection="sqlserver.0yq1u6l1s5n9ar17d0pmk" name="products" table="[dbo].[products]" type="table" />
+            </properties>
+          </object>
+        </objects>
+        <relationships>
+          <relationship>
+            <expression op="=">
+              <expression op="[customer_id]" />
+              <expression op="[customer_id (customers)]" />
+            </expression>
+            <first-end-point object-id="orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6" />
+            <second-end-point object-id="customers_2F7B9D1C4E6A4B38B0D5C7E9A1F3B5D2" />
+          </relationship>
+          <relationship>
+            <expression op="=">
+              <expression op="[product_id]" />
+              <expression op="[product_id (products)]" />
+            </expression>
+            <first-end-point object-id="orders_8C1A6F2E0B7D4E59A3C1F0B2D9E4A7C6" />
+            <second-end-point object-id="products_5A3E8C1F7B2D4C69A4E0B6D8F2C1E9A7" />
+          </relationship>
+        </relationships>
+      </_.fcp.ObjectModelEncapsulateLegacy.true...object-graph>
+    </datasource>
+    <datasource caption="業績目標（自訂 SQL）" inline="true" name="federated.1p8v3n05w2h7gq1d6m4ra9" version="18.1">
+      <connection class="federated">
+        <named-connections>
+          <named-connection caption="sql-bi.corp.example.local" name="sqlserver.0yq1u6l1s5n9ar17d0pmk">
+            <connection authentication="sqlserver" class="sqlserver" dbname="SalesDW" server="sql-bi.corp.example.local" username="tableau_reader" />
+          </named-connection>
+        </named-connections>
+        <relation connection="sqlserver.0yq1u6l1s5n9ar17d0pmk" name="自訂 SQL 查詢" type="text">SELECT t.region,
+       t.target_month,
+       t.target_amount,
+       SUM(o.sales) AS actual_amount
+FROM dbo.sales_targets t
+LEFT JOIN dbo.customers c ON c.region = t.region
+LEFT JOIN dbo.orders o ON o.customer_id = c.customer_id
+     AND o.order_date &gt;= t.target_month
+     AND o.order_date &lt; DATEADD(month, 1, t.target_month)
+WHERE t.target_month &gt;= &lt;[Parameters].[Parameter 3]&gt;
+GROUP BY t.region, t.target_month, t.target_amount</relation>
+        <metadata-records>
+          <metadata-record class="column">
+            <remote-name>region</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[region]</local-name>
+            <parent-name>[自訂 SQL 查詢]</parent-name>
+            <ordinal>1</ordinal>
+            <local-type>string</local-type>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>target_month</remote-name>
+            <remote-type>7</remote-type>
+            <local-name>[target_month]</local-name>
+            <parent-name>[自訂 SQL 查詢]</parent-name>
+            <ordinal>2</ordinal>
+            <local-type>date</local-type>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>target_amount</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[target_amount]</local-name>
+            <parent-name>[自訂 SQL 查詢]</parent-name>
+            <ordinal>3</ordinal>
+            <local-type>real</local-type>
+          </metadata-record>
+          <metadata-record class="column">
+            <remote-name>actual_amount</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[actual_amount]</local-name>
+            <parent-name>[自訂 SQL 查詢]</parent-name>
+            <ordinal>4</ordinal>
+            <local-type>real</local-type>
+          </metadata-record>
+        </metadata-records>
+      </connection>
+      <aliases enabled="yes" />
+      <column caption="區域" datatype="string" name="[region]" role="dimension" type="nominal" />
+      <column caption="目標月份" datatype="date" name="[target_month]" role="dimension" type="ordinal" />
+      <column caption="目標金額" datatype="real" name="[target_amount]" role="measure" type="quantitative" />
+      <column caption="實際金額" datatype="real" name="[actual_amount]" role="measure" type="quantitative" />
+      <column caption="達成率" datatype="real" name="[Calculation_2048117735120384]" role="measure" type="quantitative" default-format="p0%">
+        <calculation class="tableau" formula="SUM([actual_amount]) / SUM([target_amount])" />
+      </column>
+    </datasource>
+  </datasources>
+  <worksheets>
+    <worksheet name="KPI 銷售額">
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run>總銷售額</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Text" />
+            <encodings>
+              <text column="[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows />
+        <cols />
+      </table>
+      <simple-id uuid="{7732357D-0000-4000-8000-000000000007}" />
+    </worksheet>
+    <worksheet name="KPI 利潤率">
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run>利潤率</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="利潤率" datatype="real" name="[Calculation_1024508918011904]" role="measure" type="quantitative">
+              <calculation class="tableau" formula="SUM([profit]) / SUM([sales])" />
+            </column>
+            <column-instance column="[Calculation_1024508918011904]" derivation="User" name="[usr:Calculation_1024508918011904:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Text" />
+            <encodings>
+              <text column="[federated.0k2m9x41a8d1xt1b3zq7c0].[usr:Calculation_1024508918011904:qk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows />
+        <cols />
+      </table>
+      <simple-id uuid="{396D0541-0000-4000-8000-000000000007}" />
+    </worksheet>
+    <worksheet name="KPI 訂單數">
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run>訂單數</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="訂單數" datatype="integer" name="[Calculation_1024508918080774]" role="measure" type="quantitative">
+              <calculation class="tableau" formula="COUNTD([order_id])" />
+            </column>
+            <column-instance column="[Calculation_1024508918080774]" derivation="User" name="[usr:Calculation_1024508918080774:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Text" />
+            <encodings>
+              <text column="[federated.0k2m9x41a8d1xt1b3zq7c0].[usr:Calculation_1024508918080774:qk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows />
+        <cols />
+      </table>
+      <simple-id uuid="{BD44ED69-0000-4000-8000-000000000007}" />
+    </worksheet>
+    <worksheet name="各類別銷售">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="類別" datatype="string" name="[category]" role="dimension" type="nominal" />
+            <column-instance column="[category]" derivation="None" name="[none:category:nk]" pivot="key" type="nominal" />
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <sort class="computed" column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:category:nk]" direction="DESC" using="[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]" />
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Bar" />
+            <encodings>
+              <color column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:category:nk]" />
+              <text column="[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>[federated.0k2m9x41a8d1xt1b3zq7c0].[none:category:nk]</rows>
+        <cols>[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]</cols>
+      </table>
+      <simple-id uuid="{736C9172-0000-4000-8000-000000000005}" />
+    </worksheet>
+    <worksheet name="月銷售趨勢">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="訂單日期" datatype="date" name="[order_date]" role="dimension" type="ordinal" />
+            <column-instance column="[order_date]" derivation="Month-Trunc" name="[tmn:order_date:qk]" pivot="key" type="quantitative" />
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+            <column caption="利潤" datatype="real" name="[profit]" role="measure" type="quantitative" />
+            <column-instance column="[profit]" derivation="Sum" name="[sum:profit:qk]" pivot="key" type="quantitative" />
+            <column caption="利潤率" datatype="real" name="[Calculation_1024508918011904]" role="measure" type="quantitative">
+              <calculation class="tableau" formula="SUM([profit]) / SUM([sales])" />
+            </column>
+            <column-instance column="[Calculation_1024508918011904]" derivation="User" name="[usr:Calculation_1024508918011904:qk]" pivot="key" type="quantitative" />
+            <column-instance column="[order_date]" derivation="None" name="[none:order_date:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <filter class="quantitative" column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:order_date:qk]" included-values="in-range">
+            <min>#2024-01-01#</min>
+            <max>#2025-12-31#</max>
+          </filter>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Line" />
+            <encodings>
+              <tooltip column="[federated.0k2m9x41a8d1xt1b3zq7c0].[usr:Calculation_1024508918011904:qk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>([federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk] + [federated.0k2m9x41a8d1xt1b3zq7c0].[sum:profit:qk])</rows>
+        <cols>[federated.0k2m9x41a8d1xt1b3zq7c0].[tmn:order_date:qk]</cols>
+      </table>
+      <simple-id uuid="{8EA30094-0000-4000-8000-000000000005}" />
+    </worksheet>
+    <worksheet name="區域銷售佔比">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="區域" datatype="string" name="[region]" role="dimension" type="nominal" />
+            <column-instance column="[region]" derivation="None" name="[none:region:nk]" pivot="key" type="nominal" />
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Pie" />
+            <encodings>
+              <color column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:region:nk]" />
+              <wedge-size column="[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]" />
+              <text column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:region:nk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows />
+        <cols />
+      </table>
+      <simple-id uuid="{456D9533-0000-4000-8000-000000000006}" />
+    </worksheet>
+    <worksheet name="各區月銷售">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="訂單日期" datatype="date" name="[order_date]" role="dimension" type="ordinal" />
+            <column-instance column="[order_date]" derivation="Month-Trunc" name="[tmn:order_date:qk]" pivot="key" type="quantitative" />
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+            <column caption="區域" datatype="string" name="[region]" role="dimension" type="nominal" />
+            <column-instance column="[region]" derivation="None" name="[none:region:nk]" pivot="key" type="nominal" />
+          </datasource-dependencies>
+          <filter class="categorical" column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:region:nk]">
+            <groupfilter function="union" user:ui-domain="database" user:ui-enumeration="inclusive" user:ui-marker="enumerate">
+              <groupfilter function="member" level="[none:region:nk]" member="&quot;北區&quot;" />
+              <groupfilter function="member" level="[none:region:nk]" member="&quot;中區&quot;" />
+              <groupfilter function="member" level="[none:region:nk]" member="&quot;南區&quot;" />
+              <groupfilter function="member" level="[none:region:nk]" member="&quot;東區&quot;" />
+            </groupfilter>
+          </filter>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Bar" />
+            <encodings>
+              <color column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:region:nk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]</rows>
+        <cols>[federated.0k2m9x41a8d1xt1b3zq7c0].[tmn:order_date:qk]</cols>
+      </table>
+      <simple-id uuid="{AC912BF0-0000-4000-8000-000000000005}" />
+    </worksheet>
+    <worksheet name="前 N 名商品">
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run>銷售前 &lt;[Parameters].[Parameter 1]&gt; 名商品</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+            <datasource name="Parameters" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="商品名稱" datatype="string" name="[product_name]" role="dimension" type="nominal" />
+            <column-instance column="[product_name]" derivation="None" name="[none:product_name:nk]" pivot="key" type="nominal" />
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <filter class="categorical" column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:product_name:nk]">
+            <groupfilter count="[Parameters].[Parameter 1]" end="top" function="end" units="records" user:ui-marker="end" user:ui-top-by-field="true">
+              <groupfilter direction="DESC" expression="SUM([sales])" function="order" user:ui-marker="order">
+                <groupfilter function="level-members" level="[none:product_name:nk]" user:ui-enumeration="all" user:ui-marker="enumerate" />
+              </groupfilter>
+            </groupfilter>
+          </filter>
+          <sort class="computed" column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:product_name:nk]" direction="DESC" using="[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]" />
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Bar" />
+          </pane>
+        </panes>
+        <rows>[federated.0k2m9x41a8d1xt1b3zq7c0].[none:product_name:nk]</rows>
+        <cols>[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]</cols>
+      </table>
+      <simple-id uuid="{BF9BFFCB-0000-4000-8000-000000000007}" />
+    </worksheet>
+    <worksheet name="訂單明細">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="訂單編號" datatype="integer" name="[order_id]" role="dimension" type="ordinal" />
+            <column-instance column="[order_id]" derivation="None" name="[none:order_id:ok]" pivot="key" type="ordinal" />
+            <column caption="訂單日期" datatype="date" name="[order_date]" role="dimension" type="ordinal" />
+            <column-instance column="[order_date]" derivation="Day-Trunc" name="[tdy:order_date:ok]" pivot="key" type="ordinal" />
+            <column caption="客戶名稱" datatype="string" name="[customer_name]" role="dimension" type="nominal" />
+            <column-instance column="[customer_name]" derivation="None" name="[none:customer_name:nk]" pivot="key" type="nominal" />
+            <column caption="商品名稱" datatype="string" name="[product_name]" role="dimension" type="nominal" />
+            <column-instance column="[product_name]" derivation="None" name="[none:product_name:nk]" pivot="key" type="nominal" />
+            <column caption="數量" datatype="integer" name="[quantity]" role="measure" type="quantitative" />
+            <column-instance column="[quantity]" derivation="Sum" name="[sum:quantity:qk]" pivot="key" type="quantitative" />
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+            <column caption="利潤" datatype="real" name="[profit]" role="measure" type="quantitative" />
+            <column-instance column="[profit]" derivation="Sum" name="[sum:profit:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <filter class="categorical" column="[federated.0k2m9x41a8d1xt1b3zq7c0].[:Measure Names]">
+            <groupfilter function="union" user:ui-enumeration="inclusive" user:ui-marker="enumerate">
+              <groupfilter function="member" level="[:Measure Names]" member="&quot;[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:quantity:qk]&quot;" />
+              <groupfilter function="member" level="[:Measure Names]" member="&quot;[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]&quot;" />
+              <groupfilter function="member" level="[:Measure Names]" member="&quot;[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:profit:qk]&quot;" />
+            </groupfilter>
+          </filter>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Text" />
+            <encodings>
+              <text column="[federated.0k2m9x41a8d1xt1b3zq7c0].[Multiple Values]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>([federated.0k2m9x41a8d1xt1b3zq7c0].[none:order_id:ok] / [federated.0k2m9x41a8d1xt1b3zq7c0].[tdy:order_date:ok] / [federated.0k2m9x41a8d1xt1b3zq7c0].[none:customer_name:nk] / [federated.0k2m9x41a8d1xt1b3zq7c0].[none:product_name:nk])</rows>
+        <cols>[federated.0k2m9x41a8d1xt1b3zq7c0].[:Measure Names]</cols>
+      </table>
+      <simple-id uuid="{D950ABFA-0000-4000-8000-000000000004}" />
+    </worksheet>
+    <worksheet name="客戶分布地圖">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="城市" datatype="string" name="[city]" role="dimension" type="nominal" />
+            <column-instance column="[city]" derivation="None" name="[none:city:nk]" pivot="key" type="nominal" />
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+            <column caption="區域" datatype="string" name="[region]" role="dimension" type="nominal" />
+            <column-instance column="[region]" derivation="None" name="[none:region:nk]" pivot="key" type="nominal" />
+          </datasource-dependencies>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Circle" />
+            <encodings>
+              <lod column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:city:nk]" />
+              <size column="[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]" />
+              <color column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:region:nk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>[federated.0k2m9x41a8d1xt1b3zq7c0].[Latitude (generated)]</rows>
+        <cols>[federated.0k2m9x41a8d1xt1b3zq7c0].[Longitude (generated)]</cols>
+      </table>
+      <simple-id uuid="{54487AA5-0000-4000-8000-000000000006}" />
+    </worksheet>
+    <worksheet name="出貨天數與銷售">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="出貨天數" datatype="integer" name="[Calculation_1024508918034433]" role="measure" type="quantitative">
+              <calculation class="tableau" formula="DATEDIFF('day', [order_date], [ship_date])" />
+            </column>
+            <column-instance column="[Calculation_1024508918034433]" derivation="Avg" name="[avg:Calculation_1024508918034433:qk]" pivot="key" type="quantitative" />
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+            <column caption="客戶名稱" datatype="string" name="[customer_name]" role="dimension" type="nominal" />
+            <column-instance column="[customer_name]" derivation="None" name="[none:customer_name:nk]" pivot="key" type="nominal" />
+            <column caption="客群中文" datatype="string" name="[Calculation_1024508918059011]" role="dimension" type="nominal">
+              <calculation class="tableau" formula="CASE [segment]&#10;WHEN 'Corporate' THEN '企業'&#10;WHEN 'Consumer' THEN '個人'&#10;ELSE '小型辦公室' END" />
+            </column>
+            <column-instance column="[Calculation_1024508918059011]" derivation="None" name="[none:Calculation_1024508918059011:nk]" pivot="key" type="nominal" />
+          </datasource-dependencies>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Circle" />
+            <encodings>
+              <lod column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:customer_name:nk]" />
+              <color column="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:Calculation_1024508918059011:nk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]</rows>
+        <cols>[federated.0k2m9x41a8d1xt1b3zq7c0].[avg:Calculation_1024508918034433:qk]</cols>
+      </table>
+      <simple-id uuid="{1736CF39-0000-4000-8000-000000000007}" />
+    </worksheet>
+    <worksheet name="累計銷售與年增率">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="訂單日期" datatype="date" name="[order_date]" role="dimension" type="ordinal" />
+            <column-instance column="[order_date]" derivation="Month-Trunc" name="[tmn:order_date:qk]" pivot="key" type="quantitative" />
+            <column caption="累計銷售" datatype="real" name="[Calculation_1024508918111877]" role="measure" type="quantitative">
+              <calculation class="tableau" formula="RUNNING_SUM(SUM([sales]))" />
+            </column>
+            <column-instance column="[Calculation_1024508918111877]" derivation="User" name="[usr:Calculation_1024508918111877:qk]" pivot="key" type="quantitative" />
+            <column caption="年增率" datatype="real" name="[Calculation_1024508918136451]" role="measure" type="quantitative">
+              <calculation class="tableau" formula="(ZN(SUM([sales])) - [Calculation_1024508918125090]) / ABS([Calculation_1024508918125090])" />
+            </column>
+            <column-instance column="[Calculation_1024508918136451]" derivation="User" name="[usr:Calculation_1024508918136451:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Line" />
+          </pane>
+        </panes>
+        <rows>([federated.0k2m9x41a8d1xt1b3zq7c0].[usr:Calculation_1024508918111877:qk] + [federated.0k2m9x41a8d1xt1b3zq7c0].[usr:Calculation_1024508918136451:qk])</rows>
+        <cols>[federated.0k2m9x41a8d1xt1b3zq7c0].[tmn:order_date:qk]</cols>
+      </table>
+      <simple-id uuid="{DDAD02C2-0000-4000-8000-000000000008}" />
+    </worksheet>
+    <worksheet name="各區目標達成">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="業績目標（自訂 SQL）" name="federated.1p8v3n05w2h7gq1d6m4ra9" />
+          </datasources>
+          <datasource-dependencies datasource="federated.1p8v3n05w2h7gq1d6m4ra9">
+            <column caption="區域" datatype="string" name="[region]" role="dimension" type="nominal" />
+            <column-instance column="[region]" derivation="None" name="[none:region:nk]" pivot="key" type="nominal" />
+            <column name="[Calculation_2048117735120384]" />
+            <column-instance column="[Calculation_2048117735120384]" derivation="User" name="[usr:Calculation_2048117735120384:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Bar" />
+            <encodings>
+              <color column="[federated.1p8v3n05w2h7gq1d6m4ra9].[usr:Calculation_2048117735120384:qk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>[federated.1p8v3n05w2h7gq1d6m4ra9].[none:region:nk]</rows>
+        <cols>[federated.1p8v3n05w2h7gq1d6m4ra9].[usr:Calculation_2048117735120384:qk]</cols>
+      </table>
+      <simple-id uuid="{5E26DBCC-0000-4000-8000-000000000006}" />
+    </worksheet>
+    <worksheet name="客群熱度">
+      <table>
+        <view>
+          <datasources>
+            <datasource caption="銷售資料" name="federated.0k2m9x41a8d1xt1b3zq7c0" />
+          </datasources>
+          <datasource-dependencies datasource="federated.0k2m9x41a8d1xt1b3zq7c0">
+            <column caption="客群中文" datatype="string" name="[Calculation_1024508918059011]" role="dimension" type="nominal">
+              <calculation class="tableau" formula="CASE [segment]&#10;WHEN 'Corporate' THEN '企業'&#10;WHEN 'Consumer' THEN '個人'&#10;ELSE '小型辦公室' END" />
+            </column>
+            <column-instance column="[Calculation_1024508918059011]" derivation="None" name="[none:Calculation_1024508918059011:nk]" pivot="key" type="nominal" />
+            <column caption="類別" datatype="string" name="[category]" role="dimension" type="nominal" />
+            <column-instance column="[category]" derivation="None" name="[none:category:nk]" pivot="key" type="nominal" />
+            <column caption="銷售額" datatype="real" name="[sales]" role="measure" type="quantitative" />
+            <column-instance column="[sales]" derivation="Sum" name="[sum:sales:qk]" pivot="key" type="quantitative" />
+          </datasource-dependencies>
+          <aggregation value="true" />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option="selection-relaxation-allow">
+            <view>
+              <breakdown value="auto" />
+            </view>
+            <mark class="Square" />
+            <encodings>
+              <color column="[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]" />
+              <text column="[federated.0k2m9x41a8d1xt1b3zq7c0].[sum:sales:qk]" />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>[federated.0k2m9x41a8d1xt1b3zq7c0].[none:Calculation_1024508918059011:nk]</rows>
+        <cols>[federated.0k2m9x41a8d1xt1b3zq7c0].[none:category:nk]</cols>
+      </table>
+      <simple-id uuid="{951533AC-0000-4000-8000-000000000004}" />
+    </worksheet>
+  </worksheets>
+  <dashboards>
+    <dashboard name="銷售總覽">
+      <style />
+      <size maxheight="800" maxwidth="1200" minheight="800" minwidth="1200" />
+      <zones>
+        <zone h="100000" id="1" w="100000" x="0" y="0" type-v2="layout-basic">
+          <zone h="6000" id="2" w="80000" x="800" y="1000" type-v2="text">
+            <formatted-text>
+              <run bold="true" fontsize="20">銷售總覽</run>
+            </formatted-text>
+          </zone>
+          <zone h="6000" id="3" w="14200" x="85000" y="1000" type-v2="bitmap" param="Image/logo.png" />
+          <zone h="14000" id="10" w="25600" x="800" y="8000" name="KPI 銷售額" show-title="true" />
+          <zone h="14000" id="11" w="25600" x="27000" y="8000" name="KPI 利潤率" show-title="true" />
+          <zone h="14000" id="12" w="25600" x="53200" y="8000" name="KPI 訂單數" show-title="true" />
+          <zone h="7000" id="20" w="19200" x="80000" y="8000" name="各區月銷售" param="[federated.0k2m9x41a8d1xt1b3zq7c0].[none:region:nk]" mode="checkdropdown" type-v2="filter" values="database" />
+          <zone h="7000" id="21" w="19200" x="80000" y="15000" param="[Parameters].[Parameter 1]" mode="slider" type-v2="paramctrl" />
+          <zone h="37000" id="30" w="39200" x="800" y="23000" name="各類別銷售" />
+          <zone h="37000" id="31" w="58400" x="40800" y="23000" name="月銷售趨勢" />
+          <zone h="38000" id="40" w="39200" x="800" y="61000" name="區域銷售佔比" />
+          <zone h="38000" id="41" w="58400" x="40800" y="61000" name="各區月銷售" />
+        </zone>
+      </zones>
+    </dashboard>
+    <dashboard name="商品與客戶">
+      <style />
+      <size sizing_mode="automatic" />
+      <zones>
+        <zone h="100000" id="1" w="100000" x="0" y="0" param="vert" type-v2="layout-flow">
+          <zone h="50000" id="2" w="100000" x="0" y="0" param="horz" type-v2="layout-flow">
+            <zone h="50000" id="3" w="40000" x="0" y="0" name="前 N 名商品" />
+            <zone h="50000" id="4" w="30000" x="40000" y="0" name="出貨天數與銷售" />
+            <zone h="50000" id="5" w="30000" x="70000" y="0" name="客戶分布地圖" />
+          </zone>
+          <zone h="50000" id="6" w="100000" x="0" y="50000" param="horz" type-v2="layout-flow">
+            <zone h="50000" id="7" w="60000" x="0" y="50000" name="訂單明細" />
+            <zone h="25000" id="8" w="40000" x="60000" y="50000" name="客群熱度" />
+            <zone h="25000" id="9" w="40000" x="60000" y="75000" type-v2="web" url="https://intranet.corp.example.local/sales/faq" />
+          </zone>
+        </zone>
+        <zone h="30000" id="50" w="28000" x="70000" y="2000" name="累計銷售與年增率" is-floating="true" />
+      </zones>
+    </dashboard>
+    <dashboard name="目標追蹤">
+      <size maxheight="768" maxwidth="1024" minheight="768" minwidth="1024" />
+      <zones>
+        <zone h="100000" id="1" w="100000" x="0" y="0" type-v2="layout-basic">
+          <zone h="60000" id="2" w="98000" x="1000" y="1000" name="各區目標達成" />
+          <zone h="37000" id="3" w="98000" x="1000" y="62000" name="累計銷售與年增率" />
+        </zone>
+      </zones>
+    </dashboard>
+    <dashboard name="年度回顧" type-v2="storyboard">
+      <size maxheight="964" maxwidth="1016" minheight="964" minwidth="1016" />
+      <zones>
+        <zone h="100000" id="1" w="100000" x="0" y="0" type-v2="flipboard">
+          <flipboard active-id="2" nav-type="caption" show-nav-arrows="true">
+            <story-points>
+              <story-point captured-sheet="銷售總覽" id="1" caption="2025 年營收成長" />
+              <story-point captured-sheet="目標追蹤" id="2" caption="各區目標達成" />
+            </story-points>
+          </flipboard>
+        </zone>
+      </zones>
+    </dashboard>
+  </dashboards>
+  <actions>
+    <action caption="點類別篩選趨勢" name="[Action1_5E1B0C]">
+      <activation auto-clear="true" type="on-select" />
+      <source dashboard="銷售總覽" type="sheet" worksheet="各類別銷售" />
+      <command command="tsc:tsl-filter">
+        <param name="special-fields" value="all" />
+        <param name="target" value="銷售總覽" />
+      </command>
+    </action>
+    <action caption="醒目提示區域" name="[Action2_7C3D1E]">
+      <activation type="on-hover" />
+      <source dashboard="銷售總覽" type="sheet" worksheet="區域銷售佔比" />
+      <command command="tsc:brush">
+        <param name="field-captions" value="區域" />
+      </command>
+    </action>
+    <action caption="開啟商品頁" name="[Action3_9A4F2B]">
+      <activation type="on-menu" />
+      <source dashboard="商品與客戶" type="sheet" worksheet="前 N 名商品" />
+      <link expression="https://shop.example.local/search?q=&lt;product_name&gt;" />
+    </action>
+  </actions>
+  <windows source-height="30">
+    <window class="dashboard" name="銷售總覽">
+      <viewpoints />
+    </window>
+    <window class="dashboard" name="商品與客戶">
+      <viewpoints />
+    </window>
+    <window class="dashboard" name="目標追蹤">
+      <viewpoints />
+    </window>
+    <window class="dashboard" name="年度回顧" />
+    <window class="worksheet" name="KPI 銷售額" hidden="true">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="KPI 利潤率" hidden="true">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="KPI 訂單數" hidden="true">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="各類別銷售">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="月銷售趨勢">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="區域銷售佔比">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="各區月銷售">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="前 N 名商品">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="訂單明細">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="客戶分布地圖">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="出貨天數與銷售">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="累計銷售與年增率">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="各區目標達成">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+    <window class="worksheet" name="客群熱度">
+      <cards>
+        <edge name="left" />
+      </cards>
+    </window>
+  </windows>
+</workbook>

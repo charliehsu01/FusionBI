@@ -35,7 +35,7 @@ export function datasetFromCatalog(d: CatalogDataset, existingNames: string[]): 
 }
 
 /** 內建的範例資料來源（練習資料，都在這台伺服器上）。政府開放資料資料夾雖然也是內建的，但放的是真實資料，不算範例。 */
-export const BUILT_IN_SOURCES = new Set(['demo-sales', 'demo-tableau', 'demo-tableau-mcp', 'demo-projects', 'demo-operations'])
+export const BUILT_IN_SOURCES = new Set(['demo-sales', 'demo-tableau', 'demo-tableau-mcp', 'demo-projects', 'demo-operations', 'demo-migration'])
 export const isBuiltInSource = (id?: string | null) => !!id && BUILT_IN_SOURCES.has(id)
 
 /** 顯示用的類型：內建範例一律顯示「內建範例」，不顯示 Toolbox / Tableau 等連線類型，避免誤會成連到外部服務。 */

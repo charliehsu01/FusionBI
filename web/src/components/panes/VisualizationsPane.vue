@@ -178,7 +178,7 @@ function setKpi<K extends keyof NonNullable<WidgetSpec['kpiStyle']>>(key: K, val
               <input v-model="w.title" />
             </label>
             <label class="field">
-              <span>{{ w.type === 'text' ? tr('副標題（主文字下方的小字）') : tr('副標題（標題下方的灰色說明）') }}</span>
+              <span>{{ w.type === 'text' ? tr('副標題（主文字下方的小字）') : tr('副標題（標題下方的說明）') }}</span>
               <input :value="w.subtitle ?? ''" maxlength="200" :placeholder="tr('例如：依月統計，單位：萬元')" @input="w.subtitle = ($event.target as HTMLInputElement).value || undefined" />
             </label>
             <VisualStyleEditor v-if="w.type !== 'text'" :widget="w" section="frame" />

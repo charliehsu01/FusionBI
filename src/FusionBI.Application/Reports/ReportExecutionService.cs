@@ -77,7 +77,7 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
             loads.Where(l => l.Error is null).Select(l => new LoadedDataset(l.Name, l.Rows)).ToList(),
             filters, queries, settings.General.MaxRowsPerVisual,
             await RelationshipsAsync(spec, datasetSpecs, ct),
-            spec.Views.Select(v => new FusionView(v.Name, v.Sql)).ToList()), ct);
+            ViewsFor(spec.Views, spec.Datasets, datasetSpecs).Select(v => new FusionView(v.Name, v.Sql)).ToList()), ct);
 
         var byId = fusion.Results.ToDictionary(r => r.Id, StringComparer.Ordinal);
         var visuals = widgets.Select(w =>
@@ -166,6 +166,30 @@ public sealed class ReportExecutionService(DatasetLoader loader, IFusionEngine e
         var usedViews = allViews.Where(v => !pendingViews.Contains(v)).ToList();
         var used = datasets.Where(d => Mentions(all, d.Name)).ToList();
         return used.Count > 0 ? (used, usedViews) : (datasets, allViews);
+    }
+
+    /// <summary>
+    /// 這一頁要建立的衍生資料表：引用到沒有載入的資料集（這一頁用不到）的就不建，
+    /// 否則建立時會因為找不到資料表而出現警告。引用到不建的衍生資料表的，也一起不建。
+    /// </summary>
+    internal static IReadOnlyList<DerivedTable> ViewsFor(IReadOnlyList<DerivedTable> views, IReadOnlyList<DatasetSpec> all, IReadOnlyList<DatasetSpec> loaded)
+    {
+        var skipped = all.Where(d => !loaded.Any(l => l.Name == d.Name)).Select(d => d.Name).ToList();
+        if (skipped.Count == 0) return views;
+        var keep = views.ToList();
+        bool removed;
+        do
+        {
+            removed = false;
+            foreach (var v in keep.ToList())
+            {
+                if (!skipped.Any(n => Mentions(v.Sql, n))) continue;
+                keep.Remove(v);
+                skipped.Add(v.Name);
+                removed = true;
+            }
+        } while (removed);
+        return keep;
     }
 
     private static bool Mentions(string sql, string name) =>

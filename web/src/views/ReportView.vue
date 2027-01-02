@@ -17,6 +17,7 @@ import DataSourceWizard from '@/components/report/DataSourceWizard.vue'
 import BriefDialog from '@/components/brief/BriefDialog.vue'
 import { useReportStore, blankReport, type RightPane } from '@/stores/report'
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import { api, errorMessage } from '@/api/client'
 import NewPageDialog from '@/components/report/NewPageDialog.vue'
 import type { ReportBrief, ReportSpec } from '@/api/types'
@@ -25,6 +26,7 @@ import { visualTypeGroups } from '@/utils/visualTypes'
 
 const report = useReportStore()
 const app = useAppStore()
+const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const ribbon = ref<'home' | 'insert' | 'view'>('home')
@@ -55,6 +57,9 @@ async function init(id: string) {
   }
   try {
     await report.open(id)
+    // ?page=…：打開到某一頁（例如轉移報表的「編輯這一頁」）
+    const landing = typeof route.query.page === 'string' ? route.query.page : ''
+    if (landing && report.spec?.pages.some(p => p.id === landing)) report.pageId = landing
     // 分享給我的權限是「只能看」：直接進閱讀模式（可以問 Copilot、另存副本）
     if (viewOnly.value) {
       report.pane = 'copilot'
@@ -149,6 +154,8 @@ const isSample = computed(() => app.isSample(report.spec?.id))
 const myAccess = computed(() => (report.isNew ? 'manage' : report.spec?.myAccess ?? 'manage'))
 const viewOnly = computed(() => !isSample.value && myAccess.value === 'view')
 const canShare = computed(() => !isSample.value && !report.isNew && myAccess.value === 'manage')
+/** 分享只有一層：從別人分享的報表另存的副本不能再分享（系統管理員不受限） */
+const noReshare = computed(() => !auth.isAdmin && !!report.spec?.access?.copiedFromOwnerId)
 const showShare = ref(false)
 const ownerLabel = computed(() => {
   const a = report.spec?.access
@@ -267,7 +274,8 @@ function applyJson() {
             <button class="rb big" :disabled="!report.dirty || report.mode === 'read' || isSample" :title="isSample ? tr('示範報表不能修改，請用「另存副本」複製一份再改') : undefined" @click="save"><Icon name="save" :size="22" /><span>{{ tr('儲存') }}</span></button>
             <button class="rb big" :disabled="!report.spec || report.isNew" :title="tr('複製這份報表（含畫面上還沒儲存的修改），原本的報表不變')" @click="openCopy"><Icon name="copy" :size="22" /><span>{{ tr('另存副本') }}</span></button>
             <button v-if="canShare" class="rb big" :class="{ on: !!(report.spec?.access?.users.length || (report.spec?.access?.everyone ?? 'none') !== 'none') }"
-              :title="tr('分享給其他人（只能看或可以編輯）')" @click="showShare = true"><Icon name="share" :size="22" /><span>{{ tr('分享') }}</span></button>
+              :disabled="noReshare"
+              :title="noReshare ? tr('這份是從 {0} 分享給你的報表另存的副本，只能自己使用，不能再分享給別人', report.spec?.access?.copiedFromOwnerName || tr('別人')) : tr('分享給其他人（只能看或可以編輯）')" @click="showShare = true"><Icon name="share" :size="22" /><span>{{ tr('分享') }}</span></button>
           </div>
           <div class="group">
             <button class="rb big" :disabled="report.running" @click="report.run(true)"><Icon name="refresh" :size="22" /><span>{{ tr('重新整理') }}</span></button>
@@ -280,7 +288,7 @@ function applyJson() {
             <span class="group-label">{{ tr('插入') }}</span>
           </div>
           <div class="group">
-            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showAddData = true"><Icon name="database" :size="22" /><span>{{ tr('取得資料') }}</span></button>
+            <button class="rb big" :disabled="report.mode === 'read'" @click="report.showAddData = true"><Icon name="database" :size="22" /><span>{{ tr('加入資料集') }}</span></button>
             <button class="rb big" @click="router.push({ name: 'model' })"><Icon name="model" :size="22" /><span>{{ tr('管理關聯') }}</span></button>
             <span class="group-label">{{ tr('資料 / 模型') }}</span>
           </div>
@@ -382,7 +390,7 @@ function applyJson() {
     <DataSourceWizard v-if="flow?.stage === 'data' && report.spec" :mode="flow.scope === 'report' ? 'create' : 'add'" guided @close="dataClose" @done="dataDone" />
     <DataSourceWizard v-if="report.showAddData && report.spec" mode="add" @close="report.showAddData = false" @done="report.showAddData = false" />
 
-    <PublishDialog v-if="showPublish && report.spec" :id="report.spec.id" :can-publish="!report.dirty && !report.isNew" @close="showPublish = false" />
+    <PublishDialog v-if="showPublish && report.spec" :id="report.spec.id" :can-publish="!report.dirty && !report.isNew" :can-manage="isSample ? auth.isAdmin : myAccess === 'manage'" @close="showPublish = false" />
 
     <NewPageDialog v-if="report.showNewPage && report.spec" @close="report.showNewPage = false" />
 

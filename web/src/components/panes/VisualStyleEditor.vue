@@ -25,6 +25,14 @@ function set<K extends keyof VisualStyle>(key: K, value: VisualStyle[K] | undefi
   props.widget.style = Object.keys(next).length ? next : null
 }
 
+/** 標題、副標題、內文的顏色（省略 = 照報表主題） */
+const TEXT_COLORS: { key: 'titleColor' | 'subtitleColor' | 'textColor'; label: string; fallback: string }[] = [
+  { key: 'titleColor', label: tr('標題'), fallback: '#252423' },
+  { key: 'subtitleColor', label: tr('副標題'), fallback: '#667085' },
+  { key: 'textColor', label: tr('內文'), fallback: '#252423' },
+]
+const t2 = tr('內文 = 圖表的座標軸、圖例與資料標籤，以及表格、KPI、交叉篩選器裡的文字。')
+
 const type = computed(() => props.widget.type)
 const isPie = computed(() => type.value === 'pie' || type.value === 'donut')
 const isLine = computed(() => type.value === 'line' || type.value === 'area')
@@ -86,6 +94,16 @@ const smoothValue = computed(() => (st.value.smooth === true ? 'smooth' : st.val
           <span class="muted small">{{ st.background || tr('照報表主題') }}</span>
           <button v-if="st.background" class="btn sm" @click="set('background', undefined)">{{ tr('恢復') }}</button>
         </div>
+      </div>
+      <div class="field">
+        <span>{{ tr('文字顏色') }}</span>
+        <div v-for="t in TEXT_COLORS" :key="t.key" class="color-row text-color">
+          <input type="color" :value="isColor(st[t.key]) ? st[t.key]!.slice(0, 7) : t.fallback" :aria-label="t.label" @input="set(t.key, ($event.target as HTMLInputElement).value.toUpperCase())" />
+          <span class="tc-label">{{ t.label }}</span>
+          <span class="muted small">{{ st[t.key] || tr('照報表主題') }}</span>
+          <button v-if="st[t.key]" class="btn sm" @click="set(t.key, undefined)">{{ tr('恢復') }}</button>
+        </div>
+        <p class="muted small">{{ t2 }}</p>
       </div>
     </template>
 
@@ -161,6 +179,8 @@ h4 { margin: 0; font-size: 12px; font-weight: 600; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
 .check input { width: auto; margin: 0; }
 .color-row { display: flex; align-items: center; gap: 6px; }
+.text-color { margin-top: 2px; }
+.tc-label { width: 42px; font-size: 12px; }
 input[type='color'] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--line); background: none; cursor: pointer; flex: none; }
 .colors { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
 .swatch { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; cursor: pointer; }

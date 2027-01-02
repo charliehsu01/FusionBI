@@ -87,6 +87,11 @@ export interface VisualStyle {
   hideTitle?: boolean | null
   /** 卡片底色 #RRGGBB */
   background?: string | null
+  /** 標題 / 副標題文字顏色 #RRGGBB（省略 = 主題） */
+  titleColor?: string | null
+  subtitleColor?: string | null
+  /** 內文顏色：圖表座標軸、圖例、資料標籤，表格、KPI、交叉篩選器的文字 */
+  textColor?: string | null
   /** 這張圖的配色（依系列順序） */
   colors?: string[] | null
   legend?: LegendPosition | null
@@ -320,6 +325,16 @@ export interface ReportSummary {
   ownerName?: string
   /** 有分享給別人或所有人 */
   shared: boolean
+  /** 自己建立的報表 */
+  mine?: boolean
+  /** 別人的報表怎麼分享給我：user = 指定給我、everyone = 分享給所有人 */
+  sharedVia?: 'user' | 'everyone' | null
+  /** 自己的報表分享給幾個人 */
+  shareCount?: number
+  sharedEveryone?: boolean
+  /** 最後一次發佈快照（沒有發佈過 = 沒有） */
+  snapshotPublishedAt?: string | null
+  snapshotExpiresAt?: string | null
 }
 
 // ── 報表權限 ──
@@ -332,6 +347,9 @@ export interface ReportSharing {
   ownerName?: string | null
   everyone: ReportPermission
   users: ReportShare[]
+  /** 從別人分享的報表另存的副本：原本的擁有者（這種副本不能再分享） */
+  copiedFromOwnerId?: string | null
+  copiedFromOwnerName?: string | null
 }
 
 /** 首頁「示範報表」的一張卡片 */
@@ -632,6 +650,7 @@ export interface AzureFoundrySettings {
   clientId?: string | null
   clientSecret?: string | null
   tokenScope?: string | null
+  extraModels?: string[]
 }
 
 export interface OpenAiSettings {
@@ -640,18 +659,34 @@ export interface OpenAiSettings {
   baseUrl: string
   organization?: string | null
   project?: string | null
+  extraModels?: string[]
 }
 
 export interface LlmSettings {
   provider: LlmProvider
-  azureOpenAi: { endpoint: string; apiKey?: string | null; deployment: string; apiVersion: string }
-  anthropic: { apiKey?: string | null; model: string; baseUrl: string }
+  azureOpenAi: { endpoint: string; apiKey?: string | null; deployment: string; apiVersion: string; extraModels?: string[] }
+  anthropic: { apiKey?: string | null; model: string; baseUrl: string; extraModels?: string[] }
   azureFoundry: AzureFoundrySettings
   openAi: OpenAiSettings
   temperature?: number | null
   maxOutputTokens: number
   /** 報表設計規範（Markdown）；空白 = 內建規範 */
   designGuide?: string | null
+  /** 一般使用者用的模型（例如 anthropic:claude-sonnet-5-5）；空白 = 使用中的供應商的主要模型 */
+  defaultModel?: string | null
+  /** 報表管理員在 Copilot 可以切換的模型 */
+  reportAdminModels?: string[]
+}
+
+/** Copilot 可以選的一個模型 */
+export interface LlmModelChoice { id: string; label: string; provider: LlmProvider; model: string }
+export interface LlmModelList {
+  /** 可以在 Copilot 切換（報表管理員、系統管理員，而且有兩個以上可選） */
+  canPick: boolean
+  defaultModel?: string | null
+  /** 這次會用的模型 */
+  current?: string | null
+  models: LlmModelChoice[]
 }
 
 export interface GeneralSettings {
@@ -893,7 +928,7 @@ export interface KeyStatus { source: 'settings' | 'env' | 'missing' | 'none'; en
 // ---------- 帳號 ----------
 
 /** admin：管理資料來源連線、AI 模型與使用者；toolAdmin：工具管理員，管理角色與角色能用的工具；member：一般員工，只能用自己角色開放的工具 */
-export type UserRole = 'admin' | 'member' | 'toolAdmin'
+export type UserRole = 'admin' | 'member' | 'toolAdmin' | 'reportAdmin'
 
 // ---------- 角色與工具權限（RBAC） ----------
 

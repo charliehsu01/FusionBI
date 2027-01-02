@@ -10,6 +10,7 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { api, errorMessage } from '@/api/client'
 import { kindIcon } from '@/utils/catalog'
+import { dataTabs, firstTab, groupByTab, tabOf, TAB_ORDER, type DataTab } from '@/utils/dataTabs'
 import { useCollapsed } from '@/utils/collapse'
 import type { CatalogDataset, QueryResponse, UploadedDataset, UploadInfo, WidgetSpec } from '@/api/types'
 import UploadDialog from '@/components/uploads/UploadDialog.vue'
@@ -83,15 +84,27 @@ onMounted(() => {
 const sourceFilter = ref('')
 const matches = (d: CatalogDataset, q: string) =>
   (d.name + ' ' + d.key + ' ' + d.fetchTool + ' ' + (d.description ?? '') + ' ' + d.fields.map(f => f.name + ' ' + (f.description ?? '')).join(' ')).toLowerCase().includes(q)
-const sources = computed(() => {
+// 頁籤：公司資料來源、自訂資料集、公開資料集、範例資料（和「加入資料集」共用 utils/dataTabs）
+const TABS = dataTabs()
+const grouped = computed(() => {
   const q = search.value.trim().toLowerCase()
-  return (app.catalog?.sources ?? [])
-    .filter(s => !sourceFilter.value || s.sourceId === sourceFilter.value)
-    .map(s => ({ ...s, datasets: q ? s.datasets.filter(d => matches(d, q)) : s.datasets }))
-    .filter(s => !q || s.datasets.length > 0)
+  return groupByTab(app.catalog, d => !q || matches(d, q))
 })
+const readTab = (): DataTab | null => { try { const v = localStorage.getItem('fb.toolsTab'); return (TAB_ORDER as string[]).includes(v ?? '') ? v as DataTab : null } catch { return null } }
+const pickedTab = ref<DataTab | null>(readTab())
+const tab = computed<DataTab>({
+  get: () => pickedTab.value ?? firstTab(grouped.value),
+  set: v => { pickedTab.value = v; sourceFilter.value = ''; try { localStorage.setItem('fb.toolsTab', v) } catch { /* 無痕模式：不記住 */ } },
+})
+const tabCount = (t: DataTab) => grouped.value.filter(s => s.tab === t).reduce((n, s) => n + s.datasets.length, 0)
+const tabSources = computed(() => grouped.value.filter(s => s.tab === tab.value))
+const sources = computed(() => tabSources.value
+  .filter(s => !sourceFilter.value || s.sourceId === sourceFilter.value)
+  .filter(s => !search.value.trim() || s.datasets.length > 0))
 const filtering = computed(() => !!search.value.trim() || !!sourceFilter.value)
 const matchCount = computed(() => sources.value.reduce((n, s) => n + s.datasets.length, 0))
+/** 搜尋時目前頁籤沒有結果、其他頁籤有：提示去看 */
+const elsewhere = computed(() => (search.value.trim() ? TABS.filter(t => t.id !== tab.value && tabCount(t.id) > 0) : []))
 
 const typeLabel = (t?: string) => {
   const k = (t ?? '').toLowerCase()
@@ -106,6 +119,7 @@ const typeLabel = (t?: string) => {
 const tableWidget: WidgetSpec = { id: 'preview', type: 'table', title: '', sql: '', width: 12, height: 8 }
 
 function select(d: CatalogDataset) {
+  if (tabOf(d.source, d) !== tab.value) tab.value = tabOf(d.source, d)
   current.value = d
   params.value = toolParams(d)
   advanced.value = false
@@ -168,11 +182,16 @@ async function run() {
           <button class="btn-icon sm" :title="tr('重新整理')" :disabled="app.catalogLoading" @click="app.loadCatalog(true)"><Icon name="refresh" :size="13" /></button>
         </span>
       </div>
+      <div class="ttabs" role="tablist" :aria-label="tr('資料集分類')">
+        <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" :title="t.hint" @click="tab = t.id">
+          <span class="tl">{{ t.label }}</span><span class="n">{{ tabCount(t.id) }}</span>
+        </button>
+      </div>
       <div class="filters">
         <input v-model="search" :placeholder="tr('搜尋工具、說明或欄位')" class="search" />
-        <select v-model="sourceFilter" class="src-filter" :title="tr('只看某個資料來源')">
+        <select v-if="tabSources.length > 1" v-model="sourceFilter" class="src-filter" :title="tr('只看某個資料來源')">
           <option value="">{{ tr('全部資料來源') }}</option>
-          <option v-for="s in app.catalog?.sources ?? []" :key="s.sourceId" :value="s.sourceId">{{ s.sourceName }}（{{ s.datasets.length }}）</option>
+          <option v-for="s in tabSources" :key="s.sourceId" :value="s.sourceId">{{ s.sourceName }}（{{ s.datasets.length }}）</option>
         </select>
         <div v-if="filtering" class="muted small count">{{ tr('符合 {0} 個', matchCount) }} <a href="#" @click.prevent="search = ''; sourceFilter = ''">{{ tr('清除') }}</a></div>
       </div>
@@ -200,7 +219,15 @@ async function run() {
         </div>
         </template>
       </div>
-      <div v-if="filtering && !matchCount" class="muted small pad">{{ tr('沒有符合的工具。') }}</div>
+      <div v-if="filtering && !matchCount" class="muted small pad">{{ tr('沒有符合的工具。') }}
+        <template v-if="elsewhere.length"><br />{{ tr('其他分類有符合的：') }}<a v-for="t in elsewhere" :key="t.id" href="#" class="elsewhere" @click.prevent="tab = t.id">{{ t.label }}（{{ tabCount(t.id) }}）</a></template>
+      </div>
+      <div v-else-if="app.catalog && !filtering && !tabSources.length" class="muted small pad">
+        <template v-if="tab === 'company'">{{ auth.isAdmin ? tr('還沒有公司的資料來源，到「設定 → 資料來源」新增連線。') : tr('你還沒有可以使用的公司資料來源，請系統管理員或工具管理員開放權限。') }}</template>
+        <template v-else-if="tab === 'custom'">{{ tr('還沒有自訂資料集。') }}<a href="#" @click.prevent="uploading = {}">{{ tr('上傳 CSV / Excel') }}</a></template>
+        <template v-else-if="tab === 'public'">{{ tr('還沒有公開資料集。') }}</template>
+        <template v-else>{{ tr('沒有範例資料。') }}</template>
+      </div>
       <p v-if="!auth.canManageAccess" class="muted small pad role-hint">{{ tr('看不到需要的工具？工具依角色開放，請工具管理員把它加到你的角色。') }}</p>
     </aside>
 
@@ -317,6 +344,14 @@ async function run() {
 .result-line { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
 .result-line .path { display: inline-flex; align-items: center; gap: 4px; }
 .data-view { flex: 1; display: flex; min-height: 0; background: #fff; }
+.ttabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 8px 10px 4px; }
+.ttabs button { display: flex; align-items: center; justify-content: space-between; gap: 4px; border: 1px solid var(--line); background: #fff; border-radius: 4px; padding: 5px 8px; font: inherit; font-size: 12px; color: var(--fg-2); cursor: pointer; text-align: left; }
+.ttabs button:hover { border-color: #C8C6C4; color: var(--fg); }
+.ttabs button.on { border-color: #252423; background: #252423; color: #fff; font-weight: 600; }
+.ttabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ttabs .tl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttabs .n { font-size: 11px; font-weight: 600; opacity: 0.75; flex: none; }
+.elsewhere { margin-right: 6px; }
 .tree { width: 260px; border-right: 1px solid var(--line); overflow-y: auto; background: var(--pane-bg); flex-shrink: 0; }
 .tree-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 12px 6px; font-size: 13px; }
 .head-tools { display: flex; align-items: center; gap: 4px; }

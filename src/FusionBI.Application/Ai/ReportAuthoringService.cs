@@ -46,13 +46,13 @@ public sealed partial class ReportAuthoringService(
 
     public async Task<GenerateReportResult> GenerateAsync(GenerateReportRequest request, CancellationToken ct, Func<GenerationStep, Task>? onStep = null)
     {
+        // AI 只能用報表已經加入的資料集組報表（目錄也只描述這些，省 token）；還沒有資料集就不能產生（也不會用範例資料）
+        var chosen = request.BaseSpec?.Datasets.Count > 0 ? request.BaseSpec.Datasets : null;
+        if (chosen is null) throw new NoReportDatasetsException();
         var images = LlmImage.Parse(request.Images);
         var llm = await llmFactory.CreateAsync(ct) ?? throw new LlmNotConfiguredException();
-        var catalog = await catalogService.GetAsync(false, ct);
-        // 使用者已先選好資料集時：AI 只能用這些資料集組報表（目錄也只描述這些，省 token）
-        var chosen = request.BaseSpec?.Datasets.Count > 0 ? request.BaseSpec.Datasets : null;
-        // 關聯也只留兩端都在目錄裡的（不然 AI 會從關聯說明知道報表沒加入的資料）；內建範例只有報表用到才提供
-        catalog = chosen is not null ? AskService.KeepRelationships(RestrictTo(catalog, chosen)) : AskService.WithoutUnusedSamples(catalog, request.BaseSpec);
+        // 關聯也只留兩端都在目錄裡的（不然 AI 會從關聯說明知道報表沒加入的資料）
+        var catalog = AskService.KeepRelationships(RestrictTo(await catalogService.GetAsync(false, ct), chosen));
         var settings = await settingsStore.GetAsync(ct);
         var sources = settings.Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var layout = ReportLayouts.Find(request.LayoutId);

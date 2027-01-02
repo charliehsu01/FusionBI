@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<AskService>();
         services.AddScoped<HtmlAssistService>();
         services.AddScoped<BriefService>();
+        services.AddScoped<Migrations.MigrationService>();
         return services;
     }
 }

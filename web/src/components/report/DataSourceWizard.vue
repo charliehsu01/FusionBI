@@ -14,6 +14,7 @@ import { useReportStore } from '@/stores/report'
 import { useAuthStore } from '@/stores/auth'
 import { api, errorMessage } from '@/api/client'
 import { datasetFromCatalog, sourceKindIcon, sourceKindLabel } from '@/utils/catalog'
+import { dataTabs, firstTab, groupByTab, tabOf, type DataTab } from '@/utils/dataTabs'
 import { useCollapsed } from '@/utils/collapse'
 import UploadDialog from '@/components/uploads/UploadDialog.vue'
 import DataPathPicker from '@/components/common/DataPathPicker.vue'
@@ -73,6 +74,7 @@ onMounted(() => {
   const pre = report.addDataPreselect
   report.addDataPreselect = undefined
   if (pre) {
+    dataTab.value = tabOf(pre.source, pre)
     toggle(pre)
     void showPreview(pre)
   }
@@ -96,18 +98,26 @@ const filteringList = computed(() => !!search.value.trim() || !!sourceFilter.val
 /** 這個來源已勾選幾個（收合時也看得到） */
 const pickedIn = (s: { source?: string; sourceId: string }) =>
   Object.keys(picked.value).filter(k => k.startsWith(s.sourceId + '|')).length
-const sources = computed(() => {
+// ── 頁籤：公司資料來源、自訂資料集、公開資料集、範例資料（和「工具」頁共用 utils/dataTabs） ──
+const TABS = dataTabs()
+const matches = (d: CatalogDataset, q: string) => !q || (d.name + d.key + (d.description ?? '') + d.fields.map(f => f.name).join(' ')).toLowerCase().includes(q)
+const grouped = computed(() => {
   const q = search.value.trim().toLowerCase()
-  return (app.catalog?.sources ?? [])
-    .filter(s => !sourceFilter.value || s.sourceId === sourceFilter.value)
-    .map(s => ({
-      ...s,
-      datasets: s.datasets.filter(d => !q ||
-        (d.name + d.key + (d.description ?? '') + d.fields.map(f => f.name).join(' ')).toLowerCase().includes(q)),
-    }))
-    .filter(s => !q || s.datasets.length > 0)
+  return groupByTab(app.catalog, d => matches(d, q))
 })
+/** 每個頁籤有幾個資料集（搜尋時是符合的數量）、已選幾個 */
+const tabCount = (t: DataTab) => grouped.value.filter(s => s.tab === t).reduce((n, s) => n + s.datasets.length, 0)
+const tabPicked = (t: DataTab) => pickedList.value.filter(p => tabOf(p.d.source, p.d) === t).length
+const dataTab = ref<DataTab | null>(null)
+/** 還沒切換過：先看公司資料來源，沒有的話看第一個有資料的頁籤 */
+const tab = computed<DataTab>({ get: () => dataTab.value ?? firstTab(grouped.value), set: v => { dataTab.value = v; sourceFilter.value = '' } })
+const tabSources = computed(() => grouped.value.filter(s => s.tab === tab.value))
+const sources = computed(() => tabSources.value
+  .filter(s => !sourceFilter.value || s.sourceId === sourceFilter.value)
+  .filter(s => !search.value.trim() || s.datasets.length > 0))
 const noMatch = computed(() => (!!search.value.trim() || !!sourceFilter.value) && !sources.value.some(s => s.datasets.length))
+/** 搜尋時目前頁籤沒有結果、其他頁籤有：提示去看 */
+const elsewhere = computed(() => (search.value.trim() ? TABS.filter(t => t.id !== tab.value && tabCount(t.id) > 0) : []))
 
 const pickedList = computed(() => Object.values(picked.value))
 const pickedEntries = computed(() => Object.entries(picked.value))
@@ -291,6 +301,7 @@ async function onUploaded(ds: UploadedDataset) {
   await app.loadCatalog(true)
   const d = app.catalog?.sources.find(s => s.sourceId === 'uploads')?.datasets.find(x => x.key === ds.id)
   if (d) {
+    dataTab.value = tabOf(d.source, d)
     if (!picked.value[keyOf(d)]) toggle(d)
     void showPreview(d)
   }
@@ -311,11 +322,16 @@ async function onUploaded(ds: UploadedDataset) {
     <div v-if="step === 1" class="pick">
       <div class="left">
         <label v-if="mode === 'create'" class="field"><span>{{ tr('報表名稱{0}', guided ? tr('（選填）') : '') }}</span><input v-model="title" :placeholder="guided ? tr('留空由 AI 依需求命名') : tr('例如：銷售與客戶分析')" /></label>
+        <div class="dtabs" role="tablist" :aria-label="tr('資料集分類')">
+          <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" :title="t.hint" @click="tab = t.id">
+            {{ t.label }}<span class="n">{{ tabCount(t.id) }}</span><span v-if="tabPicked(t.id)" class="p">{{ tr('已選 {0}', tabPicked(t.id)) }}</span>
+          </button>
+        </div>
         <div class="search-row">
           <input v-model="search" :placeholder="tr('搜尋資料集或欄位名稱')" />
-          <select v-model="sourceFilter" class="src-filter" :title="tr('只看某個資料來源')">
+          <select v-if="tabSources.length > 1" v-model="sourceFilter" class="src-filter" :title="tr('只看某個資料來源')">
             <option value="">{{ tr('全部來源') }}</option>
-            <option v-for="s in app.catalog?.sources ?? []" :key="s.sourceId" :value="s.sourceId">{{ s.sourceName }}</option>
+            <option v-for="s in tabSources" :key="s.sourceId" :value="s.sourceId">{{ s.sourceName }}</option>
           </select>
           <button class="btn sm" :disabled="app.catalogLoading" :title="tr('重新讀取 MCP 目錄')" @click="app.loadCatalog(true)"><Icon name="refresh" :size="12" /></button>
           <button class="btn sm" :title="tr('上傳自己的 CSV / Excel 當資料集')" @click="uploadOpen = true"><Icon name="upload" :size="12" /> {{ tr('上傳檔案') }}</button>
@@ -329,7 +345,15 @@ async function onUploaded(ds: UploadedDataset) {
           <template v-else>{{ tr('資料來源由系統管理員設定，請聯絡管理員新增。') }}</template>
         </div>
 
-        <div v-if="noMatch" class="muted small">{{ tr('沒有符合的資料集。') }}<a href="#" @click.prevent="search = ''; sourceFilter = ''">{{ tr('清除篩選') }}</a></div>
+        <div v-if="noMatch" class="muted small">{{ tr('沒有符合的資料集。') }}<a href="#" @click.prevent="search = ''; sourceFilter = ''">{{ tr('清除篩選') }}</a>
+          <template v-if="elsewhere.length"> {{ tr('其他分類有符合的：') }}<a v-for="t in elsewhere" :key="t.id" href="#" class="elsewhere" @click.prevent="tab = t.id">{{ t.label }}（{{ tabCount(t.id) }}）</a></template>
+        </div>
+        <div v-else-if="app.catalog && !tabSources.length" class="muted small tab-empty">
+          <template v-if="tab === 'company'">{{ auth.isAdmin ? tr('還沒有公司的資料來源，到「設定 → 資料來源」新增連線。') : tr('你還沒有可以使用的公司資料來源，請系統管理員或工具管理員開放權限。') }}</template>
+          <template v-else-if="tab === 'custom'">{{ tr('還沒有自訂資料集。按上方的「上傳檔案」上傳 CSV / Excel。') }}</template>
+          <template v-else-if="tab === 'public'">{{ tr('還沒有公開資料集。') }}</template>
+          <template v-else>{{ tr('沒有範例資料。') }}</template>
+        </div>
         <div class="list">
           <div v-for="s in sources" :key="s.sourceId" class="src">
             <div class="src-head" role="button" tabindex="0" :aria-expanded="fold.isOpen(s.sourceId, filteringList)" @click="fold.toggle(s.sourceId)" @keydown.enter.prevent="fold.toggle(s.sourceId)" @keydown.space.prevent="fold.toggle(s.sourceId)"><Icon :name="fold.isOpen(s.sourceId, filteringList) ? 'chevronDown' : 'chevronRight'" :size="12" class="chev" /><Icon :name="sourceKindIcon(s.kind, s.sourceId)" :size="16" /><b>{{ s.sourceName }}</b><span class="src-count">{{ s.datasets.length }}</span><span v-if="pickedIn(s) > 0" class="src-picked">{{ tr('已選 {0}', pickedIn(s)) }}</span><span class="tag">{{ sourceKindLabel(s.kind, s.sourceId) }}</span><span v-if="s.fetchedAt && !s.loading" class="muted small fetched" :title="tr('資料集清單有快取，按上方重新整理可立即更新')">{{ tr('{0}更新', ago(s.fetchedAt)) }}</span></div>
@@ -450,6 +474,16 @@ async function onUploaded(ds: UploadedDataset) {
 .steps .on { color: var(--fg-1); font-weight: 600; }
 .pick { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; height: calc(60 * var(--vh, 1vh)); }
 .left, .right { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.dtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 8px; overflow-x: auto; }
+.dtabs button { border: none; background: none; font: inherit; font-size: 13px; padding: 7px 10px; cursor: pointer; color: var(--fg-2); border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.dtabs button:hover { color: var(--fg); }
+.dtabs button.on { color: var(--fg); font-weight: 600; border-bottom-color: #F2C811; }
+.dtabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dtabs .n { font-size: 11px; font-weight: 600; background: #F3F2F1; color: var(--fg-2); border-radius: 9px; padding: 0 6px; line-height: 17px; }
+.dtabs button.on .n { background: #252423; color: #fff; }
+.dtabs .p { font-size: 11px; color: #0B5A08; font-weight: 600; }
+.elsewhere { margin-left: 6px; }
+.tab-empty { padding: 12px 4px; line-height: 1.6; }
 .search-row { display: flex; gap: 6px; }
 .search-row input { flex: 1; }
 .search-row .src-filter { width: 140px; flex: none; }

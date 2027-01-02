@@ -17,7 +17,7 @@ import { useAppStore } from '@/stores/app'
 import { brand } from '@/utils/brand'
 import { api, errorMessage } from '@/api/client'
 import { kindLabel, isBuiltInSource, sourceKindIcon } from '@/utils/catalog'
-import type { AppSettings, ConnectionTestResult, DataSourceConnection, DataSourceKind, KeyStatus, LlmProvider, LlmSettings } from '@/api/types'
+import type { AppSettings, ConnectionTestResult, DataSourceConnection, DataSourceKind, KeyStatus, LlmModelList, LlmProvider, LlmSettings } from '@/api/types'
 
 type Tab = 'sources' | 'public' | 'samples' | 'ai' | 'users' | 'access' | 'sso' | 'embed' | 'database' | 'branding' | 'snapshot' | 'general' | 'about'
 
@@ -75,6 +75,30 @@ async function load() {
   settings.value = await api.settings()
   keys.value = await api.llmKeyStatus().catch(() => undefined)
   family.value = familyOf(settings.value.llm)
+  void loadModels()
+}
+
+// ── 模型使用權限：已儲存、連線設定好的模型（伺服器算，含環境變數的金鑰） ──
+const models = ref<LlmModelList>()
+async function loadModels() {
+  models.value = await api.aiModels().catch(() => undefined)
+}
+/** 其他模型：一行一個（也接受逗號） */
+const extraText = (x?: { extraModels?: string[] } | null) => (x?.extraModels ?? []).join('\n')
+function setExtra(x: { extraModels?: string[] } | null | undefined, text: string) {
+  if (x) x.extraModels = [...new Set(text.split(/[\n,，]/).map(v => v.trim()).filter(Boolean))]
+}
+/** 一般使用者的預設模型（沒指定 = 清單第一個：使用中的供應商的主要模型） */
+const defaultId = computed(() => (settings.value?.llm.defaultModel && models.value?.models.some(m => m.id === settings.value!.llm.defaultModel) ? settings.value.llm.defaultModel : models.value?.models[0]?.id))
+function setDefault(id: string) {
+  if (settings.value) settings.value.llm.defaultModel = id === models.value?.models[0]?.id ? null : id
+}
+const allowed = (id: string) => (settings.value?.llm.reportAdminModels ?? []).includes(id)
+function toggleAllowed(id: string, on: boolean) {
+  if (!settings.value) return
+  const list = new Set(settings.value.llm.reportAdminModels ?? [])
+  if (on) list.add(id); else list.delete(id)
+  settings.value.llm.reportAdminModels = [...list]
 }
 
 // ── AI 模型：先選三大類（OpenAI / Azure / Claude），再選連線方式 ──
@@ -192,6 +216,7 @@ async function saveLlm() {
     settings.value.llm = await api.saveLlm(settings.value.llm)
     await app.loadStatus()
     keys.value = await api.llmKeyStatus().catch(() => undefined)
+    await loadModels()
     app.notify('success', tr('AI 模型設定已儲存'))
   } catch (e) {
     app.notify('error', errorMessage(e))
@@ -336,12 +361,18 @@ const openAiModels = [
             <label class="field"><span>{{ tr('部署名稱') }}</span><input v-model="settings.llm.azureOpenAi.deployment" :placeholder="tr('例如 gpt-4.1')" /></label>
             <label class="field"><span>{{ tr('API 版本') }}</span><input v-model="settings.llm.azureOpenAi.apiVersion" /></label>
           </div>
+          <label class="field"><span>{{ tr('其他模型（選填，一行一個）') }}</span>
+            <textarea class="extra" rows="2" :value="extraText(settings.llm.azureOpenAi)" spellcheck="false" :placeholder="tr('同一組金鑰可以用的其他模型或部署名稱，給報表管理員、系統管理員在 Copilot 切換')" @change="e => setExtra(settings!.llm.azureOpenAi, (e.target as HTMLTextAreaElement).value)" />
+          </label>
         </div>
 
         <div v-if="settings.llm.provider === 'azureFoundry' && settings.llm.azureFoundry" class="card">
           <label class="field"><span>{{ tr('端點（Foundry 資源網址）') }}</span><input v-model="settings.llm.azureFoundry.endpoint" :placeholder="tr('https://你的資源.services.ai.azure.com')" /></label>
           <small class="muted">{{ tr('貼上 Foundry 入口網站顯示的網址即可，後面的 /models、/openai/v1、/anthropic 會自動處理。') }}</small>
           <label class="field"><span>{{ tr('部署名稱') }}</span><input v-model="settings.llm.azureFoundry.model" :placeholder="settings.llm.azureFoundry.protocol === 'anthropicMessages' ? tr('例如 claude-sonnet-5-5') : tr('例如 gpt-6.2-sol、DeepSeek-V3.2')" /></label>
+          <label class="field"><span>{{ tr('其他模型（選填，一行一個）') }}</span>
+            <textarea class="extra" rows="2" :value="extraText(settings.llm.azureFoundry)" spellcheck="false" :placeholder="tr('同一組金鑰可以用的其他模型或部署名稱，給報表管理員、系統管理員在 Copilot 切換')" @change="e => setExtra(settings!.llm.azureFoundry, (e.target as HTMLTextAreaElement).value)" />
+          </label>
           <label class="field"><span>{{ tr('驗證方式') }}</span>
             <select v-model="settings.llm.azureFoundry.authMode">
               <option value="apiKey">{{ tr('API 金鑰') }}</option>
@@ -375,6 +406,9 @@ const openAiModels = [
             <label class="field"><span>{{ tr('API 位址') }}</span><input v-model="settings.llm.openAi.baseUrl" placeholder="https://api.openai.com/v1" /></label>
           </div>
           <small class="muted">{{ tr('模型清單可以直接輸入其他名稱。API 位址也可以改成公司內部相容 OpenAI 的 API 閘道。') }}</small>
+          <label class="field"><span>{{ tr('其他模型（選填，一行一個）') }}</span>
+            <textarea class="extra" rows="2" :value="extraText(settings.llm.openAi)" spellcheck="false" :placeholder="tr('同一組金鑰可以用的其他模型或部署名稱，給報表管理員、系統管理員在 Copilot 切換')" @change="e => setExtra(settings!.llm.openAi, (e.target as HTMLTextAreaElement).value)" />
+          </label>
           <div class="grid2">
             <label class="field"><span>{{ tr('組織識別碼（選填）') }}</span><input v-model="settings.llm.openAi.organization" placeholder="org-…" /></label>
             <label class="field"><span>{{ tr('專案識別碼（選填）') }}</span><input v-model="settings.llm.openAi.project" placeholder="proj_…" /></label>
@@ -391,6 +425,28 @@ const openAiModels = [
             </label>
             <label class="field"><span>{{ tr('API 位址') }}</span><input v-model="settings.llm.anthropic.baseUrl" /></label>
           </div>
+          <label class="field"><span>{{ tr('其他模型（選填，一行一個）') }}</span>
+            <textarea class="extra" rows="2" :value="extraText(settings.llm.anthropic)" spellcheck="false" :placeholder="tr('同一組金鑰可以用的其他模型或部署名稱，給報表管理員、系統管理員在 Copilot 切換')" @change="e => setExtra(settings!.llm.anthropic, (e.target as HTMLTextAreaElement).value)" />
+          </label>
+        </div>
+
+        <div v-if="settings.llm.provider !== 'none'" class="card perms">
+          <h3>{{ tr('模型使用權限') }}</h3>
+          <p class="muted small">{{ tr('一般使用者一律用「預設」的模型。報表管理員可以在 Copilot 切換打勾的模型；系統管理員可以切換所有模型。這裡列出已儲存、連線設定好的模型：要加其他供應商，切換到上面的供應商填好後儲存（使用中的供應商會跟著變，預設模型可以在這裡改回來）。') }}</p>
+          <table v-if="models?.models.length" class="ptable">
+            <thead><tr><th>{{ tr('模型') }}</th><th class="c">{{ tr('一般使用者的預設') }}</th><th class="c">{{ tr('報表管理員可以用') }}</th></tr></thead>
+            <tbody>
+              <tr v-for="m in models.models" :key="m.id">
+                <td><b>{{ m.model }}</b><span class="muted small"> · {{ m.label.split(' · ')[0] }}</span></td>
+                <td class="c"><input type="radio" name="default-model" :checked="defaultId === m.id" :aria-label="tr('{0} 設為預設', m.model)" @change="setDefault(m.id)" /></td>
+                <td class="c">
+                  <span v-if="defaultId === m.id" class="muted small" :title="tr('預設模型大家都能用')">{{ tr('預設') }}</span>
+                  <input v-else type="checkbox" :checked="allowed(m.id)" :aria-label="tr('報表管理員可以用 {0}', m.model)" @change="e => toggleAllowed(m.id, (e.target as HTMLInputElement).checked)" />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="muted small">{{ tr('還沒有設定好的模型。填好上面的連線設定並儲存後，這裡會列出可以用的模型。') }}</p>
         </div>
 
         <details v-if="settings.llm.provider !== 'none'" class="card advanced">
@@ -549,6 +605,14 @@ h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .provider span { font-size: 12px; color: var(--fg-2); }
 .provider.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: #F3F9FF; }
 .card { background: #fff; border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.perms h3 { margin: 0; font-size: 14px; }
+.perms p { margin: 0; line-height: 1.6; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ptable th { text-align: left; font-weight: 600; font-size: 12px; color: var(--fg-2); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.ptable td { padding: 7px 8px; border-bottom: 1px solid #F3F2F1; }
+.ptable .c { text-align: center; width: 140px; }
+.ptable input { width: auto; margin: 0; cursor: pointer; }
+textarea.extra { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); resize: vertical; }
 .advanced summary { cursor: pointer; font-size: 13px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .row { display: flex; gap: 8px; margin: 8px 0; }

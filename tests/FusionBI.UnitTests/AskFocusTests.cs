@@ -53,19 +53,24 @@ public class AskFocusTests
         Assert.Same(report, AskService.ReportScope(new AskRequest("q", Report: report, Focus: focus, AllowEdit: true)));
         // Agent 模式一般提問：一樣只用報表的資料集
         Assert.Same(report, AskService.ReportScope(new AskRequest("q", Report: report, AllowEdit: true)));
-        // 報表還沒有資料集：不限定
+        // 報表還沒有資料集：沒有範圍 → AskAsync 直接請使用者先加入資料集（不查任何資料、不呼叫 AI）
         Assert.Null(AskService.ReportScope(new AskRequest("q", Report: new ReportSpec { Id = "e", Title = "e" })));
+        Assert.Null(AskService.ReportScope(new AskRequest("q")));
+        var none = AskService.NoDatasets();
+        Assert.Equal(AskService.NoDatasetsAnswer, none.Answer);
+        Assert.Empty(none.Steps);
+        Assert.Null(none.EditInstruction);
     }
 
     [Fact]
-    public void SampleSourcesAreHiddenUnlessTheReportUsesThem()
+    public void CatalogOnlyHasTheReportDatasets()
     {
         var catalog = new Catalog(
         [
-            new SourceCatalog("erp", "ERP", DataSourceKind.OpenApi, []),
-            new SourceCatalog(BuiltInSources.Sales, "範例", DataSourceKind.Mock, []),
+            new SourceCatalog("erp", "ERP", DataSourceKind.OpenApi, [new CatalogDataset("erp", "orders", "訂單", null, "get_orders", new(), null, [], [])]),
+            new SourceCatalog(BuiltInSources.Sales, "範例", DataSourceKind.Mock, [new CatalogDataset(BuiltInSources.Sales, "sales_order", "範例訂單", null, "get_sales_order", new(), null, [], [])]),
         ], [], null);
-        Assert.Equal(["erp"], AskService.WithoutUnusedSamples(catalog, ReportWith("erp")).Sources.Select(s => s.SourceId));
-        Assert.Equal(2, AskService.WithoutUnusedSamples(catalog, ReportWith(BuiltInSources.Sales)).Sources.Count);
+        // 報表只用 ERP：範例資料不會出現在目錄
+        Assert.Equal(["erp"], AskService.OnlyReportDatasets(catalog, ReportWith("erp")).Sources.Select(s => s.SourceId));
     }
 }

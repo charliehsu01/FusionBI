@@ -9,7 +9,9 @@ public static class BuiltInSources
     public const string Projects = "demo-projects";
     public const string Operations = "demo-operations";
     public const string Sales = "demo-sales";
-    public static readonly IReadOnlySet<string> Ids = new HashSet<string>([Sales, Tableau, TableauMcp, Projects, Operations, OpenData]);
+    /// <summary>轉移報表的練習資料：和 samples/migration/sample.twbx（測試用 Tableau 工作簿）的資料表對應。</summary>
+    public const string Migration = "demo-migration";
+    public static readonly IReadOnlySet<string> Ids = new HashSet<string>([Sales, Tableau, TableauMcp, Projects, Operations, OpenData, Migration]);
 
     /// <summary>
     /// 已移除的內建範例：啟動時從設定中移除；id 保留，不能拿來建立別的來源。

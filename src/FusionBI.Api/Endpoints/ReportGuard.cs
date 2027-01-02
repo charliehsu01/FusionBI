@@ -29,15 +29,34 @@ public sealed class ReportGuard(IReportRepository repo, SampleReports samples, I
         return (spec, level, null);
     }
 
-    public IReadOnlyList<ReportSummary> Filter(IEnumerable<ReportSummary> all) =>
+    public IReadOnlyList<ReportSummary> Filter(IEnumerable<ReportSummary> all, IReadOnlyDictionary<string, FusionBI.Application.Reports.SnapshotInfo>? snapshots = null) =>
         all.Select(r => (r, level: LevelOf(r.Id, r.Access)))
            .Where(x => x.level > ReportAccessLevel.None)
-           .Select(x => x.r with
+           .Select(x =>
            {
-               MyAccess = x.level,
-               OwnerName = Owner(x.r.Access),
-               Shared = x.r.Access is { } a && (a.Everyone != ReportPermission.None || a.Users.Count > 0),
-               Access = x.level == ReportAccessLevel.Manage ? x.r.Access : null,
+               var a = x.r.Access;
+               var mine = !samples.IsSample(x.r.Id) && (a?.OwnerId is { Length: > 0 } o ? o == user.UserId : user.IsAdmin);
+               var manage = x.level == ReportAccessLevel.Manage;
+               // 別人的報表是怎麼分享給我的（指定給我優先；系統管理員看到沒分享給他的報表 = null）
+               string? via = null;
+               if (!mine && a is not null && user.UserId is { } me)
+                   via = a.Users.Any(s => s.UserId == me && s.Permission != ReportPermission.None) ? "user"
+                       : a.Everyone != ReportPermission.None ? "everyone" : null;
+               var snap = snapshots is not null && snapshots.TryGetValue(x.r.Id, out var si) ? si : null;
+               return x.r with
+               {
+                   MyAccess = x.level,
+                   OwnerName = Owner(a),
+                   Shared = a is not null && (a.Everyone != ReportPermission.None || a.Users.Count > 0),
+                   Access = manage ? a : null,
+                   Mine = mine,
+                   SharedVia = via,
+                   ShareCount = manage ? a?.Users.Count ?? 0 : 0,
+                   SharedEveryone = manage && a is not null && a.Everyone != ReportPermission.None,
+                   // 發佈狀態只給能管理的人看（別人不需要知道擁有者發佈過什麼）
+                   SnapshotPublishedAt = manage ? snap?.PublishedAt : null,
+                   SnapshotExpiresAt = manage ? snap?.ExpiresAt : null,
+               };
            })
            .ToList();
 
@@ -52,6 +71,6 @@ public sealed class ReportGuard(IReportRepository repo, SampleReports samples, I
         ReportAccessLevel.Edit => Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "只能檢視",
             detail: $"「{spec.Title}」分享給你的權限是「只能看」，不能修改。可以按「另存副本」複製一份自己的來改。"),
         _ => Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "沒有權限",
-            detail: $"只有「{spec.Title}」的擁有者（{Owner(spec.Access)}）或系統管理員可以刪除報表、修改分享對象。"),
+            detail: $"只有「{spec.Title}」的擁有者（{Owner(spec.Access)}）或系統管理員可以刪除報表、修改分享對象與發佈快照。"),
     };
 }

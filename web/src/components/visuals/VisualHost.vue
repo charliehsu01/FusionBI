@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toCss } from '@/utils/uiScale'
 import { tr } from '@/i18n'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, provide, ref } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import ErrorHint from '@/components/common/ErrorHint.vue'
 import ChartVisual from './ChartVisual.vue'
@@ -12,7 +12,7 @@ import HtmlVisual from './HtmlVisual.vue'
 import TextVisual from './TextVisual.vue'
 import ComponentVisual from './ComponentVisual.vue'
 import { isComponentType } from '@/visuals'
-import { isColor } from '@/utils/theme'
+import { isColor, rgba, THEME_KEY } from '@/utils/theme'
 import type { PointEvent, Scalar, VisualResult, WidgetSpec } from '@/api/types'
 import { formatValue } from '@/utils/format'
 import { download, toCsv } from '@/utils/format'
@@ -89,6 +89,16 @@ const hostStyle = computed(() => {
   const bg = !isText.value ? props.widget.style?.background : undefined
   return isColor(bg) ? { background: bg } : undefined
 })
+// 「樣式」窗格的文字顏色：標題、副標題、內文（內文 = 圖表座標軸 / 圖例 / 資料標籤、表格、KPI、篩選器的文字）
+const titleStyle = computed(() => (!isText.value && isColor(props.widget.style?.titleColor) ? { color: props.widget.style!.titleColor! } : undefined))
+const subtitleStyle = computed(() => (!isText.value && isColor(props.widget.style?.subtitleColor) ? { color: props.widget.style!.subtitleColor! } : undefined))
+const textColor = computed(() => (!isText.value && isColor(props.widget.style?.textColor) ? props.widget.style!.textColor! : undefined))
+/** 內容區：表格、KPI、篩選器用主題的 CSS 變數，這裡換成這張圖的內文顏色 */
+const contentStyle = computed(() => (textColor.value ? { '--rt-text': textColor.value, '--rt-text-2': rgba(textColor.value, 0.72) } : undefined))
+// 圖表（ECharts）用主題的文字色畫座標軸、圖例：把這張圖的內文顏色當成主題文字色往下傳
+const parentTheme = inject(THEME_KEY, undefined)
+provide(THEME_KEY, computed(() => (textColor.value ? { ...(parentTheme?.value ?? {}), text: textColor.value } : parentTheme?.value)))
+
 /** 「樣式」窗格：隱藏標題列（工具列改成浮在右上角） */
 const noTitle = computed(() => !isText.value && !!props.widget.style?.hideTitle)
 
@@ -112,8 +122,8 @@ function exportCsv() {
     </div>
     <header v-if="!isText">
       <div class="titles">
-        <h3 :title="widget.title">{{ widget.title }}</h3>
-        <div v-if="widget.subtitle" class="subtitle" :title="widget.subtitle">{{ widget.subtitle }}</div>
+        <h3 :title="widget.title" :style="titleStyle">{{ widget.title }}</h3>
+        <div v-if="widget.subtitle" class="subtitle" :title="widget.subtitle" :style="subtitleStyle">{{ widget.subtitle }}</div>
       </div>
       <div class="tools" @mousedown.stop>
         <span v-if="widget.field && isChart" class="hint" :title="tr('點選圖表中的項目可交叉篩選整份報表')"><Icon name="filter" :size="12" /></span>
@@ -127,7 +137,7 @@ function exportCsv() {
       </div>
     </header>
 
-    <div class="content">
+    <div class="content" :style="contentStyle">
       <TextVisual v-if="isText" :widget="widget" :editable="editable" />
       <div v-else-if="!result" class="state">
         <span v-if="loading" class="spinner" />
@@ -180,7 +190,7 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--rt-text, #1D2433
 .tools { display: flex; align-items: center; gap: 0; opacity: 0; transition: opacity 0.12s; }
 .visual:hover .tools, .visual.selected .tools { opacity: 1; }
 .hint { color: var(--fg-3); display: flex; padding: 0 4px; }
-.content { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; margin-top: 4px; }
+.content { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; margin-top: 4px; color: var(--rt-text, inherit); }
 .chart { flex: 1; min-height: 0; }
 .state { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
 .state.error { flex-direction: column; padding: 0 8px; align-items: stretch; justify-content: flex-start; overflow: auto; }

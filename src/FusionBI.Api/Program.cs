@@ -120,6 +120,7 @@ api.MapCatalogEndpoints();
 api.MapUploadEndpoints();
 api.MapReportEndpoints();
 api.MapAiEndpoints();
+api.MapMigrationEndpoints();
 // 其他系統嵌入報表：不需要登入，改用 API 金鑰 → 短效 token → 只能看一份報表的嵌入連線
 app.MapEmbedEndpoints();
 

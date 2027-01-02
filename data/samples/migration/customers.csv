@@ -1,0 +1,161 @@
+﻿customer_id,customer_name,segment,city,region,sales_rep
+1,達興商行股份有限公司,Corporate,新北市,北區,amy@fusionbi.test
+2,廖家君,Consumer,台北市,北區,amy@fusionbi.test
+3,聯華科技股份有限公司,Corporate,基隆市,北區,amy@fusionbi.test
+4,廖建玲,Consumer,苗栗縣,中區,cat@fusionbi.test
+5,陳怡君,Home Office,屏東縣,南區,dan@fusionbi.test
+6,達泰貿易股份有限公司,Corporate,嘉義市,南區,dan@fusionbi.test
+7,鄭美宏,Consumer,台北市,北區,amy@fusionbi.test
+8,謝家宏,Consumer,宜蘭縣,東區,amy@fusionbi.test
+9,黃志玲,Consumer,屏東縣,南區,dan@fusionbi.test
+10,張建宏,Home Office,新竹市,北區,amy@fusionbi.test
+11,達興設計股份有限公司,Corporate,台南市,南區,dan@fusionbi.test
+12,劉怡華,Consumer,苗栗縣,中區,cat@fusionbi.test
+13,廖雅文,Home Office,台南市,南區,dan@fusionbi.test
+14,許建宏,Home Office,台中市,中區,cat@fusionbi.test
+15,賴宗玲,Home Office,苗栗縣,中區,cat@fusionbi.test
+16,郭怡宏,Home Office,花蓮縣,東區,amy@fusionbi.test
+17,廖冠君,Consumer,苗栗縣,中區,cat@fusionbi.test
+18,聯華餐飲股份有限公司,Corporate,台南市,南區,dan@fusionbi.test
+19,李怡君,Home Office,基隆市,北區,amy@fusionbi.test
+20,徐俊宏,Consumer,基隆市,北區,amy@fusionbi.test
+21,張淑宏,Consumer,桃園市,北區,amy@fusionbi.test
+22,聯源科技股份有限公司,Corporate,桃園市,北區,amy@fusionbi.test
+23,張冠玲,Consumer,彰化縣,中區,cat@fusionbi.test
+24,廖淑明,Consumer,屏東縣,南區,dan@fusionbi.test
+25,達昌商行股份有限公司,Corporate,花蓮縣,東區,amy@fusionbi.test
+26,黃家華,Home Office,台中市,中區,cat@fusionbi.test
+27,信華實業股份有限公司,Corporate,南投縣,中區,cat@fusionbi.test
+28,廖雅宏,Home Office,台東縣,東區,amy@fusionbi.test
+29,曾俊豪,Consumer,高雄市,南區,dan@fusionbi.test
+30,宏華商行股份有限公司,Corporate,彰化縣,中區,cat@fusionbi.test
+31,富泰商行股份有限公司,Corporate,台北市,北區,amy@fusionbi.test
+32,黃淑玲,Home Office,桃園市,北區,amy@fusionbi.test
+33,聯華餐飲股份有限公司,Corporate,花蓮縣,東區,amy@fusionbi.test
+34,吳家豪,Home Office,宜蘭縣,東區,amy@fusionbi.test
+35,洪俊明,Consumer,宜蘭縣,東區,amy@fusionbi.test
+36,富昌貿易股份有限公司,Corporate,新北市,北區,amy@fusionbi.test
+37,信興顧問股份有限公司,Corporate,彰化縣,中區,cat@fusionbi.test
+38,黃俊豪,Consumer,台南市,南區,dan@fusionbi.test
+39,劉怡君,Home Office,新竹市,北區,amy@fusionbi.test
+40,信泰實業股份有限公司,Corporate,台東縣,東區,amy@fusionbi.test
+41,蔡俊宏,Home Office,新竹市,北區,amy@fusionbi.test
+42,達興科技股份有限公司,Corporate,宜蘭縣,東區,amy@fusionbi.test
+43,林志華,Consumer,基隆市,北區,amy@fusionbi.test
+44,邦泰實業股份有限公司,Corporate,台中市,中區,cat@fusionbi.test
+45,劉建豪,Consumer,基隆市,北區,amy@fusionbi.test
+46,林美豪,Consumer,苗栗縣,中區,cat@fusionbi.test
+47,吳宗玲,Home Office,屏東縣,南區,dan@fusionbi.test
+48,富昌餐飲股份有限公司,Corporate,台東縣,東區,amy@fusionbi.test
+49,邦華貿易股份有限公司,Corporate,台北市,北區,amy@fusionbi.test
+50,李宗豪,Consumer,彰化縣,中區,cat@fusionbi.test
+51,信華設計股份有限公司,Corporate,台南市,南區,dan@fusionbi.test
+52,張怡宏,Home Office,台南市,南區,dan@fusionbi.test
+53,李冠宏,Consumer,基隆市,北區,amy@fusionbi.test
+54,吳冠華,Consumer,南投縣,中區,cat@fusionbi.test
+55,信昌科技股份有限公司,Corporate,台北市,北區,amy@fusionbi.test
+56,蔡怡華,Consumer,嘉義市,南區,dan@fusionbi.test
+57,富興科技股份有限公司,Corporate,桃園市,北區,amy@fusionbi.test
+58,林冠文,Consumer,台中市,中區,cat@fusionbi.test
+59,聯泰工程股份有限公司,Corporate,嘉義市,南區,dan@fusionbi.test
+60,劉怡婷,Home Office,苗栗縣,中區,cat@fusionbi.test
+61,達源商行股份有限公司,Corporate,桃園市,北區,amy@fusionbi.test
+62,張建明,Consumer,苗栗縣,中區,cat@fusionbi.test
+63,信昌設計股份有限公司,Corporate,彰化縣,中區,cat@fusionbi.test
+64,聯源工程股份有限公司,Corporate,南投縣,中區,cat@fusionbi.test
+65,蔡宗君,Home Office,基隆市,北區,amy@fusionbi.test
+66,張冠婷,Home Office,屏東縣,南區,dan@fusionbi.test
+67,信昌工程股份有限公司,Corporate,新竹市,北區,amy@fusionbi.test
+68,賴雅宏,Consumer,台北市,北區,amy@fusionbi.test
+69,邦興工程股份有限公司,Corporate,台東縣,東區,amy@fusionbi.test
+70,許美文,Home Office,台北市,北區,amy@fusionbi.test
+71,洪宗君,Consumer,屏東縣,南區,dan@fusionbi.test
+72,富源實業股份有限公司,Corporate,南投縣,中區,cat@fusionbi.test
+73,陳冠宏,Consumer,花蓮縣,東區,amy@fusionbi.test
+74,徐宗華,Consumer,台東縣,東區,amy@fusionbi.test
+75,曾俊婷,Consumer,宜蘭縣,東區,amy@fusionbi.test
+76,富華工程股份有限公司,Corporate,台北市,北區,amy@fusionbi.test
+77,劉雅婷,Consumer,台中市,中區,cat@fusionbi.test
+78,信華貿易股份有限公司,Corporate,新竹市,北區,amy@fusionbi.test
+79,賴雅君,Home Office,台東縣,東區,amy@fusionbi.test
+80,富泰貿易股份有限公司,Corporate,台東縣,東區,amy@fusionbi.test
+81,富華餐飲股份有限公司,Corporate,台中市,中區,cat@fusionbi.test
+82,張俊婷,Home Office,苗栗縣,中區,cat@fusionbi.test
+83,郭美君,Home Office,嘉義市,南區,dan@fusionbi.test
+84,邱俊宏,Consumer,彰化縣,中區,cat@fusionbi.test
+85,曾俊玲,Consumer,屏東縣,南區,dan@fusionbi.test
+86,達興設計股份有限公司,Corporate,台東縣,東區,amy@fusionbi.test
+87,黃怡婷,Home Office,高雄市,南區,dan@fusionbi.test
+88,吳家君,Consumer,台東縣,東區,amy@fusionbi.test
+89,洪志玲,Consumer,嘉義市,南區,dan@fusionbi.test
+90,賴志君,Home Office,台東縣,東區,amy@fusionbi.test
+91,楊建君,Home Office,基隆市,北區,amy@fusionbi.test
+92,蔡建華,Consumer,台中市,中區,cat@fusionbi.test
+93,謝怡華,Consumer,花蓮縣,東區,amy@fusionbi.test
+94,賴美明,Home Office,台北市,北區,amy@fusionbi.test
+95,信興科技股份有限公司,Corporate,台東縣,東區,amy@fusionbi.test
+96,郭宗文,Consumer,台東縣,東區,amy@fusionbi.test
+97,洪冠豪,Consumer,嘉義市,南區,dan@fusionbi.test
+98,林宗玲,Consumer,台北市,北區,amy@fusionbi.test
+99,劉雅明,Consumer,基隆市,北區,amy@fusionbi.test
+100,信泰商行股份有限公司,Corporate,苗栗縣,中區,cat@fusionbi.test
+101,王美豪,Consumer,高雄市,南區,dan@fusionbi.test
+102,宏昌顧問股份有限公司,Corporate,嘉義市,南區,dan@fusionbi.test
+103,富興貿易股份有限公司,Corporate,南投縣,中區,cat@fusionbi.test
+104,賴志文,Consumer,基隆市,北區,amy@fusionbi.test
+105,黃淑文,Consumer,花蓮縣,東區,amy@fusionbi.test
+106,張建文,Home Office,宜蘭縣,東區,amy@fusionbi.test
+107,洪怡宏,Consumer,宜蘭縣,東區,amy@fusionbi.test
+108,賴冠文,Consumer,花蓮縣,東區,amy@fusionbi.test
+109,信興餐飲股份有限公司,Corporate,基隆市,北區,amy@fusionbi.test
+110,邱宗婷,Consumer,台東縣,東區,amy@fusionbi.test
+111,蔡宗宏,Consumer,南投縣,中區,cat@fusionbi.test
+112,吳家玲,Consumer,新竹市,北區,amy@fusionbi.test
+113,劉俊華,Consumer,台東縣,東區,amy@fusionbi.test
+114,聯源商行股份有限公司,Corporate,桃園市,北區,amy@fusionbi.test
+115,曾宗君,Consumer,屏東縣,南區,dan@fusionbi.test
+116,蔡冠宏,Consumer,高雄市,南區,dan@fusionbi.test
+117,許家婷,Consumer,新北市,北區,amy@fusionbi.test
+118,蔡美宏,Consumer,台中市,中區,cat@fusionbi.test
+119,達興設計股份有限公司,Corporate,台中市,中區,cat@fusionbi.test
+120,宏華設計股份有限公司,Corporate,彰化縣,中區,cat@fusionbi.test
+121,宏華設計股份有限公司,Corporate,台東縣,東區,amy@fusionbi.test
+122,王志宏,Consumer,台東縣,東區,amy@fusionbi.test
+123,謝俊豪,Home Office,基隆市,北區,amy@fusionbi.test
+124,邦昌貿易股份有限公司,Corporate,新北市,北區,amy@fusionbi.test
+125,洪美玲,Consumer,基隆市,北區,amy@fusionbi.test
+126,郭冠君,Consumer,台東縣,東區,amy@fusionbi.test
+127,張雅玲,Consumer,桃園市,北區,amy@fusionbi.test
+128,聯華貿易股份有限公司,Corporate,新北市,北區,amy@fusionbi.test
+129,徐俊宏,Consumer,台北市,北區,amy@fusionbi.test
+130,達源貿易股份有限公司,Corporate,彰化縣,中區,cat@fusionbi.test
+131,賴雅君,Consumer,台南市,南區,dan@fusionbi.test
+132,蔡怡豪,Consumer,台中市,中區,cat@fusionbi.test
+133,徐美宏,Consumer,苗栗縣,中區,cat@fusionbi.test
+134,楊建宏,Consumer,基隆市,北區,amy@fusionbi.test
+135,徐志君,Consumer,宜蘭縣,東區,amy@fusionbi.test
+136,陳家玲,Consumer,台南市,南區,dan@fusionbi.test
+137,王俊華,Consumer,屏東縣,南區,dan@fusionbi.test
+138,洪俊豪,Home Office,苗栗縣,中區,cat@fusionbi.test
+139,許家婷,Consumer,屏東縣,南區,dan@fusionbi.test
+140,楊建明,Consumer,台東縣,東區,amy@fusionbi.test
+141,許家君,Consumer,基隆市,北區,amy@fusionbi.test
+142,廖俊君,Consumer,台北市,北區,amy@fusionbi.test
+143,徐俊華,Consumer,台中市,中區,cat@fusionbi.test
+144,聯昌餐飲股份有限公司,Corporate,苗栗縣,中區,cat@fusionbi.test
+145,富華商行股份有限公司,Corporate,新北市,北區,amy@fusionbi.test
+146,廖建豪,Consumer,高雄市,南區,dan@fusionbi.test
+147,張怡華,Consumer,桃園市,北區,amy@fusionbi.test
+148,邱俊玲,Consumer,嘉義市,南區,dan@fusionbi.test
+149,徐淑婷,Consumer,台中市,中區,cat@fusionbi.test
+150,洪宗宏,Consumer,台南市,南區,dan@fusionbi.test
+151,賴美華,Consumer,高雄市,南區,dan@fusionbi.test
+152,鄭宗君,Consumer,台東縣,東區,amy@fusionbi.test
+153,劉美君,Home Office,高雄市,南區,dan@fusionbi.test
+154,富源顧問股份有限公司,Corporate,台東縣,東區,amy@fusionbi.test
+155,林怡文,Consumer,台中市,中區,cat@fusionbi.test
+156,信泰實業股份有限公司,Corporate,台東縣,東區,amy@fusionbi.test
+157,達昌顧問股份有限公司,Corporate,台中市,中區,cat@fusionbi.test
+158,廖建文,Home Office,嘉義市,南區,dan@fusionbi.test
+159,劉冠玲,Consumer,台北市,北區,amy@fusionbi.test
+160,張俊婷,Home Office,宜蘭縣,東區,amy@fusionbi.test

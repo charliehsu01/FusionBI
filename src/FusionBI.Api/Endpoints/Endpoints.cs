@@ -489,7 +489,11 @@ public static class ReportEndpoints
         api.MapGet("/visuals", () => VisualComponents.All).WithTags("Reports");
 
         // 每個人只看得到自己能存取的報表（管理員看得到全部）
-        g.MapGet("/", async (IReportRepository repo, ReportGuard guard, CancellationToken ct) => guard.Filter(await repo.ListAsync(ct)));
+        g.MapGet("/", async (IReportRepository repo, ReportGuard guard, FusionBI.Application.Reports.ISnapshotStore snapshots, CancellationToken ct) =>
+        {
+            var snaps = (await snapshots.ListAsync(ct)).GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.MaxBy(s => s.PublishedAt)!, StringComparer.Ordinal);
+            return guard.Filter(await repo.ListAsync(ct), snaps);
+        });
 
         // 首頁「示範報表」：內建範例，標出被刪掉或改過的，並可以還原成內建版本
         api.MapGet("/samples/reports", (FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) => samples.ListAsync(ct)).WithTags("Reports");
@@ -509,6 +513,11 @@ public static class ReportEndpoints
             var (spec, _, error) = await guard.LoadAsync(id, ReportAccessLevel.Manage, ct);
             if (error is not null) return error;
             var access = spec!.Access ?? new ReportSharing();
+            // 分享只有一層：從別人分享的報表另存的副本不能再分享（取消分享、改成不分享仍然可以）
+            var sharing = body.Everyone != ReportPermission.None || (body.Users?.Any(u => u.Permission != ReportPermission.None) ?? false);
+            if (sharing && !ReportAccessRules.CanShare(access, guard.IsAdmin))
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "不能再分享",
+                    detail: $"「{spec.Title}」是從 {access.CopiedFromOwnerName ?? "別人"} 分享給你的報表另存的副本，只能自己使用，不能再分享給別人。");
             var known = (await users.ListAsync(ct)).Where(u => !u.Disabled).Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
             var shares = ReportAccessRules.Normalize(body.Users, access.OwnerId);
             var unknown = shares.Where(s => !known.Contains(s.UserId)).ToList();
@@ -523,7 +532,8 @@ public static class ReportEndpoints
 
         // 複製報表：伺服器挑一個不重複的識別碼（不會覆蓋現有報表）。
         // 有傳 spec（例如報表畫面上含未儲存的修改）就複製它，否則複製已儲存的版本。
-        g.MapPost("/{id}/duplicate", async (string id, DuplicateReportRequest? body, IReportRepository repo, ISettingsStore settings, ReportGuard guard, CancellationToken ct) =>
+        g.MapPost("/{id}/duplicate", async (string id, DuplicateReportRequest? body, IReportRepository repo, ISettingsStore settings, ReportGuard guard,
+            FusionBI.Infrastructure.Persistence.SampleReports samples, CancellationToken ct) =>
         {
             // 看得到就能另存副本；副本是自己的（不帶原本的分享）
             var (saved, _, error) = await guard.LoadAsync(id, ReportAccessLevel.View, ct);
@@ -537,6 +547,9 @@ public static class ReportEndpoints
             if (copy.Title.Length > ReportCopies.MaxTitleLength) return Validation.Problem([$"報表名稱最多 {ReportCopies.MaxTitleLength} 字。"]);
             copy.Version = ReportSpec.CurrentVersion;
             copy.Access = guard.NewOwner();
+            // 複製別人分享給自己的報表：副本只能自己用，不能再分享（分享只有一層）
+            (copy.Access.CopiedFromOwnerId, copy.Access.CopiedFromOwnerName) =
+                ReportAccessRules.CopiedFrom(saved!.Access, guard.UserId, guard.IsAdmin, samples.IsSample(id));
             copy.Brief?.ClipPrompt();
             var sources = (await settings.GetAsync(ct)).Sources.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
             var errors = SpecValidator.Validate(copy, sources);
@@ -608,9 +621,10 @@ public static class ReportEndpoints
         });
 
         // ---------- 發佈：快照 JSON、常駐顯示 ----------
+        // 發佈快照：只有擁有者與系統管理員（快照會凍結資料給所有能看這份報表的人，被分享「可以編輯」的人也不行）
         g.MapPost("/{id}/publish", async (string id, PublishRequest? body, PublishService publish, ReportGuard guard, CancellationToken ct) =>
         {
-            if ((await guard.LoadAsync(id, ReportAccessLevel.Edit, ct)).Error is { } denied) return denied;
+            if ((await guard.LoadAsync(id, ReportAccessLevel.Manage, ct)).Error is { } denied) return denied;
             var days = body?.KeepDays ?? SnapshotRetention.DefaultDays;
             if (!SnapshotRetention.IsAllowed(days)) return Validation.Problem(["保存期限只能選 1、3、7 天。"]);
             var snap = await publish.PublishAsync(id, ct, days);
@@ -689,6 +703,22 @@ public static class AiEndpoints
     public static RouteGroupBuilder MapAiEndpoints(this RouteGroupBuilder api)
     {
         var g = api.MapGroup("/ai").WithTags("AI");
+
+        // Copilot 的模型：這個人可以選哪些（一般使用者只有預設模型；報表管理員是允許的清單；系統管理員是全部）
+        g.MapGet("/models", async (ISettingsStore store, FusionBI.Application.Uploads.IUserContext user, CancellationToken ct) =>
+        {
+            var s = FusionBI.Infrastructure.Llm.LlmClientFactory.Resolve((await store.GetAsync(ct)).Llm);
+            var available = LlmModels.Available(s);
+            var pickable = LlmModels.Pickable(s, available, user.IsAdmin, user.IsReportAdmin);
+            var current = LlmModels.Pick(s, user.RequestedModel, user.IsAdmin, user.IsReportAdmin);
+            return Results.Ok(new
+            {
+                canPick = (user.IsAdmin || user.IsReportAdmin) && pickable.Count > 1,
+                defaultModel = LlmModels.Default(s, available)?.Id,
+                current = current?.Id,
+                models = pickable.Select(c => new { c.Id, c.Label, provider = c.Provider, c.Model }),
+            });
+        });
 
         g.MapPost("/ask", async (AskRequest body, AskService ask, CancellationToken ct) =>
         {

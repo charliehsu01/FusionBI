@@ -10,21 +10,17 @@ using Microsoft.Extensions.Logging;
 
 namespace FusionBI.Infrastructure.Llm;
 
-public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory httpFactory, ILoggerFactory loggerFactory, AzureTokenProvider tokens) : ILlmClientFactory
+public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory httpFactory, ILoggerFactory loggerFactory, AzureTokenProvider tokens,
+    FusionBI.Application.Uploads.IUserContext user) : ILlmClientFactory
 {
     public async Task<ILlmClient?> CreateAsync(CancellationToken ct)
     {
         var s = Resolve((await settings.GetAsync(ct)).Llm);
-        ILlmClient? client = s.Provider switch
-        {
-            LlmProvider.AzureOpenAi when s.AzureOpenAi.IsConfigured => Create(s),
-            LlmProvider.Anthropic when s.Anthropic.IsConfigured => Create(s),
-            LlmProvider.AzureFoundry when s.AzureFoundry.IsConfigured => Create(s),
-            LlmProvider.OpenAi when s.OpenAi.IsConfigured => Create(s),
-            _ => null,
-        };
+        // 一般使用者用預設模型；報表管理員、系統管理員可以在 Copilot 切換（伺服器檢查能不能用，不能用就改用預設模型）
+        var pick = LlmModels.Pick(s, user.RequestedModel, user.IsAdmin, user.IsReportAdmin);
+        if (pick is null) return null;
         // 依使用者選的介面語言，請 AI 用同一種語言回答
-        return client is null ? null : new LanguageAwareLlmClient(client);
+        return new LanguageAwareLlmClient(Create(LlmModels.For(s, pick)));
     }
 
     /// <summary>
@@ -38,18 +34,23 @@ public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory
             Provider = s.Provider,
             Temperature = s.Temperature,
             MaxOutputTokens = s.MaxOutputTokens,
+            DesignGuide = s.DesignGuide,
+            DefaultModel = s.DefaultModel,
+            ReportAdminModels = s.ReportAdminModels ?? [],
             AzureOpenAi = new AzureOpenAiSettings
             {
                 Endpoint = EnvExpander.ExpandOr(s.AzureOpenAi.Endpoint, "AZURE_OPENAI_ENDPOINT") ?? "",
                 ApiKey = EnvExpander.ExpandOr(s.AzureOpenAi.ApiKey, "AZURE_OPENAI_API_KEY"),
                 Deployment = EnvExpander.ExpandOr(s.AzureOpenAi.Deployment, "AZURE_OPENAI_DEPLOYMENT") ?? "",
                 ApiVersion = EnvExpander.Expand(s.AzureOpenAi.ApiVersion) ?? "2024-10-21",
+                ExtraModels = s.AzureOpenAi.ExtraModels ?? [],
             },
             Anthropic = new AnthropicSettings
             {
                 ApiKey = EnvExpander.ExpandOr(s.Anthropic.ApiKey, "ANTHROPIC_API_KEY"),
                 Model = EnvExpander.Expand(s.Anthropic.Model) ?? "claude-sonnet-5-5",
                 BaseUrl = EnvExpander.Expand(s.Anthropic.BaseUrl) ?? "https://api.anthropic.com",
+                ExtraModels = s.Anthropic.ExtraModels ?? [],
             },
             AzureFoundry = new AzureFoundrySettings
             {
@@ -62,6 +63,7 @@ public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory
                 ClientId = EnvExpander.Expand(s.AzureFoundry?.ClientId),
                 ClientSecret = EnvExpander.Expand(s.AzureFoundry?.ClientSecret),
                 TokenScope = EnvExpander.Expand(s.AzureFoundry?.TokenScope),
+                ExtraModels = s.AzureFoundry?.ExtraModels ?? [],
             },
             OpenAi = new OpenAiSettings
             {
@@ -70,6 +72,7 @@ public sealed class LlmClientFactory(ISettingsStore settings, IHttpClientFactory
                 BaseUrl = EnvExpander.ExpandOr(s.OpenAi?.BaseUrl, "OPENAI_BASE_URL") ?? OpenAiSettings.DefaultBaseUrl,
                 Organization = EnvExpander.ExpandOr(s.OpenAi?.Organization, "OPENAI_ORG_ID"),
                 Project = EnvExpander.ExpandOr(s.OpenAi?.Project, "OPENAI_PROJECT_ID"),
+                ExtraModels = s.OpenAi?.ExtraModels ?? [],
             },
         };
         if (r.Provider == LlmProvider.None)

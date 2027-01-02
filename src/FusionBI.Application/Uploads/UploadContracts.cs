@@ -14,6 +14,12 @@ public interface IUserContext
 
     /// <summary>看得到全部工具（系統管理員、工具管理員）；其他人依角色限制</summary>
     bool SeesAllTools => IsAdmin;
+
+    /// <summary>報表管理員：可以在 Copilot 切換系統管理員允許的模型</summary>
+    bool IsReportAdmin => false;
+
+    /// <summary>這次請求在 Copilot 選的模型（LlmModels.Id）；沒選 = 預設模型</summary>
+    string? RequestedModel => null;
 }
 
 /// <summary>上傳資料集的存放：說明存在後台資料庫，資料存成壓縮檔。</summary>

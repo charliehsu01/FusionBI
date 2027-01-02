@@ -41,12 +41,16 @@ public static class DocKinds
     public const string Meta = "meta";
     /// <summary>自訂資料集（上傳的 CSV / Excel）的說明與權限；資料本身在 uploads/ 資料夾。</summary>
     public const string Upload = "upload";
+    /// <summary>轉移報表的紀錄（Tableau 工作簿的結構與對應設定；不含工作簿檔案與資料）。</summary>
+    public const string Migration = "migration";
+    /// <summary>轉移報表：管理員上傳的原儀表板截圖（id = 轉移紀錄 id + 儀表板序號）。</summary>
+    public const string MigrationShot = "migshot";
 
     /// <summary>單一文件的種類固定用這個 id。</summary>
     public const string Main = "main";
 
     /// <summary>搬移資料時要複製的種類（目錄快取可以重建，不搬）。</summary>
-    public static readonly string[] Persistent = [Settings, Users, Model, Report, Snapshot, DataProtectionKey, Meta, Upload];
+    public static readonly string[] Persistent = [Settings, Users, Model, Report, Snapshot, DataProtectionKey, Meta, Upload, Migration, MigrationShot];
 }
 
 // ------------------------------------------------------------------------------------------------

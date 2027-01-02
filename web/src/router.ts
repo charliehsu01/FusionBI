@@ -12,6 +12,7 @@ export const router = createRouter({
     { path: '/reports/:id', name: 'report', component: () => import('@/views/ReportView.vue'), meta: { title: tr('報表') } },
     { path: '/data', name: 'data', component: () => import('@/views/DataView.vue'), meta: { title: tr('工具') } },
     { path: '/model', name: 'model', component: () => import('@/views/ModelView.vue'), meta: { title: tr('治理') } },
+    { path: '/migrations', name: 'migrations', component: () => import('@/views/MigrationView.vue'), meta: { title: tr('轉移報表'), admin: true } },
     { path: '/my-data', name: 'mydata', component: () => import('@/views/MyDataView.vue'), meta: { title: tr('個人資料') } },
     { path: '/view/:id', name: 'view', component: () => import('@/views/ViewerView.vue'), meta: { title: tr('常駐顯示'), bare: true, public: true } },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { title: tr('設定'), admin: true } },

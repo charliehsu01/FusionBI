@@ -142,6 +142,7 @@ const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString(dateLocale, {
             <select :value="u.role" :disabled="u.id === auth.user?.id" @change="e => update(u, { role: (e.target as HTMLSelectElement).value as UserRole })">
               <option value="admin">{{ tr('系統管理員') }}</option>
               <option value="toolAdmin">{{ tr('工具管理員') }}</option>
+              <option value="reportAdmin">{{ tr('報表管理員') }}</option>
               <option value="member">{{ tr('一般員工') }}</option>
             </select>
           </td>
@@ -171,6 +172,7 @@ const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString(dateLocale, {
           <select v-model="form.role">
             <option value="member">{{ tr('一般員工：用自己角色開放的工具建立與檢視報表') }}</option>
             <option value="toolAdmin">{{ tr('工具管理員：管理角色，以及每個角色能用哪些工具') }}</option>
+            <option value="reportAdmin">{{ tr('報表管理員：一般員工的權限，加上可以在 Copilot 切換 AI 模型') }}</option>
             <option value="admin">{{ tr('系統管理員：可設定資料來源、AI 模型與使用者') }}</option>
           </select>
         </label>

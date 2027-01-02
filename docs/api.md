@@ -31,7 +31,8 @@
 | GET / PUT / DELETE | `/api/reports/{id}` | 報表規格 |
 | POST | `/api/reports/{id}/run`、`/api/reports/run-draft` | 執行報表（參數、篩選、頁面） |
 | POST | `/api/reports/query` | 單次 SQL 查詢 |
-| POST | `/api/ai/ask` | 自然語言問答 |
+| POST | `/api/ai/ask` | 自然語言問答（報表沒有資料集時直接回覆請先加入資料集，不呼叫 AI） |
+| GET | `/api/ai/models` | 目前的人在 Copilot 可以選哪些模型（`canPick`、`defaultModel`、`current`、`models`）。AI 請求帶 `X-FusionBI-Model` 標頭選模型；一般使用者一律用預設模型，報表管理員只能用允許的模型，系統管理員可以用全部，不能用的會改用預設 |
 | POST | `/api/ai/generate-report` | 自然語言產生 / 修改報表 |
 | POST | `/api/reports/{id}/publish` | 發佈快照（內容 `{"keepDays": 7}`：1、3、7 天，最多 7 天） |
 | GET | `/api/reports/{id}/snapshot` | 快照 JSON（過期回 410） |

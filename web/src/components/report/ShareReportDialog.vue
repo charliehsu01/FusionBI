@@ -63,7 +63,7 @@ async function save() {
 
 <template>
   <Modal :title="tr('分享報表')" width="560px" @close="emit('close')">
-    <p class="muted small">{{ tr('擁有者：') }}<b>{{ ownerName }}</b>{{ tr('。被分享的人會在自己的報表清單看到這份報表；「可以編輯」能修改內容，但不能刪除報表或改分享對象。系統管理員看得到所有報表。') }}</p>
+    <p class="muted small">{{ tr('擁有者：') }}<b>{{ ownerName }}</b>{{ tr('。被分享的人會在首頁「分享給我的」看到這份報表；「可以編輯」能修改內容，但不能刪除報表。') }}<br />{{ tr('分享只有一層：被分享的人不論只能看或可以編輯，都不能再分享給別人，另存的副本也不能分享。') }}</p>
 
     <div class="row everyone">
       <Icon name="user" :size="14" /> <b>{{ tr('所有人') }}</b>
